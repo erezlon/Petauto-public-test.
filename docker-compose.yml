@@ -1,0 +1,39 @@
+# Local development stack. Never used in AWS.
+services:
+  db:
+    image: postgis/postgis:16-3.4 # PostGIS is needed from Phase 2
+    environment:
+      POSTGRES_USER: petauto
+      POSTGRES_PASSWORD: petauto # local-only credential
+      POSTGRES_DB: petauto
+    ports: ['5432:5432']
+    volumes: ['pgdata:/var/lib/postgresql/data', './scripts/init-test-db.sql:/docker-entrypoint-initdb.d/init.sql:ro']
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U petauto']
+      interval: 5s
+      retries: 10
+
+  localstack: # S3 + KMS emulation
+    image: localstack/localstack:3.8
+    environment:
+      SERVICES: s3,kms
+    ports: ['4566:4566']
+    volumes: ['./scripts/localstack-init.sh:/etc/localstack/init/ready.d/init.sh:ro']
+
+  api:
+    build: .
+    depends_on:
+      db: { condition: service_healthy }
+      localstack: { condition: service_started }
+    env_file: .env
+    environment:
+      NODE_ENV: development
+      DATABASE_URL: postgresql://petauto:petauto@db:5432/petauto
+      S3_ENDPOINT: http://localstack:4566
+      S3_FORCE_PATH_STYLE: 'true'
+      AWS_ACCESS_KEY_ID: test
+      AWS_SECRET_ACCESS_KEY: test
+    ports: ['3000:3000']
+
+volumes:
+  pgdata:

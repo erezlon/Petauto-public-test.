@@ -1,0 +1,97 @@
+import request from 'supertest';
+import { describe, expect, it } from 'vitest';
+import { useHarness } from '../helpers/harness.js';
+
+const h = useHarness();
+
+describe('platform behaviour', () => {
+  it('health and readiness', async () => {
+    await request(h.app).get('/healthz').expect(200, { status: 'ok' });
+    await request(h.app).get('/readyz').expect(200, { status: 'ready' });
+  });
+
+  it('returns localized problem+json for unknown routes, with direction headers', async () => {
+    const he = await request(h.app).get('/v1/nope');
+    expect(he.status).toBe(404);
+    expect(he.headers['content-type']).toContain('application/problem+json');
+    expect(he.body).toMatchObject({
+      type: 'urn:petauto:problem:not_found',
+      code: 'not_found',
+      title: 'המשאב לא נמצא',
+      status: 404,
+    });
+    expect(he.headers['content-language']).toBe('he');
+    expect(he.headers['x-text-direction']).toBe('rtl');
+
+    const ar = await request(h.app).get('/v1/nope').set('Accept-Language', 'ar');
+    expect(ar.body.title).toBe('غير موجود');
+    const en = await request(h.app).get('/v1/nope').set('Accept-Language', 'en-GB');
+    expect(en.body.title).toBe('Not found');
+    expect(en.headers['x-text-direction']).toBe('ltr');
+  });
+
+  it('echoes a safe request id and replaces an unsafe one', async () => {
+    const ok = await request(h.app).get('/healthz').set('X-Request-Id', 'abc12345-trace');
+    expect(ok.headers['x-request-id']).toBe('abc12345-trace');
+    const bad = await request(h.app).get('/healthz').set('X-Request-Id', '<script>');
+    expect(bad.headers['x-request-id']).not.toBe('<script>');
+  });
+
+  it('returns 400 for malformed JSON', async () => {
+    const res = await request(h.app).post('/v1/auth/login').set('Content-Type', 'application/json').send('{"email":');
+    expect(res.status).toBe(400);
+    expect(res.body.code).toBe('validation_failed');
+  });
+
+  it('sets security headers and hides the framework', async () => {
+    const res = await request(h.app).get('/healthz');
+    expect(res.headers['x-powered-by']).toBeUndefined();
+    expect(res.headers['x-content-type-options']).toBe('nosniff');
+  });
+});
+
+describe('OpenAPI', () => {
+  it('documents every route the app serves', async () => {
+    const res = await request(h.app).get('/v1/openapi.json').expect(200);
+    expect(res.body.openapi).toBe('3.1.0');
+    const documented = Object.entries(res.body.paths as Record<string, Record<string, unknown>>).flatMap(
+      ([path, ops]) => Object.keys(ops).map((m) => `${m.toUpperCase()} ${path}`),
+    );
+    const expected = [
+      'POST /v1/auth/register',
+      'POST /v1/auth/login',
+      'POST /v1/auth/refresh',
+      'POST /v1/auth/logout',
+      'POST /v1/auth/verify-email',
+      'POST /v1/auth/resend-verification',
+      'POST /v1/auth/password/forgot',
+      'POST /v1/auth/password/reset',
+      'GET /v1/me',
+      'PATCH /v1/me',
+      'GET /v1/me/consents',
+      'POST /v1/me/consents',
+      'POST /v1/me/vet-profile',
+      'GET /v1/admin/users',
+      'PATCH /v1/admin/users/{userId}',
+      'GET /v1/admin/vets',
+      'POST /v1/admin/vets/{userId}/review',
+      'GET /v1/pets',
+      'POST /v1/pets',
+      'GET /v1/pets/{petId}',
+      'PATCH /v1/pets/{petId}',
+      'DELETE /v1/pets/{petId}',
+      'POST /v1/pets/{petId}/photo/upload-url',
+      'PUT /v1/pets/{petId}/photo',
+      'DELETE /v1/pets/{petId}/photo',
+      'POST /v1/me/data-export',
+      'GET /v1/me/data-requests',
+      'POST /v1/me/erasure',
+      'POST /v1/me/erasure/cancel',
+      'GET /v1/admin/data-requests',
+    ];
+    expect(documented.sort()).toEqual(expected.sort());
+    // Authenticated endpoints declare bearer auth.
+    expect(res.body.paths['/v1/me'].get.security).toEqual([{ bearerAuth: [] }]);
+    expect(res.body.paths['/v1/auth/login'].post.security).toBeUndefined();
+  });
+});

@@ -1,0 +1,76 @@
+import { z } from 'zod';
+
+const bool = z.enum(['true', 'false', '1', '0']).transform((v) => v === 'true' || v === '1');
+
+// Every runtime setting comes from the environment. On ECS, secrets are injected
+// into the environment from AWS Secrets Manager by the task definition, so the
+// app never talks to Secrets Manager itself and nothing secret lives in code.
+const EnvSchema = z
+  .object({
+    NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+    PORT: z.coerce.number().int().positive().default(3000),
+    LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
+    TRUST_PROXY: z.coerce.number().int().min(0).default(0), // number of trusted hops (1 behind ALB)
+    CORS_ORIGINS: z
+      .string()
+      .default('')
+      .transform((s) =>
+        s
+          .split(',')
+          .map((o) => o.trim())
+          .filter(Boolean),
+      ),
+    APP_BASE_URL: z.url().default('http://localhost:5173'), // used in e-mail links
+
+    DATABASE_URL: z.string().min(1),
+
+    JWT_PRIVATE_KEY: z.string().optional(), // PKCS#8 PEM (RS256)
+    JWT_PUBLIC_KEY: z.string().optional(), // SPKI PEM
+    JWT_ISSUER: z.string().default('petauto-api'),
+    JWT_AUDIENCE: z.string().default('petauto'),
+    ACCESS_TOKEN_TTL_SEC: z.coerce.number().int().positive().default(900),
+    REFRESH_TOKEN_TTL_DAYS: z.coerce.number().int().positive().default(30),
+    PASSWORD_HASH_PROFILE: z.enum(['standard', 'fast']).default('standard'),
+
+    AUTH_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(20), // per IP per 15 min
+
+    S3_BUCKET: z.string().default('petauto-local'),
+    S3_REGION: z.string().default('il-central-1'),
+    S3_ENDPOINT: z.url().optional(), // LocalStack in dev
+    S3_FORCE_PATH_STYLE: bool.default(false),
+
+    TERMS_VERSION: z.string().default('2026-10'),
+    PRIVACY_POLICY_VERSION: z.string().default('2026-10'),
+    ERASURE_GRACE_DAYS: z.coerce.number().int().min(0).default(30),
+    EXPOSE_API_DOCS: bool.optional(),
+  })
+  .superRefine((env, ctx) => {
+    if (env.NODE_ENV === 'production') {
+      if (!env.JWT_PRIVATE_KEY || !env.JWT_PUBLIC_KEY) {
+        ctx.addIssue({
+          code: 'custom',
+          message: 'JWT keys are required in production',
+          path: ['JWT_PRIVATE_KEY'],
+        });
+      }
+      if (env.PASSWORD_HASH_PROFILE !== 'standard') {
+        ctx.addIssue({
+          code: 'custom',
+          message: 'fast password hashing is test-only',
+          path: ['PASSWORD_HASH_PROFILE'],
+        });
+      }
+    }
+  });
+
+export type Config = z.infer<typeof EnvSchema>;
+
+export function loadConfig(source: NodeJS.ProcessEnv = process.env): Config {
+  const parsed = EnvSchema.safeParse(source);
+  if (!parsed.success) {
+    // Print variable names only; values may be secrets.
+    const issues = parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('\n  ');
+    throw new Error(`Invalid environment configuration:\n  ${issues}`);
+  }
+  return parsed.data;
+}

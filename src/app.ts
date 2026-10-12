@@ -1,0 +1,82 @@
+import cors from 'cors';
+import express, { type Express } from 'express';
+import helmet from 'helmet';
+import { pinoHttp } from 'pino-http';
+import swaggerUi from 'swagger-ui-express';
+import type { Deps } from './deps.js';
+import { errorHandler, notFoundHandler } from './middleware/error-handler.js';
+import { requestContext } from './middleware/request-context.js';
+import { registerAuthRoutes } from './modules/auth/routes.js';
+import { registerPetRoutes } from './modules/pets/routes.js';
+import { registerPrivacyRoutes } from './modules/privacy/routes.js';
+import { registerUserRoutes } from './modules/users/routes.js';
+import { buildOpenApiDocument, createRegistry } from './openapi/document.js';
+import { ApiRouter } from './openapi/route.js';
+
+export function createApp(deps: Deps): {
+  app: Express;
+  openApi: ReturnType<typeof buildOpenApiDocument>;
+} {
+  const { config, logger, db } = deps;
+  const app = express();
+  app.disable('x-powered-by');
+  app.set('trust proxy', config.TRUST_PROXY);
+  app.set('query parser', 'simple');
+
+  app.use(helmet());
+  app.use(
+    cors({
+      origin: config.CORS_ORIGINS,
+      credentials: false,
+      exposedHeaders: ['X-Request-Id', 'Content-Language', 'X-Text-Direction'],
+    }),
+  );
+  app.use(requestContext);
+  app.use(
+    pinoHttp({
+      logger,
+      genReqId: (req) => (req as express.Request).ctx.requestId,
+      // Never log bodies; URLs are logged without query strings (tokens, search terms).
+      serializers: {
+        req: (req: { id: string; method: string; url: string }) => ({
+          id: req.id,
+          method: req.method,
+          path: req.url.split('?')[0],
+        }),
+        res: (res: { statusCode: number }) => ({ statusCode: res.statusCode }),
+      },
+      autoLogging: {
+        ignore: (req) => req.url === '/healthz' || req.url === '/readyz',
+      },
+    }),
+  );
+  app.use(express.json({ limit: '100kb' }));
+
+  app.get('/healthz', (_req, res) => void res.json({ status: 'ok' }));
+  app.get('/readyz', async (_req, res) => {
+    try {
+      await db.$queryRaw`SELECT 1`;
+      res.json({ status: 'ready' });
+    } catch {
+      res.status(503).json({ status: 'unavailable' });
+    }
+  });
+
+  const registry = createRegistry();
+  const api = new ApiRouter(deps, registry);
+  registerAuthRoutes(api, deps);
+  registerUserRoutes(api, deps);
+  registerPetRoutes(api, deps);
+  registerPrivacyRoutes(api, deps);
+  app.use(api.router);
+
+  const openApi = buildOpenApiDocument(registry);
+  app.get('/v1/openapi.json', (_req, res) => void res.json(openApi));
+  if (config.EXPOSE_API_DOCS ?? config.NODE_ENV !== 'production') {
+    app.use('/docs', swaggerUi.serve, swaggerUi.setup(openApi));
+  }
+
+  app.use(notFoundHandler);
+  app.use(errorHandler(logger));
+  return { app, openApi };
+}

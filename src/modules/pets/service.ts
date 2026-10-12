@@ -1,0 +1,141 @@
+import { z } from 'zod';
+import type { Deps } from '../../deps.js';
+import type { Pet } from '../../generated/prisma/client.js';
+import { AppError } from '../../lib/errors.js';
+import { newId } from '../../lib/ids.js';
+import type { Actor } from '../../middleware/authenticate.js';
+import { assertCanManagePet } from './policy.js';
+import { PHOTO_CONTENT_TYPES, PHOTO_MAX_BYTES, type CreatePetBody, type UpdatePetBody } from './schemas.js';
+
+const PHOTO_URL_TTL_SEC = 300;
+const UPLOAD_URL_TTL_SEC = 600;
+const EXTENSIONS: Record<(typeof PHOTO_CONTENT_TYPES)[number], string> = {
+  'image/jpeg': 'jpg',
+  'image/png': 'png',
+  'image/webp': 'webp',
+  'image/heic': 'heic',
+};
+
+const photoPrefix = (petId: string) => `pets/${petId}/photo/`;
+const toDate = (d: string | null | undefined) =>
+  d === undefined ? undefined : d === null ? null : new Date(`${d}T00:00:00Z`);
+
+export function createPetsService({ db, storage }: Deps) {
+  async function toDto(p: Pet) {
+    return {
+      id: p.id,
+      ownerId: p.ownerId,
+      name: p.name,
+      species: p.species,
+      breed: p.breed,
+      sex: p.sex,
+      neutered: p.neutered,
+      dateOfBirth: p.dateOfBirth?.toISOString().slice(0, 10) ?? null,
+      dobIsEstimate: p.dobIsEstimate,
+      microchipNumber: p.microchipNumber,
+      photoUrl: p.photoKey ? await storage.presignDownload(p.photoKey, PHOTO_URL_TTL_SEC) : null,
+      createdAt: p.createdAt.toISOString(),
+      updatedAt: p.updatedAt.toISOString(),
+    };
+  }
+
+  async function loadManaged(actor: Actor, petId: string) {
+    const pet = await db.pet.findUnique({ where: { id: petId } });
+    assertCanManagePet(actor, pet);
+    return pet;
+  }
+
+  return {
+    /** All of the owner's pets. No limit on how many pets one person owns. */
+    async listMine(actor: Actor) {
+      const pets = await db.pet.findMany({
+        where: { ownerId: actor.id, deletedAt: null },
+        orderBy: { createdAt: 'asc' },
+      });
+      return Promise.all(pets.map(toDto));
+    },
+
+    async create(actor: Actor, input: z.infer<typeof CreatePetBody>) {
+      const pet = await db.pet.create({
+        data: {
+          id: newId(),
+          ownerId: actor.id,
+          name: input.name,
+          species: input.species,
+          breed: input.breed ?? null,
+          sex: input.sex,
+          neutered: input.neutered ?? null,
+          dateOfBirth: toDate(input.dateOfBirth) ?? null,
+          dobIsEstimate: input.dobIsEstimate,
+          microchipNumber: input.microchipNumber ?? null,
+        },
+      });
+      return toDto(pet);
+    },
+
+    get: async (actor: Actor, petId: string) => toDto(await loadManaged(actor, petId)),
+
+    async update(actor: Actor, petId: string, patch: z.infer<typeof UpdatePetBody>) {
+      await loadManaged(actor, petId);
+      const { dateOfBirth, ...rest } = patch;
+      const dob = toDate(dateOfBirth);
+      // A duplicate microchip surfaces as 409 microchip_taken via the error handler.
+      const pet = await db.pet.update({
+        where: { id: petId },
+        data: { ...rest, ...(dob !== undefined ? { dateOfBirth: dob } : {}) },
+      });
+      return toDto(pet);
+    },
+
+    /**
+     * Soft delete. The microchip number is released (so the animal can be
+     * re-registered, e.g. after rehoming) and the photo is deleted.
+     */
+    async remove(actor: Actor, petId: string) {
+      const pet = await loadManaged(actor, petId);
+      await db.pet.update({
+        where: { id: petId },
+        data: { deletedAt: new Date(), microchipNumber: null, photoKey: null },
+      });
+      if (pet.photoKey) await storage.delete(pet.photoKey);
+    },
+
+    async createPhotoUpload(
+      actor: Actor,
+      petId: string,
+      contentType: (typeof PHOTO_CONTENT_TYPES)[number],
+      sizeBytes: number,
+    ) {
+      await loadManaged(actor, petId);
+      const key = `${photoPrefix(petId)}${newId()}.${EXTENSIONS[contentType]}`;
+      const upload = await storage.presignUpload(key, contentType, sizeBytes, UPLOAD_URL_TTL_SEC);
+      return {
+        key,
+        upload: { ...upload, expiresAt: upload.expiresAt.toISOString() },
+      };
+    },
+
+    /** Attaches an uploaded photo after checking the object exists and is acceptable. */
+    async setPhoto(actor: Actor, petId: string, key: string) {
+      const pet = await loadManaged(actor, petId);
+      if (!key.startsWith(photoPrefix(petId)) || key.includes('..'))
+        throw new AppError(400, 'upload_not_found', 'Key does not belong to this pet');
+      const object = await storage.head(key);
+      const typeOk = (PHOTO_CONTENT_TYPES as readonly string[]).includes(object?.contentType ?? '');
+      if (!object || !typeOk || object.sizeBytes > PHOTO_MAX_BYTES) throw new AppError(400, 'upload_not_found');
+      const updated = await db.pet.update({
+        where: { id: petId },
+        data: { photoKey: key },
+      });
+      if (pet.photoKey && pet.photoKey !== key) await storage.delete(pet.photoKey);
+      return toDto(updated);
+    },
+
+    async removePhoto(actor: Actor, petId: string) {
+      const pet = await loadManaged(actor, petId);
+      if (!pet.photoKey) return;
+      await db.pet.update({ where: { id: petId }, data: { photoKey: null } });
+      await storage.delete(pet.photoKey);
+    },
+  };
+}

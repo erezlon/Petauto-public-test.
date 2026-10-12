@@ -1,25 +1,24 @@
-// PetAuto — Phase 0 draft schema (for review, not yet migrated).
+// PetAuto schema. Grows phase by phase; the full target model lives in
+// docs/design/schema-draft.prisma.
 //
 // Conventions
 //   * IDs are UUIDv7 generated in the app (time-ordered, index-friendly).
-//   * Money is stored as integer agorot (1 ILS = 100 agorot) + ISO-4217 currency.
-//   * Phones are stored in E.164 (+9725XXXXXXXX), validated with libphonenumber-js.
-//   * Bilingual display text uses paired columns (*He / *En). The API exposes
-//     them as { he, en } objects; Hebrew is the primary/required locale.
-//   * `*Enc` columns are AES-256-GCM ciphertext produced by envelope encryption:
-//     a per-pet data key (DEK) wrapped by AWS KMS lives in `PetDataKey`.
-//   * PostGIS columns are `Unsupported(...)`; reads/writes and GIST indexes go
-//     through raw SQL (see prisma/sql/ and the hand-edited migration).
+//   * Money is integer agorot (1 ILS = 100 agorot) + ISO-4217 currency.
+//   * Phones are E.164 (+9725XXXXXXXX), validated with libphonenumber-js.
+//   * Localized display text is JSONB `{ "he": "...", "en"?: "...", "ar"?: "..." }`,
+//     validated by `LocalizedText` in src/lib/i18n. Hebrew is required.
 //   * All timestamps are timestamptz; business logic runs in Asia/Jerusalem.
 
 generator client {
-  provider        = "prisma-client-js"
-  previewFeatures = ["postgresqlExtensions"]
+  provider            = "prisma-client"
+  output              = "../src/generated/prisma"
+  moduleFormat        = "esm"
+  // Compiled output (tsc -> dist) needs .js specifiers; .ts only works under tsx/vitest.
+  importFileExtension = "js"
 }
 
 datasource db {
-  provider   = "postgresql"
-  extensions = [postgis, citext]
+  provider = "postgresql"
 }
 
 // ───────────────────────────── Accounts & roles ─────────────────────────────
@@ -29,14 +28,10 @@ enum PlatformRole {
   PLATFORM_ADMIN
 }
 
-enum ClinicRole {
-  VET
-  CLINIC_ADMIN
-}
-
 enum Locale {
   he
   en
+  ar
 }
 
 enum AccountStatus {
@@ -48,10 +43,9 @@ enum AccountStatus {
 
 model User {
   id            String        @id @db.Uuid
-  email         String        @unique @db.Citext
-  emailVerified DateTime?
+  email         String        @unique
+  emailVerified DateTime?     @db.Timestamptz
   phoneE164     String?       @unique
-  phoneVerified DateTime?
   passwordHash  String // argon2id
   firstName     String
   lastName      String
@@ -60,32 +54,23 @@ model User {
   status        AccountStatus @default(ACTIVE)
   createdAt     DateTime      @default(now()) @db.Timestamptz
   updatedAt     DateTime      @updatedAt @db.Timestamptz
-  deletedAt     DateTime?     @db.Timestamptz
 
-  refreshTokens    RefreshToken[]
-  vetProfile       VetProfile?
-  clinicMembership ClinicStaff[]
-  pets             Pet[]
-  accessGrants     PetAccessGrant[]  @relation("GrantedBy")
-  visitsAuthored   Visit[]           @relation("VisitAuthor")
-  lostReports      LostPetReport[]
-  finderClaims     FinderClaim[]
-  connectedAccount ConnectedAccount?
-  disputesOpened   RewardDispute[]   @relation("DisputeOpener")
-  memberships      Membership[]
-  posts            Post[]
-  comments         Comment[]
-  dataRequests     DataRequest[]
-  consents         Consent[]
+  refreshTokens RefreshToken[]
+  emailTokens   EmailToken[]
+  consents      Consent[]
+  vetProfile    VetProfile?
+  pets          Pet[]
+  dataRequests  DataRequest[]
 }
 
 model RefreshToken {
   id        String    @id @db.Uuid
   userId    String    @db.Uuid
   user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
-  tokenHash String    @unique // sha256 of opaque token; raw token never stored
-  familyId  String    @db.Uuid // rotation family; reuse => revoke whole family
+  tokenHash String    @unique // sha256 of the opaque token; raw token never stored
+  familyId  String    @db.Uuid // rotation family; reuse of a rotated token revokes the family
   expiresAt DateTime  @db.Timestamptz
+  rotatedAt DateTime? @db.Timestamptz
   revokedAt DateTime? @db.Timestamptz
   createdAt DateTime  @default(now()) @db.Timestamptz
   userAgent String?
@@ -95,6 +80,24 @@ model RefreshToken {
   @@index([familyId])
 }
 
+enum EmailTokenPurpose {
+  VERIFY_EMAIL
+  RESET_PASSWORD
+}
+
+model EmailToken {
+  id        String            @id @db.Uuid
+  userId    String            @db.Uuid
+  user      User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  purpose   EmailTokenPurpose
+  tokenHash String            @unique
+  expiresAt DateTime          @db.Timestamptz
+  usedAt    DateTime?         @db.Timestamptz
+  createdAt DateTime          @default(now()) @db.Timestamptz
+
+  @@index([userId, purpose])
+}
+
 enum ConsentType {
   TERMS_OF_SERVICE
   PRIVACY_POLICY
@@ -102,6 +105,7 @@ enum ConsentType {
   MARKETING
 }
 
+// Append-only consent ledger: latest row per (user, type) is the current state.
 model Consent {
   id        String      @id @db.Uuid
   userId    String      @db.Uuid
@@ -111,19 +115,25 @@ model Consent {
   granted   Boolean
   createdAt DateTime    @default(now()) @db.Timestamptz
 
-  @@index([userId, type])
+  @@index([userId, type, createdAt])
+}
+
+enum VetVerificationStatus {
+  PENDING
+  VERIFIED
+  REJECTED
 }
 
 model VetProfile {
-  userId          String    @id @db.Uuid
-  user            User      @relation(fields: [userId], references: [id], onDelete: Cascade)
-  licenseNumber   String    @unique // Israeli Veterinary Services license (manually verified in MVP)
-  licenseVerified DateTime? @db.Timestamptz
-  verifiedById    String?   @db.Uuid
-  specialtiesHe   String[]
-  specialtiesEn   String[]
-  bioHe           String?
-  bioEn           String?
+  userId        String                @id @db.Uuid
+  user          User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  licenseNumber String                @unique // Israeli Veterinary Services licence; verified manually (F6)
+  status        VetVerificationStatus @default(PENDING)
+  reviewedById  String?               @db.Uuid
+  reviewedAt    DateTime?             @db.Timestamptz
+  bio           Json? // LocalizedText
+  createdAt     DateTime              @default(now()) @db.Timestamptz
+  updatedAt     DateTime              @updatedAt @db.Timestamptz
 }
 
 // ─────────────────────────────────── Pets ───────────────────────────────────
@@ -144,478 +154,25 @@ enum Sex {
   UNKNOWN
 }
 
+// One owner per pet; an owner may have any number of pets.
 model Pet {
   id              String    @id @db.Uuid
   ownerId         String    @db.Uuid
   owner           User      @relation(fields: [ownerId], references: [id])
   name            String
   species         Species
-  breed           String? // free text in MVP; breed catalog later
+  breed           String? // free text in MVP
   sex             Sex       @default(UNKNOWN)
   neutered        Boolean?
   dateOfBirth     DateTime? @db.Date
   dobIsEstimate   Boolean   @default(false)
   microchipNumber String?   @unique // ISO 11784/11785, 15 digits
-  photoKey        String? // S3 object key, served via signed URL only
+  photoKey        String? // S3 object key; served via signed URL only
   createdAt       DateTime  @default(now()) @db.Timestamptz
   updatedAt       DateTime  @updatedAt @db.Timestamptz
   deletedAt       DateTime? @db.Timestamptz
 
-  dataKey      PetDataKey?
-  accessGrants PetAccessGrant[]
-  visits       Visit[]
-  vaccinations Vaccination[]
-  lostReports  LostPetReport[]
-  memberships  Membership[]
-
   @@index([ownerId])
-}
-
-// Wrapped DEK for envelope encryption of this pet's medical data.
-// Destroying this row = crypto-shredding the pet's encrypted record fields.
-model PetDataKey {
-  petId        String   @id @db.Uuid
-  pet          Pet      @relation(fields: [petId], references: [id])
-  encryptedDek Bytes // DEK encrypted under KMS CMK
-  kmsKeyId     String // CMK ARN/alias used, for rotation
-  createdAt    DateTime @default(now()) @db.Timestamptz
-}
-
-// ───────────────────────────── Clinics & directory ──────────────────────────
-
-model Clinic {
-  id        String                                @id @db.Uuid
-  nameHe    String
-  nameEn    String?
-  addressHe String
-  addressEn String?
-  cityHe    String
-  cityEn    String?
-  phoneE164 String
-  email     String?
-  website   String?
-  // geography(Point, 4326) — written/read via raw SQL; GIST index in migration
-  location  Unsupported("geography(Point, 4326)")
-  is24h     Boolean                               @default(false)
-  verified  Boolean                               @default(false) // platform admin verified
-  createdAt DateTime                              @default(now()) @db.Timestamptz
-  updatedAt DateTime                              @updatedAt @db.Timestamptz
-  deletedAt DateTime?                             @db.Timestamptz
-
-  hours        ClinicHours[]
-  services     ClinicService[]
-  staff        ClinicStaff[]
-  accessGrants PetAccessGrant[]
-  visits       Visit[]
-}
-
-model ClinicStaff {
-  clinicId  String     @db.Uuid
-  clinic    Clinic     @relation(fields: [clinicId], references: [id])
-  userId    String     @db.Uuid
-  user      User       @relation(fields: [userId], references: [id])
-  role      ClinicRole
-  active    Boolean    @default(true)
-  createdAt DateTime   @default(now()) @db.Timestamptz
-
-  @@id([clinicId, userId, role])
-  @@index([userId])
-}
-
-// Weekly schedule; 0 = Sunday (Israeli work week starts Sunday).
-// Multiple rows per day allow split shifts (e.g. 09:00-13:00, 16:00-19:00).
-model ClinicHours {
-  id        String @id @db.Uuid
-  clinicId  String @db.Uuid
-  clinic    Clinic @relation(fields: [clinicId], references: [id], onDelete: Cascade)
-  dayOfWeek Int    @db.SmallInt // 0..6
-  opensAt   String // "HH:mm" local Asia/Jerusalem
-  closesAt  String
-
-  @@index([clinicId, dayOfWeek])
-}
-
-model Service {
-  id       String          @id @db.Uuid
-  code     String          @unique // e.g. VACCINATION, SURGERY, DENTAL, EMERGENCY
-  nameHe   String
-  nameEn   String
-  category String // maps to membership CoverageRule.serviceCategory
-  clinics  ClinicService[]
-}
-
-model ClinicService {
-  clinicId        String  @db.Uuid
-  clinic          Clinic  @relation(fields: [clinicId], references: [id], onDelete: Cascade)
-  serviceId       String  @db.Uuid
-  service         Service @relation(fields: [serviceId], references: [id])
-  priceFromAgorot Int?
-
-  @@id([clinicId, serviceId])
-}
-
-// ─────────────────────────────── Medical records ────────────────────────────
-
-// Owner-granted consent for a clinic's vets to read/write a pet's records.
-model PetAccessGrant {
-  id          String    @id @db.Uuid
-  petId       String    @db.Uuid
-  pet         Pet       @relation(fields: [petId], references: [id])
-  clinicId    String    @db.Uuid
-  clinic      Clinic    @relation(fields: [clinicId], references: [id])
-  grantedById String    @db.Uuid
-  grantedBy   User      @relation("GrantedBy", fields: [grantedById], references: [id])
-  canWrite    Boolean   @default(true)
-  expiresAt   DateTime? @db.Timestamptz
-  revokedAt   DateTime? @db.Timestamptz
-  createdAt   DateTime  @default(now()) @db.Timestamptz
-
-  @@index([petId, clinicId])
-}
-
-enum VisitStatus {
-  FINAL
-  AMENDED // superseded by a later Visit row (amendedById)
-  ENTERED_IN_ERROR
-}
-
-// Visits are append-only. Corrections create a new row linked via `supersedesId`.
-model Visit {
-  id           String      @id @db.Uuid
-  petId        String      @db.Uuid
-  pet          Pet         @relation(fields: [petId], references: [id])
-  clinicId     String      @db.Uuid
-  clinic       Clinic      @relation(fields: [clinicId], references: [id])
-  vetId        String      @db.Uuid
-  vet          User        @relation("VisitAuthor", fields: [vetId], references: [id])
-  visitedAt    DateTime    @db.Timestamptz
-  status       VisitStatus @default(FINAL)
-  supersedesId String?     @unique @db.Uuid
-  supersedes   Visit?      @relation("Amendment", fields: [supersedesId], references: [id])
-  supersededBy Visit?      @relation("Amendment")
-
-  // Encrypted (envelope, per-pet DEK). Never logged, never in search indexes.
-  reasonEnc    Bytes?
-  diagnosisEnc Bytes?
-  treatmentEnc Bytes?
-  notesEnc     Bytes?
-  weightGrams  Int? // non-identifying vitals kept in clear for trends
-
-  createdAt DateTime @default(now()) @db.Timestamptz
-
-  vaccinations Vaccination[]
-  attachments  Attachment[]
-
-  @@index([petId, visitedAt(sort: Desc)])
-  @@index([clinicId])
-}
-
-model Vaccination {
-  id             String    @id @db.Uuid
-  petId          String    @db.Uuid
-  pet            Pet       @relation(fields: [petId], references: [id])
-  visitId        String    @db.Uuid
-  visit          Visit     @relation(fields: [visitId], references: [id])
-  vaccineCode    String // e.g. RABIES, DHPP, FVRCP (catalog in code)
-  productName    String?
-  batchNumber    String?
-  administeredAt DateTime  @db.Timestamptz
-  nextDueAt      DateTime? @db.Timestamptz
-
-  @@index([petId, vaccineCode])
-}
-
-enum AttachmentStatus {
-  PENDING_UPLOAD
-  READY
-  REJECTED // failed type/size/malware check
-}
-
-model Attachment {
-  id           String           @id @db.Uuid
-  visitId      String           @db.Uuid
-  visit        Visit            @relation(fields: [visitId], references: [id])
-  s3Key        String           @unique // private bucket, SSE-KMS
-  fileNameEnc  Bytes // original filename can be identifying
-  contentType  String
-  sizeBytes    Int
-  sha256       String?
-  status       AttachmentStatus @default(PENDING_UPLOAD)
-  uploadedById String           @db.Uuid
-  createdAt    DateTime         @default(now()) @db.Timestamptz
-}
-
-// ───────────────────────────────── Audit log ────────────────────────────────
-
-enum AuditAction {
-  READ
-  CREATE
-  AMEND
-  DELETE
-  EXPORT
-  GRANT
-  REVOKE
-  DOWNLOAD_URL_ISSUED
-}
-
-enum AuditOutcome {
-  ALLOWED
-  DENIED
-}
-
-// Append-only: the app DB role has INSERT/SELECT only on this table (enforced
-// in migration SQL). `hash` chains rows for tamper evidence.
-model AuditLog {
-  id           BigInt       @id @default(autoincrement())
-  at           DateTime     @default(now()) @db.Timestamptz
-  actorId      String?      @db.Uuid
-  actorRole    String // effective role used for the decision
-  action       AuditAction
-  outcome      AuditOutcome
-  resourceType String // Visit | Vaccination | Attachment | Pet | PetAccessGrant | Export
-  resourceId   String?
-  petId        String?      @db.Uuid
-  clinicId     String?      @db.Uuid
-  requestId    String
-  ip           String?
-  userAgent    String?
-  reason       String? // e.g. denial reason
-  prevHash     String?
-  hash         String
-
-  @@index([petId, at])
-  @@index([actorId, at])
-}
-
-// ─────────────────────────────── Lost-pet rewards ───────────────────────────
-
-enum LostReportStatus {
-  OPEN
-  FOUND // owner confirmed return
-  CLOSED // owner closed without finder / cancelled
-  EXPIRED
-}
-
-model LostPetReport {
-  id                  String                                @id @db.Uuid
-  petId               String                                @db.Uuid
-  pet                 Pet                                   @relation(fields: [petId], references: [id])
-  ownerId             String                                @db.Uuid
-  owner               User                                  @relation(fields: [ownerId], references: [id])
-  status              LostReportStatus                      @default(OPEN)
-  lastSeenAt          DateTime                              @db.Timestamptz
-  // geography(Point, 4326), coarsened (~100m) before being shown publicly
-  lastSeenLocation    Unsupported("geography(Point, 4326)")
-  descriptionHe       String?
-  descriptionEn       String?
-  contactPhoneVisible Boolean                               @default(false)
-  expiresAt           DateTime                              @db.Timestamptz
-  createdAt           DateTime                              @default(now()) @db.Timestamptz
-  updatedAt           DateTime                              @updatedAt @db.Timestamptz
-
-  reward Reward?
-  claims FinderClaim[]
-
-  @@index([status, expiresAt])
-}
-
-enum RewardStatus {
-  AWAITING_PAYMENT // PaymentIntent created, not yet succeeded
-  HELD // funds captured to platform balance
-  RELEASE_PENDING // owner confirmed; transfer to finder in progress
-  RELEASED // transfer succeeded
-  DISPUTED // frozen pending admin resolution
-  REFUND_PENDING
-  REFUNDED
-  CANCELLED // never funded
-}
-
-// Funds flow: separate charges & transfers. Owner's PaymentIntent settles to the
-// platform account; on release a Transfer goes to the finder's connected account.
-model Reward {
-  id                    String        @id @db.Uuid
-  reportId              String        @unique @db.Uuid
-  report                LostPetReport @relation(fields: [reportId], references: [id])
-  amountAgorot          Int
-  currency              String        @default("ILS") @db.Char(3)
-  platformFeeAgorot     Int           @default(0)
-  status                RewardStatus  @default(AWAITING_PAYMENT)
-  stripePaymentIntentId String?       @unique
-  stripeChargeId        String?       @unique
-  stripeTransferId      String?       @unique
-  stripeRefundId        String?       @unique
-  transferGroup         String        @unique // Stripe transfer_group = reward id
-  awardedClaimId        String?       @unique @db.Uuid
-  heldAt                DateTime?     @db.Timestamptz
-  releaseEligibleAt     DateTime?     @db.Timestamptz // owner confirm + cool-off
-  releasedAt            DateTime?     @db.Timestamptz
-  refundedAt            DateTime?     @db.Timestamptz
-  version               Int           @default(0) // optimistic locking for state machine
-  createdAt             DateTime      @default(now()) @db.Timestamptz
-  updatedAt             DateTime      @updatedAt @db.Timestamptz
-
-  disputes RewardDispute[]
-}
-
-enum ClaimStatus {
-  SUBMITTED
-  ACCEPTED // owner confirmed this finder returned the pet
-  REJECTED
-  WITHDRAWN
-}
-
-model FinderClaim {
-  id        String        @id @db.Uuid
-  reportId  String        @db.Uuid
-  report    LostPetReport @relation(fields: [reportId], references: [id])
-  finderId  String        @db.Uuid
-  finder    User          @relation(fields: [finderId], references: [id])
-  status    ClaimStatus   @default(SUBMITTED)
-  message   String?
-  photoKey  String?
-  createdAt DateTime      @default(now()) @db.Timestamptz
-  decidedAt DateTime?     @db.Timestamptz
-
-  @@unique([reportId, finderId])
-}
-
-model ConnectedAccount {
-  userId           String   @id @db.Uuid
-  user             User     @relation(fields: [userId], references: [id])
-  stripeAccountId  String   @unique // Express account
-  detailsSubmitted Boolean  @default(false)
-  payoutsEnabled   Boolean  @default(false)
-  country          String   @db.Char(2)
-  updatedAt        DateTime @updatedAt @db.Timestamptz
-}
-
-enum DisputeStatus {
-  OPEN
-  RESOLVED_RELEASE // admin releases to finder
-  RESOLVED_REFUND // admin refunds owner
-  WITHDRAWN
-}
-
-model RewardDispute {
-  id             String        @id @db.Uuid
-  rewardId       String        @db.Uuid
-  reward         Reward        @relation(fields: [rewardId], references: [id])
-  openedById     String        @db.Uuid
-  openedBy       User          @relation("DisputeOpener", fields: [openedById], references: [id])
-  reason         String
-  status         DisputeStatus @default(OPEN)
-  resolutionNote String?
-  resolvedById   String?       @db.Uuid
-  createdAt      DateTime      @default(now()) @db.Timestamptz
-  resolvedAt     DateTime?     @db.Timestamptz
-
-  @@index([status])
-}
-
-// Webhook idempotency + replay safety.
-model StripeEvent {
-  id          String    @id // Stripe event id (evt_...)
-  type        String
-  receivedAt  DateTime  @default(now()) @db.Timestamptz
-  processedAt DateTime? @db.Timestamptz
-  error       String?
-}
-
-// ───────────────────────────── Membership / insurance ───────────────────────
-// Models plans and coverage *rules* only. No underwriting, pricing engine or
-// claim payouts: those belong to a licensed partner behind InsuranceProvider.
-
-enum BillingInterval {
-  MONTH
-  YEAR
-}
-
-model MembershipPlan {
-  id                String          @id @db.Uuid
-  code              String          @unique
-  nameHe            String
-  nameEn            String
-  descriptionHe     String?
-  descriptionEn     String?
-  priceAgorot       Int
-  currency          String          @default("ILS") @db.Char(3)
-  interval          BillingInterval
-  species           Species[] // eligible species; empty = all
-  maxEntryAgeMonths Int?
-  active            Boolean         @default(true)
-  partnerCode       String? // which InsuranceProvider backs this plan (null = perks-only)
-  createdAt         DateTime        @default(now()) @db.Timestamptz
-
-  rules       CoverageRule[]
-  memberships Membership[]
-}
-
-model CoverageRule {
-  id                       String         @id @db.Uuid
-  planId                   String         @db.Uuid
-  plan                     MembershipPlan @relation(fields: [planId], references: [id], onDelete: Cascade)
-  serviceCategory          String // matches Service.category
-  coveragePercent          Int // 0..100
-  perVisitDeductibleAgorot Int            @default(0)
-  annualCapAgorot          Int?
-  waitingPeriodDays        Int            @default(0)
-  excludesPreexisting      Boolean        @default(true)
-
-  @@unique([planId, serviceCategory])
-}
-
-enum MembershipStatus {
-  PENDING // awaiting partner bind / payment
-  ACTIVE
-  LAPSED
-  CANCELLED
-}
-
-model Membership {
-  id                String           @id @db.Uuid
-  userId            String           @db.Uuid
-  user              User             @relation(fields: [userId], references: [id])
-  petId             String           @db.Uuid
-  pet               Pet              @relation(fields: [petId], references: [id])
-  planId            String           @db.Uuid
-  plan              MembershipPlan   @relation(fields: [planId], references: [id])
-  status            MembershipStatus @default(PENDING)
-  startsAt          DateTime?        @db.Timestamptz
-  endsAt            DateTime?        @db.Timestamptz
-  externalPolicyRef String? // partner's policy id
-  createdAt         DateTime         @default(now()) @db.Timestamptz
-
-  @@index([petId, status])
-}
-
-// ─────────────────────────────────── Social ─────────────────────────────────
-
-model Post {
-  id        String    @id @db.Uuid
-  authorId  String    @db.Uuid
-  author    User      @relation(fields: [authorId], references: [id])
-  body      String
-  lang      Locale?
-  mediaKeys String[]
-  createdAt DateTime  @default(now()) @db.Timestamptz
-  deletedAt DateTime? @db.Timestamptz
-
-  comments Comment[]
-
-  @@index([createdAt(sort: Desc)])
-}
-
-model Comment {
-  id        String    @id @db.Uuid
-  postId    String    @db.Uuid
-  post      Post      @relation(fields: [postId], references: [id])
-  authorId  String    @db.Uuid
-  author    User      @relation(fields: [authorId], references: [id])
-  body      String
-  createdAt DateTime  @default(now()) @db.Timestamptz
-  deletedAt DateTime? @db.Timestamptz
-
-  @@index([postId, createdAt])
 }
 
 // ─────────────────────────────── Privacy requests ───────────────────────────
@@ -639,34 +196,12 @@ model DataRequest {
   user         User              @relation(fields: [userId], references: [id])
   type         DataRequestType
   status       DataRequestStatus @default(PENDING)
-  executeAfter DateTime?         @db.Timestamptz // erasure grace period end
-  artifactKey  String? // S3 key of export bundle (short TTL lifecycle)
+  executeAfter DateTime          @db.Timestamptz // export: now; erasure: end of grace period
+  artifactKey  String? // S3 key of the export bundle
+  error        String?
   createdAt    DateTime          @default(now()) @db.Timestamptz
   completedAt  DateTime?         @db.Timestamptz
 
   @@index([status, executeAfter])
-}
-
-// ─────────────────────────── Growth (Apollo, isolated) ──────────────────────
-// Not referenced by any core model. Could move to its own Postgres schema.
-
-enum LeadStatus {
-  NEW
-  ENRICHED
-  CONTACTED
-  CONVERTED
-  OPTED_OUT
-}
-
-model ClinicLead {
-  id         String     @id @db.Uuid
-  domain     String?    @unique
-  name       String
-  city       String?
-  source     String // "apollo" | "manual"
-  enrichment Json? // raw Apollo payload subset
-  status     LeadStatus @default(NEW)
-  clinicId   String?    @db.Uuid // set when converted; soft link, no FK
-  createdAt  DateTime   @default(now()) @db.Timestamptz
-  updatedAt  DateTime   @updatedAt @db.Timestamptz
+  @@index([userId, type])
 }
