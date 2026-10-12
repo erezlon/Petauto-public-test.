@@ -63,6 +63,11 @@ const messages = {
     en: 'The upload is missing or does not match',
     ar: 'الملف غير موجود أو غير مطابق',
   },
+  consent_required: {
+    he: 'נדרשת הסכמה לעיבוד מידע רפואי',
+    en: 'Consent to medical data processing is required',
+    ar: 'مطلوب الموافقة على معالجة البيانات الطبية',
+  },
   internal_error: {
     he: 'אירעה שגיאה פנימית',
     en: 'Something went wrong',

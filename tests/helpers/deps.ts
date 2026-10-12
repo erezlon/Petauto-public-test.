@@ -3,6 +3,9 @@ import { loadConfig } from '../../src/config/env.js';
 import type { Deps } from '../../src/deps.js';
 import { createJwtService, generateDevKeyPair } from '../../src/lib/auth/jwt.js';
 import { createPasswordHasher } from '../../src/lib/auth/passwords.js';
+import { randomBytes } from 'node:crypto';
+import { createLocalKms } from '../../src/lib/crypto/kms.js';
+import { createRecordCipher } from '../../src/lib/crypto/record-cipher.js';
 import { createDb } from '../../src/lib/db.js';
 import { createLogger } from '../../src/lib/logger.js';
 import { createMemoryMailer } from '../../src/lib/mail/mailer.js';
@@ -28,10 +31,12 @@ export const testConfig = (overrides: Partial<Record<string, string>> = {}): Con
 /** Real database, in-memory storage and mailer, fast password hashing. */
 export async function createTestDeps(config: Config = testConfig()): Promise<TestDeps> {
   keys ??= await generateDevKeyPair();
+  const db = createDb(config.DATABASE_URL);
   return {
     config,
     logger: createLogger(config.LOG_LEVEL),
-    db: createDb(config.DATABASE_URL),
+    db,
+    cipher: createRecordCipher({ db, kms: createLocalKms(randomBytes(32)) }),
     storage: createMemoryStorage(),
     mailer: createMemoryMailer(),
     passwords: createPasswordHasher('fast'),

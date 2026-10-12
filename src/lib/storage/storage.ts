@@ -18,7 +18,8 @@ export interface PresignedUpload {
 
 export interface ObjectStorage {
   presignUpload(key: string, contentType: string, sizeBytes: number, expiresInSec: number): Promise<PresignedUpload>;
-  presignDownload(key: string, expiresInSec: number): Promise<string>;
+  /** fileName sets Content-Disposition: attachment, so browsers download rather than render. */
+  presignDownload(key: string, expiresInSec: number, fileName?: string): Promise<string>;
   head(key: string): Promise<{ sizeBytes: number; contentType: string | undefined } | null>;
   put(key: string, body: string | Uint8Array, contentType: string): Promise<void>;
   delete(key: string): Promise<void>;
@@ -117,7 +118,8 @@ export function createMemoryStorage(): ObjectStorage & {
         expiresAt: new Date(Date.now() + expiresInSec * 1000),
       };
     },
-    presignDownload: async (key, expiresInSec) => `memory://download/${encodeURIComponent(key)}?ttl=${expiresInSec}`,
+    presignDownload: async (key, expiresInSec, fileName) =>
+      `memory://download/${encodeURIComponent(key)}?ttl=${expiresInSec}${fileName ? `&filename=${encodeURIComponent(fileName)}` : ''}`,
     async head(key) {
       const o = objects.get(key);
       return o ? { sizeBytes: o.body.byteLength, contentType: o.contentType } : null;

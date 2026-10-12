@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { loadConfig } from './env.js';
 
-const base = { DATABASE_URL: 'postgresql://x/y' };
+const base = { DATABASE_URL: 'postgresql://x/y', LOCAL_KMS_MASTER_KEY: Buffer.alloc(32, 7).toString('base64') };
 
 describe('loadConfig', () => {
   it('applies defaults', () => {
@@ -22,6 +22,17 @@ describe('loadConfig', () => {
         PASSWORD_HASH_PROFILE: 'fast',
       }),
     ).toThrow(/test-only/);
+  });
+
+  it('requires a 32-byte local KMS master key outside tests, and AWS KMS in production', () => {
+    expect(() => loadConfig({ DATABASE_URL: 'postgresql://x/y' })).toThrow(/LOCAL_KMS_MASTER_KEY/);
+    expect(() => loadConfig({ ...base, LOCAL_KMS_MASTER_KEY: Buffer.alloc(16).toString('base64') })).toThrow(
+      /LOCAL_KMS_MASTER_KEY/,
+    );
+    expect(() => loadConfig({ DATABASE_URL: 'postgresql://x/y', NODE_ENV: 'test' })).not.toThrow();
+    expect(() => loadConfig({ ...base, NODE_ENV: 'production', JWT_PRIVATE_KEY: 'k', JWT_PUBLIC_KEY: 'k' })).toThrow(
+      /KMS_MODE=aws/,
+    );
   });
 
   it('reports variable names but never values', () => {

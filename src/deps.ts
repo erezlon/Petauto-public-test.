@@ -1,6 +1,7 @@
 import type { Config } from './config/env.js';
 import type { JwtService } from './lib/auth/jwt.js';
 import type { PasswordHasher } from './lib/auth/passwords.js';
+import type { RecordCipher } from './lib/crypto/record-cipher.js';
 import type { Db } from './lib/db.js';
 import type { Logger } from './lib/logger.js';
 import type { Mailer } from './lib/mail/mailer.js';
@@ -15,4 +16,5 @@ export interface Deps {
   mailer: Mailer;
   passwords: PasswordHasher;
   jwt: JwtService;
+  cipher: RecordCipher;
 }

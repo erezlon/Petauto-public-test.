@@ -57,13 +57,15 @@ model User {
   createdAt     DateTime      @default(now()) @db.Timestamptz
   updatedAt     DateTime      @updatedAt @db.Timestamptz
 
-  refreshTokens RefreshToken[]
-  emailTokens   EmailToken[]
-  consents      Consent[]
-  vetProfile    VetProfile?
-  pets          Pet[]
-  dataRequests  DataRequest[]
-  clinicRoles   ClinicStaff[]
+  refreshTokens  RefreshToken[]
+  emailTokens    EmailToken[]
+  consents       Consent[]
+  vetProfile     VetProfile?
+  pets           Pet[]
+  dataRequests   DataRequest[]
+  clinicRoles    ClinicStaff[]
+  grantsGiven    PetAccessGrant[] @relation("GrantedBy")
+  visitsAuthored Visit[]          @relation("VisitAuthor")
 }
 
 model RefreshToken {
@@ -175,6 +177,11 @@ model Pet {
   updatedAt       DateTime  @updatedAt @db.Timestamptz
   deletedAt       DateTime? @db.Timestamptz
 
+  dataKey      PetDataKey?
+  accessGrants PetAccessGrant[]
+  visits       Visit[]
+  vaccinations Vaccination[]
+
   @@index([ownerId])
 }
 
@@ -238,6 +245,8 @@ model Clinic {
   specialHours ClinicSpecialHours[]
   services     ClinicService[]
   staff        ClinicStaff[]
+  accessGrants PetAccessGrant[]
+  visits       Visit[]
 
   @@index([location], type: Gist)
   @@index([citySlug])
@@ -306,4 +315,150 @@ model ClinicStaff {
 
   @@id([clinicId, userId, role])
   @@index([userId])
+}
+
+// ─────────────────────────────── Medical records ────────────────────────────
+// Sensitive free text is stored as AES-256-GCM ciphertext (*Enc columns) under
+// a per-pet data key; see src/lib/crypto/record-cipher.ts. Visits are
+// append-only (enforced by a trigger); corrections create a new version.
+
+// Wrapped DEK for the pet's medical record fields. Deleting this row
+// crypto-shreds them.
+model PetDataKey {
+  petId        String   @id @db.Uuid
+  pet          Pet      @relation(fields: [petId], references: [id])
+  encryptedDek Bytes
+  kmsKeyId     String
+  createdAt    DateTime @default(now()) @db.Timestamptz
+}
+
+// The owner's permission for a clinic's vets to see the pet's full history
+// and (if canWrite) add records. One active grant per pet and clinic.
+model PetAccessGrant {
+  id          String    @id @db.Uuid
+  petId       String    @db.Uuid
+  pet         Pet       @relation(fields: [petId], references: [id])
+  clinicId    String    @db.Uuid
+  clinic      Clinic    @relation(fields: [clinicId], references: [id])
+  grantedById String    @db.Uuid
+  grantedBy   User      @relation("GrantedBy", fields: [grantedById], references: [id])
+  canWrite    Boolean   @default(true)
+  expiresAt   DateTime? @db.Timestamptz
+  revokedAt   DateTime? @db.Timestamptz
+  createdAt   DateTime  @default(now()) @db.Timestamptz
+
+  @@index([petId, clinicId])
+  @@index([clinicId])
+}
+
+enum VisitStatus {
+  FINAL
+  AMENDED // superseded by a newer version
+  ENTERED_IN_ERROR
+}
+
+model Visit {
+  id           String      @id @db.Uuid
+  petId        String      @db.Uuid
+  pet          Pet         @relation(fields: [petId], references: [id])
+  clinicId     String      @db.Uuid
+  clinic       Clinic      @relation(fields: [clinicId], references: [id])
+  vetId        String      @db.Uuid
+  vet          User        @relation("VisitAuthor", fields: [vetId], references: [id])
+  visitedAt    DateTime    @db.Timestamptz
+  status       VisitStatus @default(FINAL)
+  supersedesId String?     @unique @db.Uuid
+  supersedes   Visit?      @relation("Amendment", fields: [supersedesId], references: [id])
+  supersededBy Visit?      @relation("Amendment")
+
+  reasonEnc       Bytes?
+  diagnosisEnc    Bytes?
+  treatmentEnc    Bytes?
+  notesEnc        Bytes?
+  // Why this version exists (an amendment's reason). Immutable.
+  changeReasonEnc Bytes?
+  // Why the status changed (e.g. entered in error). Set once, with the status.
+  statusReasonEnc Bytes?
+  weightGrams     Int? // non-identifying vital kept in clear for trends
+
+  createdAt DateTime  @default(now()) @db.Timestamptz
+  statusAt  DateTime? @db.Timestamptz
+
+  vaccinations Vaccination[]
+  attachments  Attachment[]
+
+  @@index([petId, visitedAt(sort: Desc)])
+  @@index([clinicId])
+}
+
+// Kept in clear (code and dates) so due-date reminders can be queried;
+// access is controlled and audited like every other record.
+model Vaccination {
+  id             String    @id @db.Uuid
+  petId          String    @db.Uuid
+  pet            Pet       @relation(fields: [petId], references: [id])
+  visitId        String    @db.Uuid
+  visit          Visit     @relation(fields: [visitId], references: [id])
+  vaccineCode    String
+  productName    String?
+  batchNumber    String?
+  administeredAt DateTime  @db.Timestamptz
+  nextDueAt      DateTime? @db.Timestamptz
+
+  @@index([petId, vaccineCode])
+  @@index([visitId])
+}
+
+enum AttachmentStatus {
+  PENDING_UPLOAD
+  READY
+  REJECTED
+}
+
+model Attachment {
+  id           String           @id @db.Uuid
+  visitId      String           @db.Uuid
+  visit        Visit            @relation(fields: [visitId], references: [id])
+  s3Key        String           @unique
+  fileNameEnc  Bytes // file names can identify people
+  contentType  String
+  sizeBytes    Int
+  status       AttachmentStatus @default(PENDING_UPLOAD)
+  uploadedById String           @db.Uuid
+  createdAt    DateTime         @default(now()) @db.Timestamptz
+  completedAt  DateTime?        @db.Timestamptz
+
+  @@index([visitId])
+}
+
+// ───────────────────────────────── Audit log ────────────────────────────────
+
+enum AuditOutcome {
+  ALLOWED
+  DENIED
+}
+
+// Append-only (UPDATE/DELETE blocked by trigger) and hash-chained: each row's
+// hash covers its content and the previous row's hash. Holds ids and metadata
+// only, never medical content.
+model AuditLog {
+  id           BigInt       @id @default(autoincrement())
+  at           DateTime     @db.Timestamptz(3)
+  actorId      String?      @db.Uuid // null = system
+  actorRole    String // OWNER | VET | PLATFORM_ADMIN | SYSTEM
+  action       String // READ | LIST | CREATE | AMEND | MARK_IN_ERROR | GRANT | REVOKE | UPLOAD_URL | UPLOAD_COMPLETE | DOWNLOAD_URL | LOOKUP | EXPORT | SHRED
+  outcome      AuditOutcome
+  resourceType String // VISIT | VACCINATION | ATTACHMENT | ACCESS_GRANT | PET | PET_RECORDS | AUDIT_LOG
+  resourceId   String?
+  petId        String?      @db.Uuid
+  clinicId     String?      @db.Uuid
+  requestId    String?
+  ip           String?
+  userAgent    String?
+  reason       String?
+  prevHash     String?
+  hash         String
+
+  @@index([petId, at])
+  @@index([actorId, at])
 }

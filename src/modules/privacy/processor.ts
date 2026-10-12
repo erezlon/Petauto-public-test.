@@ -1,6 +1,9 @@
 import type { Deps } from '../../deps.js';
 import type { DataRequest } from '../../generated/prisma/client.js';
 import { newId } from '../../lib/ids.js';
+import { SYSTEM_CTX, writeAudit } from '../audit/writer.js';
+import { revokeAllGrants } from '../records/grants.service.js';
+import { createVisitsService, visitInclude } from '../records/visits.service.js';
 
 export const EXPORT_FORMAT_VERSION = 1;
 
@@ -8,7 +11,8 @@ export const EXPORT_FORMAT_VERSION = 1;
  * Everything we hold about a user, in a portable JSON shape (right of access /
  * portability). Each later phase adds its data here (medical records, rewards…).
  */
-export async function buildExport(db: Deps['db'], userId: string) {
+export async function buildExport(deps: Pick<Deps, 'db' | 'cipher'>, userId: string) {
+  const { db } = deps;
   const user = await db.user.findUniqueOrThrow({
     where: { id: userId },
     include: {
@@ -19,6 +23,32 @@ export async function buildExport(db: Deps['db'], userId: string) {
       clinicRoles: { orderBy: { createdAt: 'asc' } },
     },
   });
+  const petIds = user.pets.map((p) => p.id);
+  const visits = createVisitsService(deps);
+  const [visitRows, grants] = await Promise.all([
+    db.visit.findMany({
+      where: { petId: { in: petIds } },
+      include: visitInclude,
+      orderBy: [{ petId: 'asc' }, { visitedAt: 'asc' }],
+    }),
+    db.petAccessGrant.findMany({
+      where: { petId: { in: petIds } },
+      include: { clinic: { select: { id: true, name: true } } },
+      orderBy: { createdAt: 'asc' },
+    }),
+  ]);
+  const medicalRecords = await Promise.all(visitRows.map((v) => visits.toDto(v)));
+  for (const petId of petIds) {
+    await writeAudit(db, SYSTEM_CTX, {
+      actorRole: 'SYSTEM',
+      action: 'EXPORT',
+      outcome: 'ALLOWED',
+      resourceType: 'PET_RECORDS',
+      resourceId: petId,
+      petId,
+      reason: 'owner data export',
+    });
+  }
   return {
     format: 'petauto-export',
     version: EXPORT_FORMAT_VERSION,
@@ -61,6 +91,16 @@ export async function buildExport(db: Deps['db'], userId: string) {
       createdAt: p.createdAt,
       deletedAt: p.deletedAt,
     })),
+    medicalRecords,
+    accessGrants: grants.map((g) => ({
+      petId: g.petId,
+      clinicId: g.clinicId,
+      clinicName: g.clinic.name,
+      canWrite: g.canWrite,
+      createdAt: g.createdAt,
+      expiresAt: g.expiresAt,
+      revokedAt: g.revokedAt,
+    })),
     clinicRoles: user.clinicRoles.map(({ clinicId, role, createdAt }) => ({ clinicId, role, since: createdAt })),
     privacyRequests: user.dataRequests.map(({ type, status, createdAt, completedAt }) => ({
       type,
@@ -74,14 +114,26 @@ export async function buildExport(db: Deps['db'], userId: string) {
 /**
  * Removes the user's personal data. The User row stays as a tombstone so
  * foreign keys from records we may be obliged to retain still resolve.
- * Retention of medical records on erasure is an open legal question (F3)
- * and is decided in Phase 3.
+ *
+ * Medical records (flag F3, pending legal advice) follow ERASURE_RECORDS_MODE:
+ *  - retain: all clinic access grants are revoked; each clinic keeps read
+ *    access to the records it wrote (its own clinical record).
+ *  - shred:  additionally, the pets' data keys and attachment files are
+ *    destroyed, which makes every encrypted record field unrecoverable.
  */
-export async function eraseUser({ db, storage }: Pick<Deps, 'db' | 'storage'>, userId: string) {
+export async function eraseUser(
+  { db, storage, cipher, config }: Pick<Deps, 'db' | 'storage' | 'cipher' | 'config'>,
+  userId: string,
+) {
   const pets = await db.pet.findMany({
     where: { ownerId: userId },
     select: { id: true, photoKey: true },
   });
+  await revokeAllGrants(
+    db,
+    pets.map((p) => p.id),
+    'account erased',
+  );
   await db.$transaction([
     db.refreshToken.deleteMany({ where: { userId } }),
     db.emailToken.deleteMany({ where: { userId } }),
@@ -118,6 +170,26 @@ export async function eraseUser({ db, storage }: Pick<Deps, 'db' | 'storage'>, u
     where: { userId, type: 'EXPORT', artifactKey: { not: null } },
   });
   await Promise.all(exports.map((r) => storage.delete(r.artifactKey!)));
+
+  if (config.ERASURE_RECORDS_MODE === 'shred') {
+    for (const pet of pets) {
+      const files = await db.attachment.findMany({ where: { visit: { petId: pet.id } }, select: { s3Key: true } });
+      await db.$transaction(async (tx) => {
+        await tx.petDataKey.deleteMany({ where: { petId: pet.id } });
+        await writeAudit(tx, SYSTEM_CTX, {
+          actorRole: 'SYSTEM',
+          action: 'SHRED',
+          outcome: 'ALLOWED',
+          resourceType: 'PET_RECORDS',
+          resourceId: pet.id,
+          petId: pet.id,
+          reason: 'account erased; data key destroyed',
+        });
+      });
+      cipher.forget(pet.id);
+      await Promise.all(files.map((f) => storage.delete(f.s3Key)));
+    }
+  }
 }
 
 /** Atomically claims due requests; safe to run from several workers at once. */
@@ -134,14 +206,17 @@ async function claimDue(db: Deps['db'], limit: number): Promise<DataRequest[]> {
     RETURNING *`;
 }
 
-export async function processDueDataRequests(deps: Pick<Deps, 'db' | 'storage' | 'mailer' | 'logger'>, limit = 20) {
+export async function processDueDataRequests(
+  deps: Pick<Deps, 'db' | 'storage' | 'mailer' | 'logger' | 'cipher' | 'config'>,
+  limit = 20,
+) {
   const { db, storage, logger } = deps;
   const claimed = await claimDue(db, limit);
   const results = { completed: 0, failed: 0 };
   for (const request of claimed) {
     try {
       if (request.type === 'EXPORT') {
-        const bundle = await buildExport(db, request.userId);
+        const bundle = await buildExport(deps, request.userId);
         const key = `exports/${request.userId}/${request.id}.json`;
         await storage.put(key, JSON.stringify(bundle, null, 2), 'application/json');
         await db.dataRequest.update({

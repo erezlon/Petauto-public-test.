@@ -4,6 +4,7 @@ import type { ConsentType, Locale } from '../../generated/prisma/enums.js';
 import { AppError, conflict, notFound } from '../../lib/errors.js';
 import type { LocalizedText } from '../../lib/i18n/index.js';
 import { newId } from '../../lib/ids.js';
+import { revokeAllGrants } from '../records/grants.service.js';
 
 type UserRow = Prisma.UserGetPayload<{ include: { vetProfile: true } }>;
 type VetRow = NonNullable<UserRow['vetProfile']>;
@@ -95,6 +96,15 @@ export function createUsersService({ db, config }: Deps) {
           version: config.PRIVACY_POLICY_VERSION,
         },
       });
+      if (type === 'MEDICAL_DATA_PROCESSING' && !granted) {
+        // Withdrawing consent stops sharing: every clinic loses access.
+        const pets = await db.pet.findMany({ where: { ownerId: userId }, select: { id: true } });
+        await revokeAllGrants(
+          db,
+          pets.map((p) => p.id),
+          'medical data consent withdrawn',
+        );
+      }
       return {
         type: row.type,
         version: row.version,

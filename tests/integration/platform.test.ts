@@ -101,6 +101,22 @@ describe('OpenAPI', () => {
       'DELETE /v1/clinics/{clinicId}/staff/{userId}',
       'GET /v1/me/clinics',
       'GET /v1/services',
+      'GET /v1/pets/lookup',
+      'GET /v1/pets/{petId}/access-grants',
+      'POST /v1/pets/{petId}/access-grants',
+      'DELETE /v1/pets/{petId}/access-grants/{grantId}',
+      'GET /v1/pets/{petId}/access-log',
+      'GET /v1/pets/{petId}/visits',
+      'POST /v1/pets/{petId}/visits',
+      'GET /v1/pets/{petId}/visits/{visitId}',
+      'POST /v1/pets/{petId}/visits/{visitId}/amend',
+      'POST /v1/pets/{petId}/visits/{visitId}/entered-in-error',
+      'GET /v1/pets/{petId}/vaccinations',
+      'POST /v1/visits/{visitId}/attachments',
+      'POST /v1/visits/{visitId}/attachments/{attachmentId}/complete',
+      'GET /v1/visits/{visitId}/attachments/{attachmentId}/download-url',
+      'GET /v1/clinics/{clinicId}/patients',
+      'GET /v1/admin/audit',
     ];
     expect(documented.sort()).toEqual(expected.sort());
     // Authenticated endpoints declare bearer auth.

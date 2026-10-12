@@ -2,6 +2,8 @@ import { loadConfig, type Config } from './config/env.js';
 import type { Deps } from './deps.js';
 import { createJwtService, generateDevKeyPair } from './lib/auth/jwt.js';
 import { createPasswordHasher } from './lib/auth/passwords.js';
+import { createAwsKms, createLocalKms } from './lib/crypto/kms.js';
+import { createRecordCipher } from './lib/crypto/record-cipher.js';
 import { createDb } from './lib/db.js';
 import { createLogger } from './lib/logger.js';
 import { createLogMailer } from './lib/mail/mailer.js';
@@ -18,10 +20,16 @@ export async function createDeps(config: Config = loadConfig()): Promise<Deps> {
     logger.warn('JWT keys not configured; using an ephemeral key pair (tokens die with the process)');
     keys = await generateDevKeyPair();
   }
+  const db = createDb(config.DATABASE_URL);
+  const kms =
+    config.KMS_MODE === 'aws'
+      ? createAwsKms({ keyId: config.KMS_KEY_ID, region: config.S3_REGION, endpoint: config.KMS_ENDPOINT })
+      : createLocalKms(Buffer.from(config.LOCAL_KMS_MASTER_KEY!, 'base64'));
   return {
     config,
     logger,
-    db: createDb(config.DATABASE_URL),
+    db,
+    cipher: createRecordCipher({ db, kms }),
     storage: createS3Storage({
       bucket: config.S3_BUCKET,
       region: config.S3_REGION,

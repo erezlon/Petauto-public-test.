@@ -39,12 +39,30 @@ const EnvSchema = z
     S3_ENDPOINT: z.url().optional(), // LocalStack in dev
     S3_FORCE_PATH_STYLE: bool.default(false),
 
+    KMS_MODE: z.enum(['aws', 'local']).default('local'),
+    KMS_KEY_ID: z.string().default('alias/petauto-records'), // CMK for medical-record data keys
+    KMS_ENDPOINT: z.url().optional(), // LocalStack in dev
+    LOCAL_KMS_MASTER_KEY: z.string().optional(), // base64, 32 bytes; dev/test only
+    // On account erasure: keep medical records for the authoring clinics, or
+    // crypto-shred them. Pending legal decision (flag F3).
+    ERASURE_RECORDS_MODE: z.enum(['retain', 'shred']).default('retain'),
+
     TERMS_VERSION: z.string().default('2026-10'),
     PRIVACY_POLICY_VERSION: z.string().default('2026-10'),
     ERASURE_GRACE_DAYS: z.coerce.number().int().min(0).default(30),
     EXPOSE_API_DOCS: bool.optional(),
   })
   .superRefine((env, ctx) => {
+    if (env.KMS_MODE === 'local' && env.NODE_ENV !== 'test') {
+      const key = env.LOCAL_KMS_MASTER_KEY ? Buffer.from(env.LOCAL_KMS_MASTER_KEY, 'base64') : undefined;
+      if (key?.length !== 32) {
+        ctx.addIssue({
+          code: 'custom',
+          message: 'KMS_MODE=local needs LOCAL_KMS_MASTER_KEY (32 bytes, base64: openssl rand -base64 32)',
+          path: ['LOCAL_KMS_MASTER_KEY'],
+        });
+      }
+    }
     if (env.NODE_ENV === 'production') {
       if (!env.JWT_PRIVATE_KEY || !env.JWT_PUBLIC_KEY) {
         ctx.addIssue({
@@ -52,6 +70,9 @@ const EnvSchema = z
           message: 'JWT keys are required in production',
           path: ['JWT_PRIVATE_KEY'],
         });
+      }
+      if (env.KMS_MODE !== 'aws') {
+        ctx.addIssue({ code: 'custom', message: 'production requires KMS_MODE=aws', path: ['KMS_MODE'] });
       }
       if (env.PASSWORD_HASH_PROFILE !== 'standard') {
         ctx.addIssue({

@@ -10,6 +10,7 @@ import { registerAuthRoutes } from './modules/auth/routes.js';
 import { registerClinicRoutes } from './modules/clinics/routes.js';
 import { registerPetRoutes } from './modules/pets/routes.js';
 import { registerPrivacyRoutes } from './modules/privacy/routes.js';
+import { registerRecordRoutes } from './modules/records/routes.js';
 import { registerUserRoutes } from './modules/users/routes.js';
 import { buildOpenApiDocument, createRegistry } from './openapi/document.js';
 import { ApiRouter } from './openapi/route.js';
@@ -67,6 +68,7 @@ export function createApp(deps: Deps): {
   const api = new ApiRouter(deps, registry);
   registerAuthRoutes(api, deps);
   registerUserRoutes(api, deps);
+  registerRecordRoutes(api, deps); // before pets: /v1/pets/lookup must win over /v1/pets/:petId
   registerPetRoutes(api, deps);
   registerPrivacyRoutes(api, deps);
   registerClinicRoutes(api, deps);

@@ -1,11 +1,13 @@
 // Development seed. Refuses to run in production.
-// A platform admin, a demo owner with several pets, the service catalog and
-// fictional clinics in Jerusalem, Tel Aviv-Yafo and Haifa.
+// A platform admin, a demo owner with several pets, the service catalog,
+// fictional clinics in Jerusalem, Tel Aviv-Yafo and Haifa, a demo vet and one
+// encrypted visit record.
+import { createDeps } from '../../src/bootstrap.js';
 import { loadConfig } from '../../src/config/env.js';
 import { createPasswordHasher } from '../../src/lib/auth/passwords.js';
-import { createDb } from '../../src/lib/db.js';
 import { newId } from '../../src/lib/ids.js';
 import { seedDirectory } from './directory.js';
+import { seedRecords } from './records.js';
 
 const config = loadConfig();
 if (config.NODE_ENV === 'production') throw new Error('Refusing to seed a production database');
@@ -14,7 +16,8 @@ const adminEmail = process.env.SEED_ADMIN_EMAIL ?? 'admin@petauto.local';
 const adminPassword = process.env.SEED_ADMIN_PASSWORD;
 if (!adminPassword || adminPassword.length < 10) throw new Error('Set SEED_ADMIN_PASSWORD (10+ chars) in .env');
 
-const db = createDb(config.DATABASE_URL);
+const deps = await createDeps(config);
+const { db } = deps;
 const passwords = createPasswordHasher('standard');
 
 async function upsertUser(
@@ -77,6 +80,12 @@ try {
     });
   }
   console.log('directory', await seedDirectory(db));
+  const vet = await upsertUser('yael.barak@example.co.il', adminPassword, {
+    firstName: 'יעל',
+    lastName: 'ברק',
+    locale: 'he',
+  });
+  console.log('records', await seedRecords(deps, owner, vet.id));
   console.log('seed complete');
 } finally {
   await db.$disconnect();

@@ -3,6 +3,7 @@ import type { Deps } from '../../deps.js';
 import type { Pet } from '../../generated/prisma/client.js';
 import { AppError } from '../../lib/errors.js';
 import { newId } from '../../lib/ids.js';
+import { revokeAllGrants } from '../records/grants.service.js';
 import type { Actor } from '../../middleware/authenticate.js';
 import { assertCanManagePet } from './policy.js';
 import { PHOTO_CONTENT_TYPES, PHOTO_MAX_BYTES, type CreatePetBody, type UpdatePetBody } from './schemas.js';
@@ -89,7 +90,8 @@ export function createPetsService({ db, storage }: Deps) {
 
     /**
      * Soft delete. The microchip number is released (so the animal can be
-     * re-registered, e.g. after rehoming) and the photo is deleted.
+     * re-registered, e.g. after rehoming), clinic access is revoked and the
+     * photo is deleted. Medical records stay with the clinics that wrote them.
      */
     async remove(actor: Actor, petId: string) {
       const pet = await loadManaged(actor, petId);
@@ -97,6 +99,7 @@ export function createPetsService({ db, storage }: Deps) {
         where: { id: petId },
         data: { deletedAt: new Date(), microchipNumber: null, photoKey: null },
       });
+      await revokeAllGrants(db, [petId], 'pet deleted by owner');
       if (pet.photoKey) await storage.delete(pet.photoKey);
     },
 
