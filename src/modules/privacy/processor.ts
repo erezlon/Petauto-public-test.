@@ -16,6 +16,7 @@ export async function buildExport(db: Deps['db'], userId: string) {
       vetProfile: true,
       pets: { orderBy: { createdAt: 'asc' } },
       dataRequests: { orderBy: { createdAt: 'asc' } },
+      clinicRoles: { orderBy: { createdAt: 'asc' } },
     },
   });
   return {
@@ -60,6 +61,7 @@ export async function buildExport(db: Deps['db'], userId: string) {
       createdAt: p.createdAt,
       deletedAt: p.deletedAt,
     })),
+    clinicRoles: user.clinicRoles.map(({ clinicId, role, createdAt }) => ({ clinicId, role, since: createdAt })),
     privacyRequests: user.dataRequests.map(({ type, status, createdAt, completedAt }) => ({
       type,
       status,
@@ -85,6 +87,7 @@ export async function eraseUser({ db, storage }: Pick<Deps, 'db' | 'storage'>, u
     db.emailToken.deleteMany({ where: { userId } }),
     db.consent.deleteMany({ where: { userId } }),
     db.vetProfile.deleteMany({ where: { userId } }),
+    db.clinicStaff.deleteMany({ where: { userId } }),
     db.pet.updateMany({
       where: { ownerId: userId },
       data: {

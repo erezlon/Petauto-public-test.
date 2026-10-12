@@ -11,6 +11,7 @@
 
 generator client {
   provider            = "prisma-client"
+  previewFeatures     = ["postgresqlExtensions"]
   output              = "../src/generated/prisma"
   moduleFormat        = "esm"
   // Compiled output (tsc -> dist) needs .js specifiers; .ts only works under tsx/vitest.
@@ -18,7 +19,8 @@ generator client {
 }
 
 datasource db {
-  provider = "postgresql"
+  provider   = "postgresql"
+  extensions = [postgis]
 }
 
 // ───────────────────────────── Accounts & roles ─────────────────────────────
@@ -61,6 +63,7 @@ model User {
   vetProfile    VetProfile?
   pets          Pet[]
   dataRequests  DataRequest[]
+  clinicRoles   ClinicStaff[]
 }
 
 model RefreshToken {
@@ -204,4 +207,103 @@ model DataRequest {
 
   @@index([status, executeAfter])
   @@index([userId, type])
+}
+
+// ───────────────────────────── Clinics & directory ──────────────────────────
+
+enum ClinicStatus {
+  ACTIVE
+  INACTIVE // hidden from the public directory
+}
+
+// Clinics are created by platform admins (onboarding is curated in the MVP).
+model Clinic {
+  id        String                                @id @db.Uuid
+  name      Json // LocalizedText
+  address   Json // LocalizedText
+  citySlug  String // e.g. "jerusalem", "tel-aviv-yafo", "haifa"
+  cityName  Json // LocalizedText
+  phoneE164 String
+  email     String?
+  website   String?
+  // WGS84 point. Written and read via raw SQL (see clinics/repository.ts).
+  location  Unsupported("geography(Point, 4326)")
+  is24h     Boolean                               @default(false)
+  status    ClinicStatus                          @default(ACTIVE)
+  createdAt DateTime                              @default(now()) @db.Timestamptz
+  updatedAt DateTime                              @updatedAt @db.Timestamptz
+  deletedAt DateTime?                             @db.Timestamptz
+
+  hours        ClinicHours[]
+  specialHours ClinicSpecialHours[]
+  services     ClinicService[]
+  staff        ClinicStaff[]
+
+  @@index([location], type: Gist)
+  @@index([citySlug])
+}
+
+// Weekly schedule in Asia/Jerusalem local time; 0 = Sunday.
+// Several rows per day allow split shifts (09:00-13:00, 16:00-20:00).
+model ClinicHours {
+  id        String @id @db.Uuid
+  clinicId  String @db.Uuid
+  clinic    Clinic @relation(fields: [clinicId], references: [id], onDelete: Cascade)
+  dayOfWeek Int    @db.SmallInt
+  opensAt   String @db.Char(5) // "HH:mm"
+  closesAt  String @db.Char(5) // "HH:mm", "24:00" allowed
+
+  @@index([clinicId, dayOfWeek])
+}
+
+// Date-specific override (holidays, e.g. Yom Kippur). When a clinic has rows
+// for a date they replace its weekly hours (and is24h) for that date.
+model ClinicSpecialHours {
+  id       String   @id @db.Uuid
+  clinicId String   @db.Uuid
+  clinic   Clinic   @relation(fields: [clinicId], references: [id], onDelete: Cascade)
+  date     DateTime @db.Date
+  closed   Boolean  @default(false)
+  opensAt  String?  @db.Char(5)
+  closesAt String?  @db.Char(5)
+  note     Json? // LocalizedText, e.g. { he: "ערב חג", en: "Holiday eve" }
+
+  @@index([clinicId, date])
+}
+
+model Service {
+  id       String          @id @db.Uuid
+  code     String          @unique // e.g. VACCINATION, SURGERY, EMERGENCY
+  name     Json // LocalizedText
+  category String // PREVENTIVE | DIAGNOSTICS | SURGERY | DENTAL | EMERGENCY | SPECIALTY; used by membership coverage rules
+  clinics  ClinicService[]
+}
+
+model ClinicService {
+  clinicId        String  @db.Uuid
+  clinic          Clinic  @relation(fields: [clinicId], references: [id], onDelete: Cascade)
+  serviceId       String  @db.Uuid
+  service         Service @relation(fields: [serviceId], references: [id])
+  priceFromAgorot Int? // indicative "from" price in agorot
+
+  @@id([clinicId, serviceId])
+  @@index([serviceId])
+}
+
+enum ClinicRole {
+  VET
+  CLINIC_ADMIN
+}
+
+// A person can hold several roles at several clinics.
+model ClinicStaff {
+  clinicId  String     @db.Uuid
+  clinic    Clinic     @relation(fields: [clinicId], references: [id])
+  userId    String     @db.Uuid
+  user      User       @relation(fields: [userId], references: [id])
+  role      ClinicRole
+  createdAt DateTime   @default(now()) @db.Timestamptz
+
+  @@id([clinicId, userId, role])
+  @@index([userId])
 }

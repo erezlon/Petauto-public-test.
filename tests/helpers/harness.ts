@@ -10,10 +10,16 @@ export interface Harness {
   openApi: ReturnType<typeof createApp>['openApi'];
 }
 
-/** Empties every application table (keeps the migrations table). */
+/**
+ * Empties every application table. Keeps the migrations table and tables
+ * owned by extensions (PostGIS's spatial_ref_sys holds the SRID definitions).
+ */
 export async function resetDb(deps: TestDeps) {
   const tables = await deps.db.$queryRaw<{ tablename: string }[]>`
-    SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND tablename <> '_prisma_migrations'`;
+    SELECT c.relname AS tablename
+    FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+    WHERE n.nspname = 'public' AND c.relkind = 'r' AND c.relname <> '_prisma_migrations'
+      AND NOT EXISTS (SELECT 1 FROM pg_depend d WHERE d.objid = c.oid AND d.deptype = 'e')`;
   if (tables.length === 0) return;
   await deps.db.$executeRawUnsafe(`TRUNCATE ${tables.map((t) => `"${t.tablename}"`).join(', ')} CASCADE`);
 }

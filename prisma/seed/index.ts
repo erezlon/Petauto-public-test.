@@ -1,10 +1,11 @@
 // Development seed. Refuses to run in production.
-// Phase 1: a platform admin and a demo owner with several pets.
-// Phase 2 adds clinics in Jerusalem, Tel Aviv and Haifa.
+// A platform admin, a demo owner with several pets, the service catalog and
+// fictional clinics in Jerusalem, Tel Aviv-Yafo and Haifa.
 import { loadConfig } from '../../src/config/env.js';
 import { createPasswordHasher } from '../../src/lib/auth/passwords.js';
 import { createDb } from '../../src/lib/db.js';
 import { newId } from '../../src/lib/ids.js';
+import { seedDirectory } from './directory.js';
 
 const config = loadConfig();
 if (config.NODE_ENV === 'production') throw new Error('Refusing to seed a production database');
@@ -75,6 +76,7 @@ try {
       ],
     });
   }
+  console.log('directory', await seedDirectory(db));
   console.log('seed complete');
 } finally {
   await db.$disconnect();

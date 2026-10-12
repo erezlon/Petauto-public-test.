@@ -6,7 +6,8 @@ import { authenticate, type Actor } from '../middleware/authenticate.js';
 import { AppError, badRequest, forbidden } from '../lib/errors.js';
 import { ProblemSchema } from './schemas.js';
 
-export type AuthLevel = 'public' | 'user' | 'admin';
+/** optional: anonymous allowed, but a valid bearer token identifies the caller. */
+export type AuthLevel = 'public' | 'optional' | 'user' | 'admin';
 type Method = 'get' | 'post' | 'put' | 'patch' | 'delete';
 type SuccessStatus = 200 | 201 | 202 | 204;
 
@@ -16,7 +17,7 @@ export interface HandlerInput<A extends AuthLevel, P, Q, B> {
   params: Infer<P>;
   query: Infer<Q>;
   body: Infer<B>;
-  actor: A extends 'public' ? undefined : Actor;
+  actor: A extends 'public' ? undefined : A extends 'optional' ? Actor | undefined : Actor;
   req: Request;
   res: Response;
 }
@@ -90,7 +91,9 @@ export class ApiRouter {
     this.document(spec);
     const { deps } = this;
     const handler: RequestHandler = async (req, res) => {
-      if (spec.auth !== 'public') {
+      const wantsAuth =
+        spec.auth === 'user' || spec.auth === 'admin' || (spec.auth === 'optional' && req.header('authorization'));
+      if (wantsAuth) {
         const actor = await authenticate(deps, req);
         if (spec.auth === 'admin' && actor.platformRole !== 'PLATFORM_ADMIN') throw forbidden();
         req.ctx.actor = actor;
@@ -164,7 +167,8 @@ export class ApiRouter {
       tags: spec.tags,
       summary: spec.summary,
       ...(spec.description ? { description: spec.description } : {}),
-      ...(spec.auth !== 'public' ? { security: [{ bearerAuth: [] }] } : {}),
+      ...(spec.auth === 'optional' ? { security: [{}, { bearerAuth: [] }] } : {}),
+      ...(spec.auth === 'user' || spec.auth === 'admin' ? { security: [{ bearerAuth: [] }] } : {}),
       request: {
         ...(spec.params ? { params: spec.params as z.ZodObject } : {}),
         ...(spec.query ? { query: spec.query as z.ZodObject } : {}),

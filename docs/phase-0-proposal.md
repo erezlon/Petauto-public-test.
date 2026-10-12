@@ -11,8 +11,8 @@ Status: **approved with decisions below**. The full target schema now lives in
 | Q2 Co-owners       | One owner per pet. One person can own **any number of pets**.                                                                                                                                              |
 | Q7 Languages       | Hebrew, English **and Arabic**. Localized text is stored as JSONB `{ he, en?, ar? }`, not as paired columns. The schema draft below still shows `*He`/`*En` pairs; they are converted as each phase lands. |
 | Q10 Prisma         | Pinned to 7.10.0.                                                                                                                                                                                          |
-| New: homeless pets | Add sponsoring of pets that have no home. The proposed design is in `phase-1-summary.md` and waits for review.                                                                                             |
-| New: pricing       | Multi-pet ownership and sponsorship must work with membership pricing. See `phase-1-summary.md`.                                                                                                           |
+| New: homeless pets | Sponsoring pets with no home. **Decided:** only verified organizations can list them (Q-S1). Design is in `phase-1-summary.md`; built in Phase 5.                                                          |
+| New: pricing       | **Decided:** a sponsorship buys a membership plan for the pet, with the sponsor as payer (Q-S2). Multi-pet pricing is per payer. Q-S3 to Q-S5 still open.                                                  |
 
 Contents:
 

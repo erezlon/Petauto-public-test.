@@ -88,10 +88,25 @@ describe('OpenAPI', () => {
       'POST /v1/me/erasure',
       'POST /v1/me/erasure/cancel',
       'GET /v1/admin/data-requests',
+      'GET /v1/clinics/near',
+      'GET /v1/clinics',
+      'POST /v1/clinics',
+      'GET /v1/clinics/{clinicId}',
+      'PATCH /v1/clinics/{clinicId}',
+      'PUT /v1/clinics/{clinicId}/hours',
+      'PUT /v1/clinics/{clinicId}/special-hours',
+      'PUT /v1/clinics/{clinicId}/services',
+      'GET /v1/clinics/{clinicId}/staff',
+      'POST /v1/clinics/{clinicId}/staff',
+      'DELETE /v1/clinics/{clinicId}/staff/{userId}',
+      'GET /v1/me/clinics',
+      'GET /v1/services',
     ];
     expect(documented.sort()).toEqual(expected.sort());
     // Authenticated endpoints declare bearer auth.
     expect(res.body.paths['/v1/me'].get.security).toEqual([{ bearerAuth: [] }]);
     expect(res.body.paths['/v1/auth/login'].post.security).toBeUndefined();
+    // Optional auth: anonymous or bearer.
+    expect(res.body.paths['/v1/clinics/{clinicId}'].get.security).toEqual([{}, { bearerAuth: [] }]);
   });
 });

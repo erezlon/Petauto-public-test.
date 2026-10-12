@@ -7,6 +7,7 @@ import type { Deps } from './deps.js';
 import { errorHandler, notFoundHandler } from './middleware/error-handler.js';
 import { requestContext } from './middleware/request-context.js';
 import { registerAuthRoutes } from './modules/auth/routes.js';
+import { registerClinicRoutes } from './modules/clinics/routes.js';
 import { registerPetRoutes } from './modules/pets/routes.js';
 import { registerPrivacyRoutes } from './modules/privacy/routes.js';
 import { registerUserRoutes } from './modules/users/routes.js';
@@ -68,6 +69,7 @@ export function createApp(deps: Deps): {
   registerUserRoutes(api, deps);
   registerPetRoutes(api, deps);
   registerPrivacyRoutes(api, deps);
+  registerClinicRoutes(api, deps);
   app.use(api.router);
 
   const openApi = buildOpenApiDocument(registry);
