@@ -8,7 +8,9 @@ import { errorHandler, notFoundHandler } from './middleware/error-handler.js';
 import { requestContext } from './middleware/request-context.js';
 import { registerAuthRoutes } from './modules/auth/routes.js';
 import { registerClinicRoutes } from './modules/clinics/routes.js';
+import { registerMembershipRoutes } from './modules/membership/routes.js';
 import { registerNotificationRoutes } from './modules/notifications/routes.js';
+import { registerOrganizationRoutes } from './modules/organizations/routes.js';
 import { registerPetRoutes } from './modules/pets/routes.js';
 import { registerPrivacyRoutes } from './modules/privacy/routes.js';
 import { registerRecordRoutes } from './modules/records/routes.js';
@@ -78,6 +80,8 @@ export function createApp(deps: Deps): {
   registerClinicRoutes(api, deps);
   registerNotificationRoutes(api, deps);
   registerRewardRoutes(api, deps);
+  registerOrganizationRoutes(api, deps);
+  registerMembershipRoutes(api, deps);
   app.use(api.router);
 
   const openApi = buildOpenApiDocument(registry);

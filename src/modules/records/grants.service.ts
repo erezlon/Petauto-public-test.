@@ -6,7 +6,7 @@ import type { LocalizedText } from '../../lib/i18n/index.js';
 import { newId } from '../../lib/ids.js';
 import type { RequestCtx } from '../../lib/request-ctx.js';
 import { SYSTEM_CTX, writeAudit } from '../audit/writer.js';
-import { assertCanManagePet } from '../pets/policy.js';
+import { assertCustodian, custodySelect } from '../pets/custody.js';
 import { activeGrantWhere } from './access.js';
 
 type GrantRow = Prisma.PetAccessGrantGetPayload<{ include: { clinic: { select: { id: true; name: true } } } }>;
@@ -68,8 +68,8 @@ export async function revokeAllGrants(db: Deps['db'], petIds: string[], reason: 
 
 export function createGrantsService({ db, cipher }: Pick<Deps, 'db' | 'cipher'>) {
   async function ownedPet(ctx: RequestCtx, petId: string) {
-    const pet = await db.pet.findUnique({ where: { id: petId }, select: { ownerId: true, deletedAt: true } });
-    assertCanManagePet(ctx.actor, pet);
+    const pet = await db.pet.findUnique({ where: { id: petId }, select: custodySelect });
+    await assertCustodian(db, ctx.actor, pet);
   }
 
   return {
@@ -177,7 +177,14 @@ export function createGrantsService({ db, cipher }: Pick<Deps, 'db' | 'cipher'>)
       if (staff.length === 0) throw forbidden();
       const grants = await db.petAccessGrant.findMany({
         where: { clinicId, ...activeGrantWhere(), pet: { deletedAt: null } },
-        include: { pet: { include: { owner: { select: { firstName: true, lastName: true, phoneE164: true } } } } },
+        include: {
+          pet: {
+            include: {
+              owner: { select: { firstName: true, lastName: true, phoneE164: true } },
+              organization: { select: { name: true, phoneE164: true } },
+            },
+          },
+        },
         orderBy: { createdAt: 'desc' },
         take: 500,
       });
@@ -196,7 +203,12 @@ export function createGrantsService({ db, cipher }: Pick<Deps, 'db' | 'cipher'>)
         breed: g.pet.breed,
         dateOfBirth: g.pet.dateOfBirth?.toISOString().slice(0, 10) ?? null,
         microchipNumber: g.pet.microchipNumber,
-        owner: { firstName: g.pet.owner.firstName, lastName: g.pet.owner.lastName, phone: g.pet.owner.phoneE164 },
+        owner: g.pet.owner
+          ? { firstName: g.pet.owner.firstName, lastName: g.pet.owner.lastName, phone: g.pet.owner.phoneE164 }
+          : null,
+        organization: g.pet.organization
+          ? { name: g.pet.organization.name as LocalizedText, phone: g.pet.organization.phoneE164 }
+          : null,
         grant: {
           id: g.id,
           canWrite: g.canWrite,

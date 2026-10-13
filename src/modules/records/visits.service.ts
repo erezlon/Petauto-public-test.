@@ -9,6 +9,7 @@ import { newId } from '../../lib/ids.js';
 import type { RequestCtx } from '../../lib/request-ctx.js';
 import { writeAudit } from '../audit/writer.js';
 import { notify } from '../notifications/service.js';
+import { custodianUserIds } from '../pets/custody.js';
 import { auditRole, canSeeVisit, resolveRecordAccess, type RecordAccess } from './access.js';
 import type { AmendVisitBody, CreateVisitBody } from './schemas.js';
 import { VACCINES, type VaccineCode } from './vaccines.js';
@@ -198,14 +199,18 @@ export function createVisitsService(deps: Pick<Deps, 'db' | 'cipher' | 'mailer' 
         });
       });
       const created = await db.visit.findUniqueOrThrow({ where: { id }, include: visitInclude });
-      const pet = await db.pet.findUniqueOrThrow({ where: { id: petId }, select: { ownerId: true, name: true } });
-      await notify(deps, pet.ownerId, 'VISIT_RECORDED', {
-        petId,
-        petName: pet.name,
-        clinicId,
-        clinicName: created.clinic.name as LocalizedText,
-        visitId: id,
+      const pet = await db.pet.findUniqueOrThrow({
+        where: { id: petId },
+        select: { ownerId: true, organizationId: true, name: true },
       });
+      for (const userId of await custodianUserIds(db, pet))
+        await notify(deps, userId, 'VISIT_RECORDED', {
+          petId,
+          petName: pet.name,
+          clinicId,
+          clinicName: created.clinic.name as LocalizedText,
+          visitId: id,
+        });
       return toDto(created);
     },
 

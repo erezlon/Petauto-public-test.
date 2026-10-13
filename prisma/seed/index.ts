@@ -7,6 +7,7 @@ import { loadConfig } from '../../src/config/env.js';
 import { createPasswordHasher } from '../../src/lib/auth/passwords.js';
 import { newId } from '../../src/lib/ids.js';
 import { seedDirectory } from './directory.js';
+import { seedMembership } from './membership.js';
 import { seedRecords } from './records.js';
 
 const config = loadConfig();
@@ -86,6 +87,11 @@ try {
     locale: 'he',
   });
   console.log('records', await seedRecords(deps, owner, vet.id));
+  const shelterAdmin = await upsertUser('shelter@example.co.il', adminPassword, {
+    firstName: 'מאיה',
+    lastName: 'גולן',
+  });
+  console.log('membership', await seedMembership(deps, shelterAdmin.id));
   console.log('seed complete');
 } finally {
   await db.$disconnect();

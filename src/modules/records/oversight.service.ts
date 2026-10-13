@@ -5,7 +5,7 @@ import { forbidden, notFound } from '../../lib/errors.js';
 import type { LocalizedText } from '../../lib/i18n/index.js';
 import type { RequestCtx } from '../../lib/request-ctx.js';
 import { writeAudit } from '../audit/writer.js';
-import { assertCanManagePet } from '../pets/policy.js';
+import { assertCustodian, custodySelect } from '../pets/custody.js';
 import { activeGrantWhere } from './access.js';
 
 const IdCursor = z.object({ id: z.string().regex(/^[0-9]+$/) });
@@ -73,8 +73,8 @@ export function createOversightService({ db }: Pick<Deps, 'db'>) {
 
     /** Who touched my pet's records: the owner's transparency view of the audit log. */
     async accessLog(ctx: RequestCtx, petId: string, q: { cursor?: string; limit: number }) {
-      const pet = await db.pet.findUnique({ where: { id: petId }, select: { ownerId: true, deletedAt: true } });
-      assertCanManagePet(ctx.actor, pet);
+      const pet = await db.pet.findUnique({ where: { id: petId }, select: custodySelect });
+      await assertCustodian(db, ctx.actor, pet);
       const after = decodeCursor(IdCursor, q.cursor);
       const rows = await db.auditLog.findMany({
         where: { petId, ...(after ? { id: { lt: BigInt(after.id) } } : {}) },

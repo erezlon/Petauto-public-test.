@@ -204,7 +204,11 @@ export const PatientSchema = z
     breed: z.string().nullable(),
     dateOfBirth: z.string().nullable(),
     microchipNumber: z.string().nullable(),
-    owner: z.object({ firstName: z.string(), lastName: z.string(), phone: z.string().nullable() }),
+    owner: z.object({ firstName: z.string(), lastName: z.string(), phone: z.string().nullable() }).nullable(),
+    organization: z
+      .object({ name: LocalizedTextSchema, phone: z.string() })
+      .nullable()
+      .meta({ description: 'Set for pets held by a shelter' }),
     grant: z.object({ id: z.uuid(), canWrite: z.boolean(), expiresAt: Timestamp.nullable(), createdAt: Timestamp }),
   })
   .meta({ id: 'Patient' });

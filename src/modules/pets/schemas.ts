@@ -48,7 +48,7 @@ export const CreatePetBody = z
   .meta({ id: 'CreatePetRequest' });
 
 export const UpdatePetBody = z
-  .object(PetFields)
+  .object({ ...PetFields, listedForSponsorship: z.boolean().meta({ description: 'Organization pets only' }) })
   .partial()
   .strict()
   .refine((b) => Object.keys(b).length > 0, 'At least one field is required')
@@ -57,7 +57,9 @@ export const UpdatePetBody = z
 export const PetSchema = z
   .object({
     id: z.uuid(),
-    ownerId: z.uuid(),
+    ownerId: z.uuid().nullable(),
+    organizationId: z.uuid().nullable().meta({ description: 'Set when a verified organization holds the pet' }),
+    listedForSponsorship: z.boolean(),
     name: z.string().meta({
       description: 'User-entered; may be in any script. Render with dir="auto".',
     }),

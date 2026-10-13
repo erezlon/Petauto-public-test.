@@ -2,11 +2,13 @@ import type { Deps } from '../../deps.js';
 import { notFound } from '../../lib/errors.js';
 import type { RequestCtx } from '../../lib/request-ctx.js';
 import { writeAudit, type AuditAction, type AuditResource } from '../audit/writer.js';
+import { custodySelect, isCustodian } from '../pets/custody.js';
 
 /**
  * Who may see or write a pet's medical records:
  *
- *  - The OWNER sees everything about their (non-deleted) pet. Owners never write.
+ *  - The OWNER (or staff of the verified organization holding the pet) sees
+ *    everything about the (non-deleted) pet. Owners never write.
  *  - A VET acts for one clinic at a time (`clinicId`), must be active staff
  *    there with a verified licence, and the clinic must be active.
  *      - With an active owner grant to that clinic: sees the pet's full
@@ -20,7 +22,9 @@ export type RecordAccess =
 
 export interface AccessFacts {
   actorId: string;
-  pet: { ownerId: string; deletedAt: Date | null } | null;
+  pet: { deletedAt: Date | null } | null;
+  /** Owner, or staff of the verified organization holding the pet. */
+  actorIsCustodian: boolean;
   actingClinicId?: string | undefined;
   vet?: {
     isVetStaff: boolean;
@@ -36,7 +40,7 @@ export type AccessDecision = { allowed: true; access: RecordAccess } | { allowed
 export function decideRecordAccess(f: AccessFacts): AccessDecision {
   if (!f.pet) return { allowed: false, reason: 'pet not found' };
   if (!f.actingClinicId) {
-    if (f.pet.ownerId === f.actorId && !f.pet.deletedAt) return { allowed: true, access: { kind: 'owner' } };
+    if (f.actorIsCustodian && !f.pet.deletedAt) return { allowed: true, access: { kind: 'owner' } };
     return { allowed: false, reason: 'not the owner' };
   }
   const v = f.vet;
@@ -80,8 +84,13 @@ export async function resolveRecordAccess(
   actingClinicId: string | undefined,
   attempted: { action: AuditAction; resourceType: AuditResource; resourceId?: string },
 ): Promise<RecordAccess> {
-  const pet = await db.pet.findUnique({ where: { id: petId }, select: { ownerId: true, deletedAt: true } });
-  const facts: AccessFacts = { actorId: ctx.actor.id, pet, actingClinicId };
+  const pet = await db.pet.findUnique({ where: { id: petId }, select: custodySelect });
+  const facts: AccessFacts = {
+    actorId: ctx.actor.id,
+    pet,
+    actingClinicId,
+    actorIsCustodian: !actingClinicId && !!pet && (await isCustodian(db, ctx.actor.id, pet)),
+  };
   if (pet && actingClinicId) {
     const [staff, profile, clinic, grant, authored] = await Promise.all([
       db.clinicStaff.findUnique({

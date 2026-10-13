@@ -25,6 +25,9 @@ export async function buildExport(deps: Pick<Deps, 'db' | 'cipher' | 'mailer' | 
       notifications: { orderBy: { createdAt: 'asc' } },
       lostReports: { include: { reward: true }, orderBy: { createdAt: 'asc' } },
       finderClaims: { orderBy: { createdAt: 'asc' } },
+      membershipsPaid: { include: { plan: { select: { code: true } } }, orderBy: { createdAt: 'asc' } },
+      sponsorships: { orderBy: { startedAt: 'asc' } },
+      orgRoles: { orderBy: { createdAt: 'asc' } },
     },
   });
   const petIds = user.pets.map((p) => p.id);
@@ -96,6 +99,26 @@ export async function buildExport(deps: Pick<Deps, 'db' | 'cipher' | 'mailer' | 
       deletedAt: p.deletedAt,
     })),
     medicalRecords,
+    memberships: user.membershipsPaid.map((m) => ({
+      petId: m.petId,
+      plan: m.plan.code,
+      status: m.status,
+      priceAgorot: m.priceAgorot,
+      discountPercent: m.discountPercent,
+      startsAt: m.startsAt,
+      endsAt: m.endsAt,
+    })),
+    sponsorships: user.sponsorships.map(({ petId, status, startedAt, endedAt }) => ({
+      petId,
+      status,
+      startedAt,
+      endedAt,
+    })),
+    organizationRoles: user.orgRoles.map(({ organizationId, role, createdAt }) => ({
+      organizationId,
+      role,
+      since: createdAt,
+    })),
     lostPetReports: user.lostReports.map((r) => ({
       id: r.id,
       petId: r.petId,
@@ -172,6 +195,19 @@ export async function eraseUser(
     pets.map((p) => p.id),
   );
   await db.finderClaim.updateMany({ where: { finderId: userId }, data: { message: null, contactPhone: null } });
+  // Sponsorships end; memberships the user pays for stop (pending ones cancel now).
+  await db.$transaction([
+    db.sponsorship.updateMany({
+      where: { sponsorUserId: userId, status: 'ACTIVE' },
+      data: { status: 'ENDED', endedAt: new Date() },
+    }),
+    db.membership.updateMany({
+      where: { payerUserId: userId, status: 'PENDING' },
+      data: { status: 'CANCELLED', renews: false },
+    }),
+    db.membership.updateMany({ where: { payerUserId: userId, status: 'ACTIVE' }, data: { renews: false } }),
+    db.organizationStaff.deleteMany({ where: { userId } }),
+  ]);
   await db.$transaction([
     db.refreshToken.deleteMany({ where: { userId } }),
     db.emailToken.deleteMany({ where: { userId } }),

@@ -6,7 +6,7 @@ import { AppError, conflict, forbidden, notFound } from '../../lib/errors.js';
 import { newId } from '../../lib/ids.js';
 import type { RequestCtx } from '../../lib/request-ctx.js';
 import { notify } from '../notifications/service.js';
-import { assertCanManagePet } from '../pets/policy.js';
+import { assertCustodian } from '../pets/custody.js';
 import { closeReport, executeRefund, moveReward } from './money.js';
 import { createRewardsRepository } from './repository.js';
 import type { CreateReportBody } from './schemas.js';
@@ -76,9 +76,9 @@ export function createRewardsService(deps: RewardsDeps) {
     async createReport(ctx: RequestCtx, body: z.infer<typeof CreateReportBody>) {
       const pet = await db.pet.findUnique({
         where: { id: body.petId },
-        select: { ownerId: true, deletedAt: true, name: true },
+        select: { ownerId: true, organizationId: true, deletedAt: true, name: true },
       });
-      assertCanManagePet(ctx.actor, pet);
+      await assertCustodian(db, ctx.actor, pet);
       if (body.rewardAgorot) await requireVerifiedEmail(ctx.actor.id, 'offering a reward');
       const id = newId();
       const rewardId = body.rewardAgorot ? newId() : null;
@@ -110,7 +110,7 @@ export function createRewardsService(deps: RewardsDeps) {
         const created = await payments.createPayment({
           amountAgorot: body.rewardAgorot!,
           currency: 'ILS',
-          description: `PetAuto reward for finding ${pet.name}`,
+          description: `PetAuto reward for finding ${pet!.name}`,
           metadata: { rewardId, reportId: id },
           idempotencyKey: `reward:${rewardId}:payment`,
         });

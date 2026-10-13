@@ -26,7 +26,8 @@
     "postinstall": "prisma generate",
     "db:check-drift": "prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --exit-code",
     "audit:verify": "tsx --env-file-if-exists=.env src/jobs/verify-audit-chain.ts",
-    "job:rewards": "tsx --env-file-if-exists=.env src/jobs/run-rewards.ts"
+    "job:rewards": "tsx --env-file-if-exists=.env src/jobs/run-rewards.ts",
+    "job:memberships": "tsx --env-file-if-exists=.env src/jobs/run-memberships.ts"
   },
   "dependencies": {
     "@asteasolutions/zod-to-openapi": "9.1.0",

@@ -6,7 +6,7 @@ import { newId } from '../../lib/ids.js';
 import { revokeAllGrants } from '../records/grants.service.js';
 import { closeOpenReportsForPets } from '../rewards/service.js';
 import type { Actor } from '../../middleware/authenticate.js';
-import { assertCanManagePet } from './policy.js';
+import { assertCustodian } from './custody.js';
 import { PHOTO_CONTENT_TYPES, PHOTO_MAX_BYTES, type CreatePetBody, type UpdatePetBody } from './schemas.js';
 
 const PHOTO_URL_TTL_SEC = 300;
@@ -28,6 +28,8 @@ export function createPetsService(deps: Deps) {
     return {
       id: p.id,
       ownerId: p.ownerId,
+      organizationId: p.organizationId,
+      listedForSponsorship: p.listedForSponsorship,
       name: p.name,
       species: p.species,
       breed: p.breed,
@@ -45,8 +47,8 @@ export function createPetsService(deps: Deps) {
 
   async function loadManaged(actor: Actor, petId: string) {
     const pet = await db.pet.findUnique({ where: { id: petId } });
-    assertCanManagePet(actor, pet);
-    return pet;
+    await assertCustodian(db, actor, pet);
+    return pet!;
   }
 
   return {
@@ -59,11 +61,13 @@ export function createPetsService(deps: Deps) {
       return Promise.all(pets.map(toDto));
     },
 
-    async create(actor: Actor, input: z.infer<typeof CreatePetBody>) {
+    /** Creates a pet owned by the actor, or (custody.organizationId) held by an organization. */
+    async create(actor: Actor, input: z.infer<typeof CreatePetBody>, custody?: { organizationId: string }) {
       const pet = await db.pet.create({
         data: {
           id: newId(),
-          ownerId: actor.id,
+          ownerId: custody ? null : actor.id,
+          organizationId: custody?.organizationId ?? null,
           name: input.name,
           species: input.species,
           breed: input.breed ?? null,
@@ -80,8 +84,16 @@ export function createPetsService(deps: Deps) {
 
     get: async (actor: Actor, petId: string) => toDto(await loadManaged(actor, petId)),
 
+    async listForOrganization(organizationId: string) {
+      const pets = await db.pet.findMany({ where: { organizationId, deletedAt: null }, orderBy: { createdAt: 'asc' } });
+      return Promise.all(pets.map(toDto));
+    },
+
     async update(actor: Actor, petId: string, patch: z.infer<typeof UpdatePetBody>) {
-      await loadManaged(actor, petId);
+      const current = await loadManaged(actor, petId);
+      if (patch.listedForSponsorship && !current.organizationId) {
+        throw new AppError(400, 'validation_failed', 'Only pets held by an organization can be listed for sponsorship');
+      }
       const { dateOfBirth, ...rest } = patch;
       const dob = toDate(dateOfBirth);
       // A duplicate microchip surfaces as 409 microchip_taken via the error handler.

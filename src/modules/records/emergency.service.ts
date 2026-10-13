@@ -5,6 +5,7 @@ import { newId } from '../../lib/ids.js';
 import type { RequestCtx } from '../../lib/request-ctx.js';
 import { writeAudit } from '../audit/writer.js';
 import { notify } from '../notifications/service.js';
+import { custodianUserIds } from '../pets/custody.js';
 import { activeGrantWhere } from './access.js';
 
 export const EMERGENCY_ACCESS_HOURS = 24;
@@ -49,7 +50,14 @@ export function createEmergencyAccessService(deps: Pick<Deps, 'db' | 'cipher' | 
         db.clinic.findUnique({ where: { id: clinicId }, select: { status: true, deletedAt: true, name: true } }),
         db.pet.findUnique({
           where: { id: petId },
-          select: { id: true, name: true, ownerId: true, deletedAt: true, emergencyAccessAllowed: true },
+          select: {
+            id: true,
+            name: true,
+            ownerId: true,
+            organizationId: true,
+            deletedAt: true,
+            emergencyAccessAllowed: true,
+          },
         }),
       ]);
       if (!staff || profile?.status !== 'VERIFIED' || !clinic || clinic.deletedAt || clinic.status !== 'ACTIVE') {
@@ -107,14 +115,15 @@ export function createEmergencyAccessService(deps: Pick<Deps, 'db' | 'cipher' | 
           reason: 'emergency access',
         });
       });
-      await notify(deps, pet.ownerId, 'EMERGENCY_ACCESS', {
-        petId,
-        petName: pet.name,
-        clinicId,
-        clinicName: clinic.name as LocalizedText,
-        grantId: id,
-        expiresAt: expiresAt.toISOString(),
-      });
+      for (const userId of await custodianUserIds(db, pet))
+        await notify(deps, userId, 'EMERGENCY_ACCESS', {
+          petId,
+          petName: pet.name,
+          clinicId,
+          clinicName: clinic.name as LocalizedText,
+          grantId: id,
+          expiresAt: expiresAt.toISOString(),
+        });
       return { grantId: id, expiresAt: expiresAt.toISOString() };
     },
 

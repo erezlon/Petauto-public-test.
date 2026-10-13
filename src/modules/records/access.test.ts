@@ -9,12 +9,12 @@ const goodVet = {
   grant: { canWrite: true },
   clinicAuthoredRecords: false,
 };
-const facts = (over: Partial<AccessFacts>): AccessFacts => ({ actorId: 'owner', pet, ...over });
+const facts = (over: Partial<AccessFacts>): AccessFacts => ({ actorId: 'owner', pet, actorIsCustodian: true, ...over });
 
 describe('decideRecordAccess', () => {
   it('owner sees their pet; nobody else without a clinic context', () => {
     expect(decideRecordAccess(facts({}))).toEqual({ allowed: true, access: { kind: 'owner' } });
-    expect(decideRecordAccess(facts({ actorId: 'stranger' })).allowed).toBe(false);
+    expect(decideRecordAccess(facts({ actorId: 'stranger', actorIsCustodian: false })).allowed).toBe(false);
     expect(decideRecordAccess(facts({ pet: { ...pet, deletedAt: new Date() } })).allowed).toBe(false);
     expect(decideRecordAccess(facts({ pet: null })).allowed).toBe(false);
   });

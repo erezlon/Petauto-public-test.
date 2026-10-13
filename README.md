@@ -3,7 +3,7 @@
 Israeli veterinary health network. This repo is the MVP backend.
 
 - Design: [docs/phase-0-proposal.md](docs/phase-0-proposal.md)
-- Phase summaries: [phase 1](docs/phase-1-summary.md), [phase 2](docs/phase-2-summary.md), [phase 3](docs/phase-3-summary.md)
+- Phase summaries: [phase 1](docs/phase-1-summary.md), [phase 2](docs/phase-2-summary.md), [phase 3](docs/phase-3-summary.md), [phase 4](docs/phase-4-summary.md), [phase 5](docs/phase-5-summary.md)
 - API: [openapi/openapi.json](openapi/openapi.json), served at `/v1/openapi.json`, with Swagger UI at `/docs` in development
 
 ## Quick start

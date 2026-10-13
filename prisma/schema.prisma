@@ -57,20 +57,23 @@ model User {
   createdAt     DateTime      @default(now()) @db.Timestamptz
   updatedAt     DateTime      @updatedAt @db.Timestamptz
 
-  refreshTokens  RefreshToken[]
-  emailTokens    EmailToken[]
-  consents       Consent[]
-  vetProfile     VetProfile?
-  pets           Pet[]
-  dataRequests   DataRequest[]
-  clinicRoles    ClinicStaff[]
-  grantsGiven    PetAccessGrant[] @relation("GrantedBy")
-  visitsAuthored Visit[]          @relation("VisitAuthor")
-  notifications  Notification[]
-  lostReports    LostPetReport[]
-  finderClaims   FinderClaim[]
-  payoutAccount  PayoutAccount?
-  disputesOpened RewardDispute[]  @relation("DisputeOpener")
+  refreshTokens   RefreshToken[]
+  emailTokens     EmailToken[]
+  consents        Consent[]
+  vetProfile      VetProfile?
+  pets            Pet[]
+  dataRequests    DataRequest[]
+  clinicRoles     ClinicStaff[]
+  grantsGiven     PetAccessGrant[]    @relation("GrantedBy")
+  visitsAuthored  Visit[]             @relation("VisitAuthor")
+  notifications   Notification[]
+  lostReports     LostPetReport[]
+  finderClaims    FinderClaim[]
+  payoutAccount   PayoutAccount?
+  disputesOpened  RewardDispute[]     @relation("DisputeOpener")
+  orgRoles        OrganizationStaff[]
+  membershipsPaid Membership[]
+  sponsorships    Sponsorship[]
 }
 
 model RefreshToken {
@@ -164,33 +167,41 @@ enum Sex {
   UNKNOWN
 }
 
-// One owner per pet; an owner may have any number of pets.
+// Custody: exactly one of ownerId (a person; any number of pets each) or
+// organizationId (a verified shelter/rescue holding a homeless pet).
 model Pet {
-  id                     String    @id @db.Uuid
-  ownerId                String    @db.Uuid
-  owner                  User      @relation(fields: [ownerId], references: [id])
+  id                     String        @id @db.Uuid
+  ownerId                String?       @db.Uuid
+  owner                  User?         @relation(fields: [ownerId], references: [id])
+  organizationId         String?       @db.Uuid
+  organization           Organization? @relation(fields: [organizationId], references: [id])
+  // Organization pets only: shown in the public sponsorship listing.
+  listedForSponsorship   Boolean       @default(false)
   name                   String
   species                Species
   breed                  String? // free text in MVP
-  sex                    Sex       @default(UNKNOWN)
+  sex                    Sex           @default(UNKNOWN)
   neutered               Boolean?
-  dateOfBirth            DateTime? @db.Date
-  dobIsEstimate          Boolean   @default(false)
-  microchipNumber        String?   @unique // ISO 11784/11785, 15 digits
+  dateOfBirth            DateTime?     @db.Date
+  dobIsEstimate          Boolean       @default(false)
+  microchipNumber        String?       @unique // ISO 11784/11785, 15 digits
   photoKey               String? // S3 object key; served via signed URL only
   // Owner may opt the pet out of vets' emergency (break-glass) access.
-  emergencyAccessAllowed Boolean   @default(true)
-  createdAt              DateTime  @default(now()) @db.Timestamptz
-  updatedAt              DateTime  @updatedAt @db.Timestamptz
-  deletedAt              DateTime? @db.Timestamptz
+  emergencyAccessAllowed Boolean       @default(true)
+  createdAt              DateTime      @default(now()) @db.Timestamptz
+  updatedAt              DateTime      @updatedAt @db.Timestamptz
+  deletedAt              DateTime?     @db.Timestamptz
 
   dataKey      PetDataKey?
   accessGrants PetAccessGrant[]
   visits       Visit[]
   vaccinations Vaccination[]
   lostReports  LostPetReport[]
+  memberships  Membership[]
+  sponsorships Sponsorship[]
 
   @@index([ownerId])
+  @@index([organizationId])
 }
 
 // ─────────────────────────────── Privacy requests ───────────────────────────
@@ -657,4 +668,173 @@ model PaymentEvent {
   receivedAt  DateTime  @default(now()) @db.Timestamptz
   processedAt DateTime? @db.Timestamptz
   error       String?
+}
+
+// ─────────────────────────── Organizations (shelters) ───────────────────────
+
+enum OrganizationType {
+  AMUTA // registered non-profit (עמותה)
+  MUNICIPAL // municipal shelter
+  OTHER
+}
+
+enum OrganizationStatus {
+  PENDING
+  VERIFIED
+  REJECTED
+  SUSPENDED
+}
+
+// Only VERIFIED organizations can hold pets and list them for sponsorship.
+model Organization {
+  id                 String             @id @db.Uuid
+  name               Json // LocalizedText
+  type               OrganizationType
+  registrationNumber String?            @unique // e.g. amuta number 58-XXXXXXX
+  phoneE164          String
+  email              String
+  website            String?
+  citySlug           String?
+  status             OrganizationStatus @default(PENDING)
+  reviewedById       String?            @db.Uuid
+  reviewedAt         DateTime?          @db.Timestamptz
+  createdAt          DateTime           @default(now()) @db.Timestamptz
+  updatedAt          DateTime           @updatedAt @db.Timestamptz
+
+  staff        OrganizationStaff[]
+  pets         Pet[]
+  sponsorships Sponsorship[]
+}
+
+enum OrganizationRole {
+  ORG_ADMIN
+  ORG_MEMBER
+}
+
+model OrganizationStaff {
+  organizationId String           @db.Uuid
+  organization   Organization     @relation(fields: [organizationId], references: [id])
+  userId         String           @db.Uuid
+  user           User             @relation(fields: [userId], references: [id])
+  role           OrganizationRole
+  createdAt      DateTime         @default(now()) @db.Timestamptz
+
+  @@id([organizationId, userId])
+  @@index([userId])
+}
+
+// ─────────────────────────── Membership / insurance ─────────────────────────
+// Plans, coverage rules and pricing only. No underwriting or claim payouts:
+// a licensed partner sits behind InsuranceProvider (flag F4). No billing yet:
+// memberships stay PENDING until billing/partner binding exists (or an admin
+// activates them for a pilot).
+
+enum BillingInterval {
+  MONTH
+  YEAR
+}
+
+model MembershipPlan {
+  id                String          @id @db.Uuid
+  code              String          @unique
+  name              Json // LocalizedText
+  description       Json? // LocalizedText
+  priceAgorot       Int // per pet, per interval
+  currency          String          @default("ILS") @db.Char(3)
+  interval          BillingInterval
+  species           Species[] // eligible species; empty = all
+  maxEntryAgeMonths Int?
+  partnerCode       String? // insurance partner behind the plan; null = perks only
+  active            Boolean         @default(true)
+  createdAt         DateTime        @default(now()) @db.Timestamptz
+  updatedAt         DateTime        @updatedAt @db.Timestamptz
+
+  rules        CoverageRule[]
+  pricingRules PricingRule[]
+  memberships  Membership[]
+}
+
+model CoverageRule {
+  id                       String         @id @db.Uuid
+  planId                   String         @db.Uuid
+  plan                     MembershipPlan @relation(fields: [planId], references: [id], onDelete: Cascade)
+  serviceCategory          String // matches Service.category
+  coveragePercent          Int
+  perVisitDeductibleAgorot Int            @default(0)
+  annualCapAgorot          Int?
+  waitingPeriodDays        Int            @default(0)
+  excludesPreexisting      Boolean        @default(true)
+
+  @@unique([planId, serviceCategory])
+}
+
+// Multi-pet discounts as data: the Nth membership a payer pays for gets
+// discountPercent off, using the rule with the highest fromCount <= N.
+// planId null = applies to every plan.
+model PricingRule {
+  id              String          @id @db.Uuid
+  planId          String?         @db.Uuid
+  plan            MembershipPlan? @relation(fields: [planId], references: [id], onDelete: Cascade)
+  fromCount       Int
+  discountPercent Int
+  active          Boolean         @default(true)
+
+  @@index([planId])
+}
+
+enum MembershipStatus {
+  PENDING // awaiting billing / partner binding
+  ACTIVE
+  LAPSED
+  CANCELLED
+}
+
+model Membership {
+  id                String           @id @db.Uuid
+  petId             String           @db.Uuid
+  pet               Pet              @relation(fields: [petId], references: [id])
+  planId            String           @db.Uuid
+  plan              MembershipPlan   @relation(fields: [planId], references: [id])
+  payerUserId       String           @db.Uuid // owner, org staff, or a sponsor
+  payer             User             @relation(fields: [payerUserId], references: [id])
+  status            MembershipStatus @default(PENDING)
+  basePriceAgorot   Int
+  discountPercent   Int              @default(0)
+  priceAgorot       Int // per interval, fixed at enrollment
+  startsAt          DateTime?        @db.Timestamptz
+  endsAt            DateTime?        @db.Timestamptz // end of the current period
+  renews            Boolean          @default(true)
+  partnerCode       String?
+  externalPolicyRef String?
+  createdAt         DateTime         @default(now()) @db.Timestamptz
+  updatedAt         DateTime         @updatedAt @db.Timestamptz
+
+  sponsorship Sponsorship?
+
+  @@index([payerUserId, status])
+  @@index([petId, status])
+}
+
+enum SponsorshipStatus {
+  ACTIVE
+  ENDED // sponsor stopped
+  ADOPTED // the pet found a home
+}
+
+// A user paying for a homeless pet's membership (decision Q-S2).
+model Sponsorship {
+  id             String            @id @db.Uuid
+  petId          String            @db.Uuid
+  pet            Pet               @relation(fields: [petId], references: [id])
+  sponsorUserId  String            @db.Uuid
+  sponsor        User              @relation(fields: [sponsorUserId], references: [id])
+  organizationId String            @db.Uuid
+  organization   Organization      @relation(fields: [organizationId], references: [id])
+  membershipId   String            @unique @db.Uuid
+  membership     Membership        @relation(fields: [membershipId], references: [id])
+  status         SponsorshipStatus @default(ACTIVE)
+  startedAt      DateTime          @default(now()) @db.Timestamptz
+  endedAt        DateTime?         @db.Timestamptz
+
+  @@index([sponsorUserId])
 }
