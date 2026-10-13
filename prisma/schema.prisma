@@ -66,6 +66,7 @@ model User {
   clinicRoles    ClinicStaff[]
   grantsGiven    PetAccessGrant[] @relation("GrantedBy")
   visitsAuthored Visit[]          @relation("VisitAuthor")
+  notifications  Notification[]
 }
 
 model RefreshToken {
@@ -161,21 +162,23 @@ enum Sex {
 
 // One owner per pet; an owner may have any number of pets.
 model Pet {
-  id              String    @id @db.Uuid
-  ownerId         String    @db.Uuid
-  owner           User      @relation(fields: [ownerId], references: [id])
-  name            String
-  species         Species
-  breed           String? // free text in MVP
-  sex             Sex       @default(UNKNOWN)
-  neutered        Boolean?
-  dateOfBirth     DateTime? @db.Date
-  dobIsEstimate   Boolean   @default(false)
-  microchipNumber String?   @unique // ISO 11784/11785, 15 digits
-  photoKey        String? // S3 object key; served via signed URL only
-  createdAt       DateTime  @default(now()) @db.Timestamptz
-  updatedAt       DateTime  @updatedAt @db.Timestamptz
-  deletedAt       DateTime? @db.Timestamptz
+  id                     String    @id @db.Uuid
+  ownerId                String    @db.Uuid
+  owner                  User      @relation(fields: [ownerId], references: [id])
+  name                   String
+  species                Species
+  breed                  String? // free text in MVP
+  sex                    Sex       @default(UNKNOWN)
+  neutered               Boolean?
+  dateOfBirth            DateTime? @db.Date
+  dobIsEstimate          Boolean   @default(false)
+  microchipNumber        String?   @unique // ISO 11784/11785, 15 digits
+  photoKey               String? // S3 object key; served via signed URL only
+  // Owner may opt the pet out of vets' emergency (break-glass) access.
+  emergencyAccessAllowed Boolean   @default(true)
+  createdAt              DateTime  @default(now()) @db.Timestamptz
+  updatedAt              DateTime  @updatedAt @db.Timestamptz
+  deletedAt              DateTime? @db.Timestamptz
 
   dataKey      PetDataKey?
   accessGrants PetAccessGrant[]
@@ -332,20 +335,36 @@ model PetDataKey {
   createdAt    DateTime @default(now()) @db.Timestamptz
 }
 
-// The owner's permission for a clinic's vets to see the pet's full history
-// and (if canWrite) add records. One active grant per pet and clinic.
+enum GrantKind {
+  OWNER // given by the owner
+  EMERGENCY // break-glass by a vet: 24h, owner notified, reviewed by an admin
+}
+
+enum EmergencyReview {
+  APPROPRIATE
+  INAPPROPRIATE
+}
+
+// Permission for a clinic's vets to see the pet's full history and (if
+// canWrite) add records. One active grant per pet and clinic.
 model PetAccessGrant {
-  id          String    @id @db.Uuid
-  petId       String    @db.Uuid
-  pet         Pet       @relation(fields: [petId], references: [id])
-  clinicId    String    @db.Uuid
-  clinic      Clinic    @relation(fields: [clinicId], references: [id])
-  grantedById String    @db.Uuid
-  grantedBy   User      @relation("GrantedBy", fields: [grantedById], references: [id])
-  canWrite    Boolean   @default(true)
-  expiresAt   DateTime? @db.Timestamptz
-  revokedAt   DateTime? @db.Timestamptz
-  createdAt   DateTime  @default(now()) @db.Timestamptz
+  id            String           @id @db.Uuid
+  kind          GrantKind        @default(OWNER)
+  reasonEnc     Bytes? // emergency justification (encrypted with the pet's key)
+  reviewOutcome EmergencyReview?
+  reviewNote    String?
+  reviewedById  String?          @db.Uuid
+  reviewedAt    DateTime?        @db.Timestamptz
+  petId         String           @db.Uuid
+  pet           Pet              @relation(fields: [petId], references: [id])
+  clinicId      String           @db.Uuid
+  clinic        Clinic           @relation(fields: [clinicId], references: [id])
+  grantedById   String           @db.Uuid
+  grantedBy     User             @relation("GrantedBy", fields: [grantedById], references: [id])
+  canWrite      Boolean          @default(true)
+  expiresAt     DateTime?        @db.Timestamptz
+  revokedAt     DateTime?        @db.Timestamptz
+  createdAt     DateTime         @default(now()) @db.Timestamptz
 
   @@index([petId, clinicId])
   @@index([clinicId])
@@ -461,4 +480,20 @@ model AuditLog {
 
   @@index([petId, at])
   @@index([actorId, at])
+}
+
+// ─────────────────────────────── Notifications ──────────────────────────────
+
+// In-app inbox; important ones are e-mailed too. Payloads never contain
+// medical content (only ids and names).
+model Notification {
+  id        String    @id @db.Uuid
+  userId    String    @db.Uuid
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type      String
+  data      Json
+  readAt    DateTime? @db.Timestamptz
+  createdAt DateTime  @default(now()) @db.Timestamptz
+
+  @@index([userId, createdAt(sort: Desc)])
 }

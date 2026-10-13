@@ -91,3 +91,21 @@ Status: **ready for review**. All 178 tests pass (75 unit, 103 integration), wit
 2. **D5 / F3:** legal confirmation of `retain` versus `shred`, and how long records must be kept.
 3. **Should the owner be notified** (once e-mail is wired) whenever a new clinic reads their pet's records for the first time?
 4. **Next phase**: Phase 4 (lost-pet rewards) depends on **F1, Stripe availability in Israel**. I can build it behind the `PaymentsProvider` interface against Stripe test mode while you check, or you can tell me which payment provider to use.
+
+---
+
+## Addendum: follow-ups after "do all with the recommended options"
+
+Built (open questions 1 and 3 above, plus the carried-over staff audit item):
+
+- **Emergency (break-glass) access**, `POST /v1/pets/:petId/emergency-access`. Safeguards:
+  - verified vets at an active clinic only, with a mandatory reason (stored encrypted);
+  - read/write access for 24 hours;
+  - the **owner is notified immediately** (in-app and e-mail) and can revoke it;
+  - **owners can opt a pet out** (`emergencyAccessAllowed`);
+  - **a cap of 10 per vet per day**;
+  - every use goes to an **admin review queue**, where an INAPPROPRIATE finding revokes the access immediately;
+  - an owner's own grant to the same clinic supersedes the emergency grant.
+- **Notifications**: an in-app inbox (`/v1/me/notifications`) plus e-mail for important types. Payloads use an allow-list of keys (ids and names only), so medical content can't reach an inbox or an e-mail. Owners are notified on emergency access and on new visits. Notifications are included in data exports and deleted on erasure.
+- **Clinic staff changes are audited** (`CLINIC_STAFF` GRANT and REVOKE).
+- Admins reviewing an emergency can see the vet's **justification**, never the medical record. This is a deliberate, narrow exception to D1, and it is audited.

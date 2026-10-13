@@ -11,7 +11,7 @@ export const EXPORT_FORMAT_VERSION = 1;
  * Everything we hold about a user, in a portable JSON shape (right of access /
  * portability). Each later phase adds its data here (medical records, rewards…).
  */
-export async function buildExport(deps: Pick<Deps, 'db' | 'cipher'>, userId: string) {
+export async function buildExport(deps: Pick<Deps, 'db' | 'cipher' | 'mailer' | 'logger' | 'config'>, userId: string) {
   const { db } = deps;
   const user = await db.user.findUniqueOrThrow({
     where: { id: userId },
@@ -21,6 +21,7 @@ export async function buildExport(deps: Pick<Deps, 'db' | 'cipher'>, userId: str
       pets: { orderBy: { createdAt: 'asc' } },
       dataRequests: { orderBy: { createdAt: 'asc' } },
       clinicRoles: { orderBy: { createdAt: 'asc' } },
+      notifications: { orderBy: { createdAt: 'asc' } },
     },
   });
   const petIds = user.pets.map((p) => p.id);
@@ -92,6 +93,7 @@ export async function buildExport(deps: Pick<Deps, 'db' | 'cipher'>, userId: str
       deletedAt: p.deletedAt,
     })),
     medicalRecords,
+    notifications: user.notifications.map(({ type, data, createdAt, readAt }) => ({ type, data, createdAt, readAt })),
     accessGrants: grants.map((g) => ({
       petId: g.petId,
       clinicId: g.clinicId,
@@ -140,6 +142,7 @@ export async function eraseUser(
     db.consent.deleteMany({ where: { userId } }),
     db.vetProfile.deleteMany({ where: { userId } }),
     db.clinicStaff.deleteMany({ where: { userId } }),
+    db.notification.deleteMany({ where: { userId } }),
     db.pet.updateMany({
       where: { ownerId: userId },
       data: {

@@ -11,10 +11,17 @@ import { activeGrantWhere } from './access.js';
 
 type GrantRow = Prisma.PetAccessGrantGetPayload<{ include: { clinic: { select: { id: true; name: true } } } }>;
 
-const toGrantDto = (g: GrantRow) => ({
+const toGrantDto = async (cipher: Deps['cipher'], g: GrantRow) => ({
   id: g.id,
+  kind: g.kind,
   clinic: { id: g.clinic.id, name: g.clinic.name as LocalizedText },
   canWrite: g.canWrite,
+  emergencyReason: g.reasonEnc
+    ? await cipher
+        .decrypt({ petId: g.petId, field: 'PetAccessGrant.reason', recordId: g.id }, g.reasonEnc)
+        .catch(() => null)
+    : null,
+  reviewOutcome: g.reviewOutcome,
   status: g.revokedAt
     ? ('REVOKED' as const)
     : g.expiresAt && g.expiresAt <= new Date()
@@ -59,7 +66,7 @@ export async function revokeAllGrants(db: Deps['db'], petIds: string[], reason: 
   return active.length;
 }
 
-export function createGrantsService({ db }: Pick<Deps, 'db'>) {
+export function createGrantsService({ db, cipher }: Pick<Deps, 'db' | 'cipher'>) {
   async function ownedPet(ctx: RequestCtx, petId: string) {
     const pet = await db.pet.findUnique({ where: { id: petId }, select: { ownerId: true, deletedAt: true } });
     assertCanManagePet(ctx.actor, pet);
@@ -73,7 +80,7 @@ export function createGrantsService({ db }: Pick<Deps, 'db'>) {
         include: { clinic: { select: { id: true, name: true } } },
         orderBy: { createdAt: 'desc' },
       });
-      return rows.map(toGrantDto);
+      return Promise.all(rows.map((g) => toGrantDto(cipher, g)));
     },
 
     async grant(
@@ -99,6 +106,11 @@ export function createGrantsService({ db }: Pick<Deps, 'db'>) {
         where: { petId, clinicId: body.clinicId, revokedAt: null, expiresAt: { lte: new Date() } },
         data: { revokedAt: new Date() },
       });
+      // The owner's own grant supersedes an emergency grant to the same clinic.
+      const emergency = await db.petAccessGrant.findFirst({
+        where: { petId, clinicId: body.clinicId, kind: 'EMERGENCY', revokedAt: null },
+      });
+      if (emergency) await this.revoke(ctx, petId, emergency.id);
       const id = newId();
       try {
         await db.$transaction(async (tx) => {
@@ -129,6 +141,7 @@ export function createGrantsService({ db }: Pick<Deps, 'db'>) {
         throw err;
       }
       return toGrantDto(
+        cipher,
         await db.petAccessGrant.findUniqueOrThrow({
           where: { id },
           include: { clinic: { select: { id: true, name: true } } },

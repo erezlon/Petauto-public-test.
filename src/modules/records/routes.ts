@@ -7,6 +7,7 @@ import { requestCtx } from '../../lib/request-ctx.js';
 import type { ApiRouter } from '../../openapi/route.js';
 import { Timestamp } from '../../openapi/schemas.js';
 import { createAttachmentsService } from './attachments.service.js';
+import { createEmergencyAccessService } from './emergency.service.js';
 import { createGrantsService } from './grants.service.js';
 import { createOversightService } from './oversight.service.js';
 import {
@@ -23,6 +24,10 @@ import {
   ChipLookupQuery,
   ChipLookupSchema,
   CreateVisitBody,
+  EmergencyAccessBody,
+  EmergencyAccessSchema,
+  EmergencyReviewBody,
+  EmergencyReviewItemSchema,
   DownloadUrlSchema,
   GrantBody,
   GrantParams,
@@ -45,6 +50,7 @@ export function registerRecordRoutes(api: ApiRouter, deps: Deps) {
   const grants = createGrantsService(deps);
   const attachments = createAttachmentsService(deps);
   const oversight = createOversightService(deps);
+  const emergency = createEmergencyAccessService(deps);
   const tags = ['records'];
   const lookupLimiter = rateLimit({
     windowMs: 15 * 60_000,
@@ -284,6 +290,53 @@ export function registerRecordRoutes(api: ApiRouter, deps: Deps) {
     handler: async ({ actor, params, req }) => ({
       items: await grants.patients(requestCtx(req, actor), params.clinicId),
     }),
+  });
+
+  api.route({
+    method: 'post',
+    path: '/v1/pets/:petId/emergency-access',
+    tags,
+    summary: 'Open a pet’s records in an emergency (break-glass)',
+    description:
+      'For verified vets when the owner can’t be reached. Gives the clinic full read/write access for 24 hours. ' +
+      'The owner is notified immediately and can revoke it; every use is reviewed by an admin; owners can opt a pet out; ' +
+      'each vet is capped per day.',
+    auth: 'user',
+    params: PetIdParams,
+    body: EmergencyAccessBody,
+    status: 201,
+    response: EmergencyAccessSchema,
+    errors: [403, 404, 409, 429],
+    handler: ({ actor, params, body, req }) =>
+      emergency.open(requestCtx(req, actor), params.petId, body.clinicId, body.reason),
+  });
+
+  api.route({
+    method: 'get',
+    path: '/v1/admin/emergency-access',
+    tags: ['admin'],
+    summary: 'Emergency access review queue',
+    auth: 'admin',
+    query: z.object({ status: z.enum(['PENDING_REVIEW', 'REVIEWED']).default('PENDING_REVIEW') }),
+    status: 200,
+    response: z.object({ items: z.array(EmergencyReviewItemSchema) }),
+    handler: async ({ actor, query, req }) => ({
+      items: await emergency.adminList(requestCtx(req, actor), query.status),
+    }),
+  });
+
+  api.route({
+    method: 'post',
+    path: '/v1/admin/emergency-access/:grantId/review',
+    tags: ['admin'],
+    summary: 'Review an emergency access',
+    auth: 'admin',
+    params: z.object({ grantId: z.uuid() }),
+    body: EmergencyReviewBody,
+    status: 204,
+    errors: [404, 409],
+    handler: ({ actor, params, body, req }) =>
+      emergency.review(requestCtx(req, actor), params.grantId, body.outcome, body.note),
   });
 
   api.route({

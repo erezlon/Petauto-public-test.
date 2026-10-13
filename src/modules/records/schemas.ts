@@ -144,8 +144,11 @@ export const GrantBody = z
 export const GrantSchema = z
   .object({
     id: z.uuid(),
+    kind: z.enum(['OWNER', 'EMERGENCY']),
     clinic: z.object({ id: z.uuid(), name: LocalizedTextSchema }),
     canWrite: z.boolean(),
+    emergencyReason: z.string().nullable().meta({ description: 'The vet’s justification, for EMERGENCY grants' }),
+    reviewOutcome: z.enum(['APPROPRIATE', 'INAPPROPRIATE']).nullable(),
     status: z.enum(['ACTIVE', 'EXPIRED', 'REVOKED']),
     expiresAt: Timestamp.nullable(),
     revokedAt: Timestamp.nullable(),
@@ -237,3 +240,38 @@ export const AccessLogQuery = z.object({
   cursor: CursorQuerySchema,
   limit: z.coerce.number().int().min(1).max(100).default(50),
 });
+
+export const EmergencyAccessBody = z
+  .object({
+    clinicId: z.uuid(),
+    reason: z
+      .string()
+      .trim()
+      .min(10)
+      .max(500)
+      .meta({ description: 'Why the owner’s permission can’t be obtained. Shown to the owner and reviewers.' }),
+  })
+  .meta({ id: 'EmergencyAccessRequest' });
+
+export const EmergencyAccessSchema = z
+  .object({ grantId: z.uuid(), expiresAt: Timestamp })
+  .meta({ id: 'EmergencyAccess', description: 'Full history, read and write, until expiresAt' });
+
+export const EmergencyReviewItemSchema = z
+  .object({
+    grantId: z.uuid(),
+    petId: z.uuid(),
+    clinic: z.object({ id: z.uuid(), name: LocalizedTextSchema }),
+    vet: z.object({ id: z.uuid(), firstName: z.string(), lastName: z.string() }),
+    reason: z.string().nullable(),
+    openedAt: Timestamp,
+    expiresAt: Timestamp.nullable(),
+    revokedAt: Timestamp.nullable(),
+    reviewOutcome: z.enum(['APPROPRIATE', 'INAPPROPRIATE']).nullable(),
+    reviewNote: z.string().nullable(),
+  })
+  .meta({ id: 'EmergencyAccessReviewItem' });
+
+export const EmergencyReviewBody = z
+  .object({ outcome: z.enum(['APPROPRIATE', 'INAPPROPRIATE']), note: z.string().trim().max(1000).optional() })
+  .meta({ id: 'EmergencyReview', description: 'INAPPROPRIATE revokes the access immediately if still active' });

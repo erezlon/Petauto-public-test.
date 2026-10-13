@@ -18,7 +18,15 @@ export type AuditAction =
   | 'SHRED';
 
 export type AuditResource =
-  'VISIT' | 'VACCINATION' | 'ATTACHMENT' | 'ACCESS_GRANT' | 'PET' | 'PET_RECORDS' | 'PATIENT_LIST' | 'AUDIT_LOG';
+  | 'VISIT'
+  | 'VACCINATION'
+  | 'ATTACHMENT'
+  | 'ACCESS_GRANT'
+  | 'PET'
+  | 'PET_RECORDS'
+  | 'PATIENT_LIST'
+  | 'AUDIT_LOG'
+  | 'CLINIC_STAFF';
 
 export type AuditActorRole = 'OWNER' | 'VET' | 'CLINIC_STAFF' | 'PLATFORM_ADMIN' | 'SYSTEM';
 

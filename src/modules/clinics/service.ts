@@ -8,6 +8,8 @@ import { pickText, type Locale, type LocalizedText } from '../../lib/i18n/index.
 import { newId } from '../../lib/ids.js';
 import { israelLocalTime } from '../../lib/time.js';
 import type { Actor } from '../../middleware/authenticate.js';
+import type { RequestCtx } from '../../lib/request-ctx.js';
+import { writeAudit } from '../audit/writer.js';
 import { isOpenAt } from './hours.js';
 import { assertCanChangeClinicStatus, assertCanManageClinic, canManageClinic } from './policy.js';
 import { createClinicsRepository } from './repository.js';
@@ -306,7 +308,8 @@ export function createClinicsService({ db }: Pick<Deps, 'db'>) {
       }));
     },
 
-    async addStaff(actor: Actor, clinicId: string, email: string, role: ClinicRole) {
+    async addStaff(ctx: RequestCtx, clinicId: string, email: string, role: ClinicRole) {
+      const { actor } = ctx;
       await loadForManagement(actor, clinicId);
       const user = await db.user.findUnique({ where: { email }, include: { vetProfile: true } });
       // Same answer for "no such user" and "not eligible", so this can't probe accounts.
@@ -318,18 +321,41 @@ export function createClinicsService({ db }: Pick<Deps, 'db'>) {
         where: { clinicId_userId_role: { clinicId, userId: user.id, role } },
       });
       if (existing) throw conflict('conflict', 'Already a staff member with this role');
-      await db.clinicStaff.create({ data: { clinicId, userId: user.id, role } });
+      await db.$transaction(async (tx) => {
+        await tx.clinicStaff.create({ data: { clinicId, userId: user.id, role } });
+        await writeAudit(tx, ctx, {
+          actorRole: actor.platformRole === 'PLATFORM_ADMIN' ? 'PLATFORM_ADMIN' : 'CLINIC_STAFF',
+          action: 'GRANT',
+          outcome: 'ALLOWED',
+          resourceType: 'CLINIC_STAFF',
+          resourceId: user.id,
+          clinicId,
+          reason: role,
+        });
+      });
       return (await this.listStaff(actor, clinicId)).find((s) => s.userId === user.id && s.role === role)!;
     },
 
-    async removeStaff(actor: Actor, clinicId: string, userId: string, role: ClinicRole) {
+    async removeStaff(ctx: RequestCtx, clinicId: string, userId: string, role: ClinicRole) {
+      const { actor } = ctx;
       await loadForManagement(actor, clinicId);
       if (role === 'CLINIC_ADMIN' && actor.platformRole !== 'PLATFORM_ADMIN') {
         const admins = await db.clinicStaff.count({ where: { clinicId, role: 'CLINIC_ADMIN' } });
         if (admins <= 1) throw new AppError(409, 'conflict', 'A clinic must keep at least one clinic admin');
       }
-      const { count } = await db.clinicStaff.deleteMany({ where: { clinicId, userId, role } });
-      if (count === 0) throw notFound();
+      await db.$transaction(async (tx) => {
+        const { count } = await tx.clinicStaff.deleteMany({ where: { clinicId, userId, role } });
+        if (count === 0) throw notFound();
+        await writeAudit(tx, ctx, {
+          actorRole: actor.platformRole === 'PLATFORM_ADMIN' ? 'PLATFORM_ADMIN' : 'CLINIC_STAFF',
+          action: 'REVOKE',
+          outcome: 'ALLOWED',
+          resourceType: 'CLINIC_STAFF',
+          resourceId: userId,
+          clinicId,
+          reason: role,
+        });
+      });
     },
 
     async myClinics(actor: Actor) {

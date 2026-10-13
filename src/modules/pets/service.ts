@@ -34,6 +34,7 @@ export function createPetsService({ db, storage }: Deps) {
       dateOfBirth: p.dateOfBirth?.toISOString().slice(0, 10) ?? null,
       dobIsEstimate: p.dobIsEstimate,
       microchipNumber: p.microchipNumber,
+      emergencyAccessAllowed: p.emergencyAccessAllowed,
       photoUrl: p.photoKey ? await storage.presignDownload(p.photoKey, PHOTO_URL_TTL_SEC) : null,
       createdAt: p.createdAt.toISOString(),
       updatedAt: p.updatedAt.toISOString(),
@@ -69,6 +70,7 @@ export function createPetsService({ db, storage }: Deps) {
           dateOfBirth: toDate(input.dateOfBirth) ?? null,
           dobIsEstimate: input.dobIsEstimate,
           microchipNumber: input.microchipNumber ?? null,
+          emergencyAccessAllowed: input.emergencyAccessAllowed,
         },
       });
       return toDto(pet);

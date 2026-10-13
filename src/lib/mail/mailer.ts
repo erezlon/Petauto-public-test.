@@ -1,7 +1,7 @@
 import type { Locale } from '../i18n/index.js';
 import type { Logger } from '../logger.js';
 
-export type MailTemplate = 'verify-email' | 'reset-password' | 'erasure-scheduled' | 'export-ready';
+export type MailTemplate = 'verify-email' | 'reset-password' | 'erasure-scheduled' | 'export-ready' | 'notification'; // generic "you have a new notification" mail; see notifications module
 
 export interface MailMessage {
   to: string;

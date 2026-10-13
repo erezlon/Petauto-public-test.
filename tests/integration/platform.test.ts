@@ -117,6 +117,12 @@ describe('OpenAPI', () => {
       'GET /v1/visits/{visitId}/attachments/{attachmentId}/download-url',
       'GET /v1/clinics/{clinicId}/patients',
       'GET /v1/admin/audit',
+      'POST /v1/pets/{petId}/emergency-access',
+      'GET /v1/admin/emergency-access',
+      'POST /v1/admin/emergency-access/{grantId}/review',
+      'GET /v1/me/notifications',
+      'POST /v1/me/notifications/{notificationId}/read',
+      'POST /v1/me/notifications/read-all',
     ];
     expect(documented.sort()).toEqual(expected.sort());
     // Authenticated endpoints declare bearer auth.

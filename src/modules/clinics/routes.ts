@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import type { Deps } from '../../deps.js';
+import { requestCtx } from '../../lib/request-ctx.js';
 import type { ApiRouter } from '../../openapi/route.js';
 import {
   AddStaffBody,
@@ -179,7 +180,8 @@ export function registerClinicRoutes(api: ApiRouter, deps: Deps) {
     status: 201,
     response: StaffSchema,
     errors: [403, 404, 409],
-    handler: ({ actor, params, body }) => clinics.addStaff(actor, params.clinicId, body.email, body.role),
+    handler: ({ actor, params, body, req }) =>
+      clinics.addStaff(requestCtx(req, actor), params.clinicId, body.email, body.role),
   });
 
   api.route({
@@ -193,7 +195,8 @@ export function registerClinicRoutes(api: ApiRouter, deps: Deps) {
     query: StaffRoleQuery,
     status: 204,
     errors: [403, 404, 409],
-    handler: ({ actor, params, query }) => clinics.removeStaff(actor, params.clinicId, params.userId, query.role),
+    handler: ({ actor, params, query, req }) =>
+      clinics.removeStaff(requestCtx(req, actor), params.clinicId, params.userId, query.role),
   });
 
   api.route({

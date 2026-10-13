@@ -8,6 +8,7 @@ import type { LocalizedText } from '../../lib/i18n/index.js';
 import { newId } from '../../lib/ids.js';
 import type { RequestCtx } from '../../lib/request-ctx.js';
 import { writeAudit } from '../audit/writer.js';
+import { notify } from '../notifications/service.js';
 import { auditRole, canSeeVisit, resolveRecordAccess, type RecordAccess } from './access.js';
 import type { AmendVisitBody, CreateVisitBody } from './schemas.js';
 import { VACCINES, type VaccineCode } from './vaccines.js';
@@ -30,7 +31,7 @@ const VisitCursor = z.object({ t: z.iso.datetime(), id: z.uuid() });
 
 const conflict = (detail: string) => new AppError(409, 'conflict', detail);
 
-export function createVisitsService(deps: Pick<Deps, 'db' | 'cipher'>) {
+export function createVisitsService(deps: Pick<Deps, 'db' | 'cipher' | 'mailer' | 'logger' | 'config'>) {
   const { db, cipher } = deps;
 
   /** Decrypts, or reports the content as unavailable once the pet's key was shredded. */
@@ -196,7 +197,16 @@ export function createVisitsService(deps: Pick<Deps, 'db' | 'cipher'>) {
           clinicId,
         });
       });
-      return toDto(await db.visit.findUniqueOrThrow({ where: { id }, include: visitInclude }));
+      const created = await db.visit.findUniqueOrThrow({ where: { id }, include: visitInclude });
+      const pet = await db.pet.findUniqueOrThrow({ where: { id: petId }, select: { ownerId: true, name: true } });
+      await notify(deps, pet.ownerId, 'VISIT_RECORDED', {
+        petId,
+        petName: pet.name,
+        clinicId,
+        clinicName: created.clinic.name as LocalizedText,
+        visitId: id,
+      });
+      return toDto(created);
     },
 
     async list(

@@ -28,6 +28,9 @@ const PetFields = {
   dateOfBirth: DateOfBirthSchema.nullable(),
   dobIsEstimate: z.boolean(),
   microchipNumber: MicrochipSchema.nullable(),
+  emergencyAccessAllowed: z.boolean().meta({
+    description: 'Whether vets may open this pet’s records in an emergency without your grant (you are notified)',
+  }),
 };
 
 export const CreatePetBody = z
@@ -39,6 +42,7 @@ export const CreatePetBody = z
     dateOfBirth: PetFields.dateOfBirth.optional(),
     dobIsEstimate: PetFields.dobIsEstimate.default(false),
     microchipNumber: PetFields.microchipNumber.optional(),
+    emergencyAccessAllowed: PetFields.emergencyAccessAllowed.default(true),
   })
   .strict()
   .meta({ id: 'CreatePetRequest' });
@@ -64,6 +68,7 @@ export const PetSchema = z
     dateOfBirth: DateOnly.nullable(),
     dobIsEstimate: z.boolean(),
     microchipNumber: z.string().nullable(),
+    emergencyAccessAllowed: z.boolean(),
     photoUrl: z.string().nullable().meta({ description: 'Short-lived signed URL (5 minutes)' }),
     createdAt: Timestamp,
     updatedAt: Timestamp,
