@@ -13,7 +13,7 @@ import { createS3Storage } from './lib/storage/storage.js';
 
 /** Wires real implementations from the environment. */
 export async function createDeps(config: Config = loadConfig()): Promise<Deps> {
-  const logger = createLogger(config.LOG_LEVEL, config.NODE_ENV === 'development');
+  const logger = createLogger(config.LOG_LEVEL, config.LOG_PRETTY);
   let keys = {
     privateKeyPem: config.JWT_PRIVATE_KEY ?? '',
     publicKeyPem: config.JWT_PUBLIC_KEY ?? '',
@@ -43,6 +43,7 @@ export async function createDeps(config: Config = loadConfig()): Promise<Deps> {
       bucket: config.S3_BUCKET,
       region: config.S3_REGION,
       endpoint: config.S3_ENDPOINT,
+      publicEndpoint: config.S3_PUBLIC_ENDPOINT,
       forcePathStyle: config.S3_FORCE_PATH_STYLE,
     }),
     mailer: createLogMailer(logger, config.NODE_ENV !== 'production'),

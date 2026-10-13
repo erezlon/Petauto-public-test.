@@ -28,7 +28,10 @@ export interface ObjectStorage {
 export interface S3StorageOptions {
   bucket: string;
   region: string;
+  /** Endpoint the server uses (LocalStack inside docker-compose). */
   endpoint?: string | undefined;
+  /** Endpoint baked into presigned URLs; must be reachable by clients. Defaults to `endpoint`. */
+  publicEndpoint?: string | undefined;
   forcePathStyle?: boolean;
 }
 
@@ -38,11 +41,20 @@ export interface S3StorageOptions {
  * short-lived presigned URLs.
  */
 export function createS3Storage(opts: S3StorageOptions): ObjectStorage {
-  const client = new S3Client({
-    region: opts.region,
-    ...(opts.endpoint ? { endpoint: opts.endpoint } : {}),
-    forcePathStyle: opts.forcePathStyle ?? false,
-  });
+  const makeClient = (endpoint: string | undefined) =>
+    new S3Client({
+      region: opts.region,
+      ...(endpoint ? { endpoint } : {}),
+      forcePathStyle: opts.forcePathStyle ?? false,
+      // The SDK otherwise adds a CRC32 of the (empty) request body to presigned
+      // PUT URLs, which makes every real client upload fail. Checksums only
+      // where an operation requires them.
+      requestChecksumCalculation: 'WHEN_REQUIRED',
+      responseChecksumValidation: 'WHEN_REQUIRED',
+    });
+  const client = makeClient(opts.endpoint);
+  const presigner =
+    opts.publicEndpoint && opts.publicEndpoint !== opts.endpoint ? makeClient(opts.publicEndpoint) : client;
   const Bucket = opts.bucket;
   return {
     async presignUpload(key, contentType, sizeBytes, expiresInSec) {
@@ -54,7 +66,7 @@ export function createS3Storage(opts: S3StorageOptions): ObjectStorage {
         ContentType: contentType,
         ContentLength: sizeBytes,
       });
-      const url = await getSignedUrl(client, command, {
+      const url = await getSignedUrl(presigner, command, {
         expiresIn: expiresInSec,
         signableHeaders: new Set(['content-type', 'content-length']),
       });
@@ -68,10 +80,18 @@ export function createS3Storage(opts: S3StorageOptions): ObjectStorage {
         expiresAt: new Date(Date.now() + expiresInSec * 1000),
       };
     },
-    presignDownload: (key, expiresInSec) =>
-      getSignedUrl(client, new GetObjectCommand({ Bucket, Key: key }), {
-        expiresIn: expiresInSec,
-      }),
+    presignDownload: (key, expiresInSec, fileName) =>
+      getSignedUrl(
+        presigner,
+        new GetObjectCommand({
+          Bucket,
+          Key: key,
+          ...(fileName
+            ? { ResponseContentDisposition: `attachment; filename*=UTF-8''${encodeURIComponent(fileName)}` }
+            : {}),
+        }),
+        { expiresIn: expiresInSec },
+      ),
     async head(key) {
       try {
         const out = await client.send(new HeadObjectCommand({ Bucket, Key: key }));

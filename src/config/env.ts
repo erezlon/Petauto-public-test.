@@ -10,6 +10,7 @@ const EnvSchema = z
     NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
     PORT: z.coerce.number().int().positive().default(3000),
     LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
+    LOG_PRETTY: bool.default(false), // human-readable logs; needs the pino-pretty dev dependency
     TRUST_PROXY: z.coerce.number().int().min(0).default(0), // number of trusted hops (1 behind ALB)
     CORS_ORIGINS: z
       .string()
@@ -38,6 +39,7 @@ const EnvSchema = z
     S3_BUCKET: z.string().default('petauto-local'),
     S3_REGION: z.string().default('il-central-1'),
     S3_ENDPOINT: z.url().optional(), // LocalStack in dev
+    S3_PUBLIC_ENDPOINT: z.url().optional(), // endpoint in presigned URLs, if different (e.g. localhost vs. container name)
     S3_FORCE_PATH_STYLE: bool.default(false),
 
     KMS_MODE: z.enum(['aws', 'local']).default('local'),

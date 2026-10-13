@@ -11,7 +11,7 @@ export default defineConfig({
     path: 'prisma/migrations',
     seed: 'tsx --env-file-if-exists=.env prisma/seed/index.ts',
   },
-  datasource: {
-    url: env('DATABASE_URL'),
-  },
+  // Only migrate/diff/seed need a database. `prisma generate` (run on npm
+  // install, including inside the Docker build) must work without one.
+  ...(process.env.DATABASE_URL ? { datasource: { url: env('DATABASE_URL') } } : {}),
 });
