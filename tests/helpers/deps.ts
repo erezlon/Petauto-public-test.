@@ -6,6 +6,7 @@ import { createPasswordHasher } from '../../src/lib/auth/passwords.js';
 import { randomBytes } from 'node:crypto';
 import { createLocalKms } from '../../src/lib/crypto/kms.js';
 import { createRecordCipher } from '../../src/lib/crypto/record-cipher.js';
+import { createFakePaymentsProvider } from '../../src/lib/payments/fake.js';
 import { createDb } from '../../src/lib/db.js';
 import { createLogger } from '../../src/lib/logger.js';
 import { createMemoryMailer } from '../../src/lib/mail/mailer.js';
@@ -14,6 +15,7 @@ import { createMemoryStorage } from '../../src/lib/storage/storage.js';
 export type TestDeps = Deps & {
   mailer: ReturnType<typeof createMemoryMailer>;
   storage: ReturnType<typeof createMemoryStorage>;
+  payments: ReturnType<typeof createFakePaymentsProvider>;
 };
 
 let keys: Awaited<ReturnType<typeof generateDevKeyPair>> | undefined;
@@ -37,6 +39,7 @@ export async function createTestDeps(config: Config = testConfig()): Promise<Tes
     logger: createLogger(config.LOG_LEVEL),
     db,
     cipher: createRecordCipher({ db, kms: createLocalKms(randomBytes(32)) }),
+    payments: createFakePaymentsProvider(),
     storage: createMemoryStorage(),
     mailer: createMemoryMailer(),
     passwords: createPasswordHasher('fast'),

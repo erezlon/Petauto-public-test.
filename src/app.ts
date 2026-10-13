@@ -12,6 +12,7 @@ import { registerNotificationRoutes } from './modules/notifications/routes.js';
 import { registerPetRoutes } from './modules/pets/routes.js';
 import { registerPrivacyRoutes } from './modules/privacy/routes.js';
 import { registerRecordRoutes } from './modules/records/routes.js';
+import { registerRewardRoutes } from './modules/rewards/routes.js';
 import { registerUserRoutes } from './modules/users/routes.js';
 import { buildOpenApiDocument, createRegistry } from './openapi/document.js';
 import { ApiRouter } from './openapi/route.js';
@@ -53,6 +54,8 @@ export function createApp(deps: Deps): {
       },
     }),
   );
+  // Webhooks need the exact raw bytes to verify signatures; express.json skips already-read bodies.
+  app.use('/v1/webhooks', express.raw({ type: '*/*', limit: '1mb' }));
   app.use(express.json({ limit: '100kb' }));
 
   app.get('/healthz', (_req, res) => void res.json({ status: 'ok' }));
@@ -74,6 +77,7 @@ export function createApp(deps: Deps): {
   registerPrivacyRoutes(api, deps);
   registerClinicRoutes(api, deps);
   registerNotificationRoutes(api, deps);
+  registerRewardRoutes(api, deps);
   app.use(api.router);
 
   const openApi = buildOpenApiDocument(registry);

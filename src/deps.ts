@@ -5,6 +5,7 @@ import type { RecordCipher } from './lib/crypto/record-cipher.js';
 import type { Db } from './lib/db.js';
 import type { Logger } from './lib/logger.js';
 import type { Mailer } from './lib/mail/mailer.js';
+import type { PaymentsProvider } from './lib/payments/provider.js';
 import type { ObjectStorage } from './lib/storage/storage.js';
 
 /** Everything with I/O is injected, so tests can swap in fakes. */
@@ -17,4 +18,5 @@ export interface Deps {
   passwords: PasswordHasher;
   jwt: JwtService;
   cipher: RecordCipher;
+  payments: PaymentsProvider;
 }

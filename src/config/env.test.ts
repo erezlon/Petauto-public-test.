@@ -35,6 +35,16 @@ describe('loadConfig', () => {
     );
   });
 
+  it('allows only Stripe test keys unless live payments are explicitly enabled', () => {
+    const stripe = { ...base, PAYMENTS_PROVIDER: 'stripe', STRIPE_WEBHOOK_SECRET: 'whsec_x' };
+    expect(() => loadConfig({ ...stripe, STRIPE_SECRET_KEY: 'sk_test_abc' })).not.toThrow();
+    expect(() => loadConfig({ ...stripe, STRIPE_SECRET_KEY: 'sk_live_abc' })).toThrow(/sk_test_/);
+    expect(() =>
+      loadConfig({ ...stripe, STRIPE_SECRET_KEY: 'sk_live_abc', ALLOW_LIVE_PAYMENTS: 'true' }),
+    ).not.toThrow();
+    expect(() => loadConfig({ ...base, PAYMENTS_PROVIDER: 'stripe' })).toThrow(/STRIPE_SECRET_KEY/);
+  });
+
   it('reports variable names but never values', () => {
     try {
       loadConfig({ DATABASE_URL: '', PORT: 'super-secret-value' });

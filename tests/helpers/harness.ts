@@ -40,6 +40,7 @@ export function useHarness(configOverrides: Partial<Record<string, string>> = {}
     await resetDb(h.deps);
     h.deps.mailer.sent.length = 0;
     h.deps.storage.objects.clear();
+    h.deps.payments.calls.length = 0;
   });
   afterAll(async () => {
     await h.deps?.db.$disconnect();

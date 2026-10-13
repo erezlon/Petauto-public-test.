@@ -47,6 +47,13 @@ const EnvSchema = z
     // crypto-shred them. Pending legal decision (flag F3).
     ERASURE_RECORDS_MODE: z.enum(['retain', 'shred']).default('retain'),
 
+    PAYMENTS_PROVIDER: z.enum(['stripe', 'fake']).default('fake'),
+    STRIPE_SECRET_KEY: z.string().optional(),
+    STRIPE_WEBHOOK_SECRET: z.string().optional(),
+    // Requirement: Stripe in test mode only. Live keys need this explicit flag.
+    ALLOW_LIVE_PAYMENTS: bool.default(false),
+    REWARD_COOL_OFF_HOURS: z.coerce.number().min(0).max(720).default(48),
+
     TERMS_VERSION: z.string().default('2026-10'),
     PRIVACY_POLICY_VERSION: z.string().default('2026-10'),
     ERASURE_GRACE_DAYS: z.coerce.number().int().min(0).default(30),
@@ -63,7 +70,29 @@ const EnvSchema = z
         });
       }
     }
+    if (env.PAYMENTS_PROVIDER === 'stripe') {
+      if (!env.STRIPE_SECRET_KEY || !env.STRIPE_WEBHOOK_SECRET) {
+        ctx.addIssue({
+          code: 'custom',
+          message: 'Stripe needs STRIPE_SECRET_KEY and STRIPE_WEBHOOK_SECRET',
+          path: ['STRIPE_SECRET_KEY'],
+        });
+      } else if (!env.STRIPE_SECRET_KEY.startsWith('sk_test_') && !env.ALLOW_LIVE_PAYMENTS) {
+        ctx.addIssue({
+          code: 'custom',
+          message: 'Only Stripe test keys (sk_test_) are allowed unless ALLOW_LIVE_PAYMENTS=true',
+          path: ['STRIPE_SECRET_KEY'],
+        });
+      }
+    }
     if (env.NODE_ENV === 'production') {
+      if (env.PAYMENTS_PROVIDER !== 'stripe') {
+        ctx.addIssue({
+          code: 'custom',
+          message: 'production requires PAYMENTS_PROVIDER=stripe',
+          path: ['PAYMENTS_PROVIDER'],
+        });
+      }
       if (!env.JWT_PRIVATE_KEY || !env.JWT_PUBLIC_KEY) {
         ctx.addIssue({
           code: 'custom',

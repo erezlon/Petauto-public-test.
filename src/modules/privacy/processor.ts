@@ -3,6 +3,7 @@ import type { DataRequest } from '../../generated/prisma/client.js';
 import { newId } from '../../lib/ids.js';
 import { SYSTEM_CTX, writeAudit } from '../audit/writer.js';
 import { revokeAllGrants } from '../records/grants.service.js';
+import { closeOpenReportsForPets } from '../rewards/service.js';
 import { createVisitsService, visitInclude } from '../records/visits.service.js';
 
 export const EXPORT_FORMAT_VERSION = 1;
@@ -22,6 +23,8 @@ export async function buildExport(deps: Pick<Deps, 'db' | 'cipher' | 'mailer' | 
       dataRequests: { orderBy: { createdAt: 'asc' } },
       clinicRoles: { orderBy: { createdAt: 'asc' } },
       notifications: { orderBy: { createdAt: 'asc' } },
+      lostReports: { include: { reward: true }, orderBy: { createdAt: 'asc' } },
+      finderClaims: { orderBy: { createdAt: 'asc' } },
     },
   });
   const petIds = user.pets.map((p) => p.id);
@@ -93,6 +96,24 @@ export async function buildExport(deps: Pick<Deps, 'db' | 'cipher' | 'mailer' | 
       deletedAt: p.deletedAt,
     })),
     medicalRecords,
+    lostPetReports: user.lostReports.map((r) => ({
+      id: r.id,
+      petId: r.petId,
+      status: r.status,
+      lastSeenAt: r.lastSeenAt,
+      description: r.description,
+      createdAt: r.createdAt,
+      reward: r.reward
+        ? { amountAgorot: r.reward.amountAgorot, currency: r.reward.currency, status: r.reward.status }
+        : null,
+    })),
+    finderClaims: user.finderClaims.map(({ reportId, status, message, contactPhone, createdAt }) => ({
+      reportId,
+      status,
+      message,
+      contactPhone,
+      createdAt,
+    })),
     notifications: user.notifications.map(({ type, data, createdAt, readAt }) => ({ type, data, createdAt, readAt })),
     accessGrants: grants.map((g) => ({
       petId: g.petId,
@@ -124,7 +145,15 @@ export async function buildExport(deps: Pick<Deps, 'db' | 'cipher' | 'mailer' | 
  *    destroyed, which makes every encrypted record field unrecoverable.
  */
 export async function eraseUser(
-  { db, storage, cipher, config }: Pick<Deps, 'db' | 'storage' | 'cipher' | 'config'>,
+  {
+    db,
+    storage,
+    cipher,
+    config,
+    payments,
+    mailer,
+    logger,
+  }: Pick<Deps, 'db' | 'storage' | 'cipher' | 'config' | 'payments' | 'mailer' | 'logger'>,
   userId: string,
 ) {
   const pets = await db.pet.findMany({
@@ -136,6 +165,13 @@ export async function eraseUser(
     pets.map((p) => p.id),
     'account erased',
   );
+  // Open lost-pet reports are closed (held rewards refunded); the user's
+  // finder claims keep their status (money may be owed) but lose free text.
+  await closeOpenReportsForPets(
+    { db, payments, mailer, logger, config },
+    pets.map((p) => p.id),
+  );
+  await db.finderClaim.updateMany({ where: { finderId: userId }, data: { message: null, contactPhone: null } });
   await db.$transaction([
     db.refreshToken.deleteMany({ where: { userId } }),
     db.emailToken.deleteMany({ where: { userId } }),
@@ -210,7 +246,7 @@ async function claimDue(db: Deps['db'], limit: number): Promise<DataRequest[]> {
 }
 
 export async function processDueDataRequests(
-  deps: Pick<Deps, 'db' | 'storage' | 'mailer' | 'logger' | 'cipher' | 'config'>,
+  deps: Pick<Deps, 'db' | 'storage' | 'mailer' | 'logger' | 'cipher' | 'config' | 'payments'>,
   limit = 20,
 ) {
   const { db, storage, logger } = deps;

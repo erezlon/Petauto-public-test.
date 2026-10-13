@@ -7,6 +7,8 @@ import { createRecordCipher } from './lib/crypto/record-cipher.js';
 import { createDb } from './lib/db.js';
 import { createLogger } from './lib/logger.js';
 import { createLogMailer } from './lib/mail/mailer.js';
+import { createFakePaymentsProvider } from './lib/payments/fake.js';
+import { createStripePaymentsProvider } from './lib/payments/stripe.js';
 import { createS3Storage } from './lib/storage/storage.js';
 
 /** Wires real implementations from the environment. */
@@ -30,6 +32,13 @@ export async function createDeps(config: Config = loadConfig()): Promise<Deps> {
     logger,
     db,
     cipher: createRecordCipher({ db, kms }),
+    payments:
+      config.PAYMENTS_PROVIDER === 'stripe'
+        ? createStripePaymentsProvider({
+            secretKey: config.STRIPE_SECRET_KEY!,
+            webhookSecret: config.STRIPE_WEBHOOK_SECRET!,
+          })
+        : createFakePaymentsProvider(),
     storage: createS3Storage({
       bucket: config.S3_BUCKET,
       region: config.S3_REGION,

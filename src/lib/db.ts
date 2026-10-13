@@ -11,14 +11,16 @@ export function createDb(databaseUrl: string): Db {
 
 export { Prisma } from '../generated/prisma/client.js';
 
-/** Name of the unique index a write violated (Prisma P2002 via the pg adapter), if any. */
+/**
+ * Name of the unique index a write violated, if any. Covers Prisma model
+ * calls (P2002) and raw SQL (P2010), both via the pg driver adapter.
+ */
 export function violatedUniqueIndex(err: unknown): string | null {
   const e = err as {
     code?: string;
-    meta?: {
-      driverAdapterError?: { cause?: { constraint?: { index?: string } } };
-    };
+    meta?: { driverAdapterError?: { cause?: { kind?: string; constraint?: { index?: string } } } };
   };
-  if (e?.code !== 'P2002') return null;
-  return e.meta?.driverAdapterError?.cause?.constraint?.index ?? '';
+  const cause = e?.meta?.driverAdapterError?.cause;
+  if (e?.code === 'P2002' || cause?.kind === 'UniqueConstraintViolation') return cause?.constraint?.index ?? '';
+  return null;
 }

@@ -25,7 +25,8 @@
     "job:privacy": "tsx --env-file-if-exists=.env src/jobs/run-privacy-requests.ts",
     "postinstall": "prisma generate",
     "db:check-drift": "prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --exit-code",
-    "audit:verify": "tsx --env-file-if-exists=.env src/jobs/verify-audit-chain.ts"
+    "audit:verify": "tsx --env-file-if-exists=.env src/jobs/verify-audit-chain.ts",
+    "job:rewards": "tsx --env-file-if-exists=.env src/jobs/run-rewards.ts"
   },
   "dependencies": {
     "@asteasolutions/zod-to-openapi": "9.1.0",
@@ -43,6 +44,7 @@
     "libphonenumber-js": "1.13.15",
     "pino": "10.4.0",
     "pino-http": "11.0.0",
+    "stripe": "23.0.0",
     "swagger-ui-express": "5.0.1",
     "uuid": "14.0.3",
     "zod": "4.6.6"

@@ -4,6 +4,7 @@ import type { Pet } from '../../generated/prisma/client.js';
 import { AppError } from '../../lib/errors.js';
 import { newId } from '../../lib/ids.js';
 import { revokeAllGrants } from '../records/grants.service.js';
+import { closeOpenReportsForPets } from '../rewards/service.js';
 import type { Actor } from '../../middleware/authenticate.js';
 import { assertCanManagePet } from './policy.js';
 import { PHOTO_CONTENT_TYPES, PHOTO_MAX_BYTES, type CreatePetBody, type UpdatePetBody } from './schemas.js';
@@ -21,7 +22,8 @@ const photoPrefix = (petId: string) => `pets/${petId}/photo/`;
 const toDate = (d: string | null | undefined) =>
   d === undefined ? undefined : d === null ? null : new Date(`${d}T00:00:00Z`);
 
-export function createPetsService({ db, storage }: Deps) {
+export function createPetsService(deps: Deps) {
+  const { db, storage } = deps;
   async function toDto(p: Pet) {
     return {
       id: p.id,
@@ -102,6 +104,7 @@ export function createPetsService({ db, storage }: Deps) {
         data: { deletedAt: new Date(), microchipNumber: null, photoKey: null },
       });
       await revokeAllGrants(db, [petId], 'pet deleted by owner');
+      await closeOpenReportsForPets(deps, [petId]);
       if (pet.photoKey) await storage.delete(pet.photoKey);
     },
 
