@@ -63,13 +63,24 @@ Decisions I made under "do what you think is best" and "recommended options". Ea
 
 ## Go-live checklist (engineering)
 
-- [ ] **Infrastructure as code**: ECS Fargate, RDS Postgres + PostGIS (`rds_superuser` for the extension, `he-IL` ICU collation), S3 (Block Public Access, SSE-KMS by default, TLS-only), KMS keys, Secrets Manager, EventBridge schedules for `job:privacy`, `job:rewards` and `job:memberships`, ALB with `TRUST_PROXY=1`.
-- [ ] Run the Dockerfile and docker-compose for real. **They have never been built** (no Docker daemon was available in my environment).
-- [ ] **Shared rate-limit store** (ElastiCache) before running more than one task.
-- [ ] Wire **SES** into the `Mailer` interface.
-- [ ] **GuardDuty Malware Protection** for the attachments bucket.
-- [ ] Database role for the app with **INSERT/SELECT only on `AuditLog`** and `RewardEvent`; periodic anchoring of the latest audit chain hash (e.g. S3 Object Lock).
-- [ ] A cleanup job for abandoned uploads (`PENDING_UPLOAD`).
+Done in the production-readiness pass:
+
+- [x] **Infrastructure as code** (`infra/terraform`, see [deploy.md](deploy.md)): validated, and the Checkov scan is clean. **Not yet applied to an AWS account.**
+- [x] **Docker image and compose stack built and run for real.** This found and fixed:
+  - presigned S3 uploads that would have failed on real S3;
+  - attachment downloads that lost their file names;
+  - a Docker build that failed without a database URL.
+- [x] **Shared rate-limit store** (Redis/Valkey), failing open, backed by WAF rate rules.
+- [x] **SES** mailer with Hebrew, English and Arabic templates; erasure and export e-mails are now sent.
+- [x] **Malware scanning**: GuardDuty plus a bucket policy that blocks downloading unscanned or infected files.
+- [x] **Least-privilege database role** (`infra/sql/app-role.sql`), applied by the migration task and checked in CI.
+- [x] **Audit chain anchoring** to write-once S3 (Object Lock), plus a daily verification job.
+- [x] **Abandoned-upload cleanup** job.
+- [x] **Unclaimed-reward policy**: one reminder, then a refund after 60 days.
+- [x] **CI** gained Redis, a Docker build, Terraform fmt/validate and Checkov. Still **never run on GitHub**: it runs when a pull request is opened.
+
+Still open:
+
+- [ ] The first `terraform apply` into a real account (staging first).
 - [ ] Billing for memberships (after F1/F4) and a real `InsuranceProvider`.
-- [ ] Policy for rewards whose finder never completes payout onboarding (recommended: refund after 60 days, with notice to both sides).
-- [ ] Apply the CI workflow in GitHub; it has only been run locally so far.
+- [ ] Hebrew ICU collation for the production database (see deploy.md).
