@@ -6,6 +6,7 @@ import type { Db } from './lib/db.js';
 import type { Logger } from './lib/logger.js';
 import type { Mailer } from './lib/mail/mailer.js';
 import type { PaymentsProvider } from './lib/payments/provider.js';
+import type { RateLimitStoreFactory } from './lib/rate-limit.js';
 import type { ObjectStorage } from './lib/storage/storage.js';
 
 /** Everything with I/O is injected, so tests can swap in fakes. */
@@ -19,4 +20,8 @@ export interface Deps {
   jwt: JwtService;
   cipher: RecordCipher;
   payments: PaymentsProvider;
+  /** Shared rate-limit counters (Redis); absent = per-process memory. */
+  rateLimitStore?: RateLimitStoreFactory;
+  /** Closed on shutdown. */
+  closeables?: { close(): Promise<unknown> }[];
 }

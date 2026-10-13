@@ -301,6 +301,16 @@ export async function processDueDataRequests(
         const bundle = await buildExport(deps, request.userId);
         const key = `exports/${request.userId}/${request.id}.json`;
         await storage.put(key, JSON.stringify(bundle, null, 2), 'application/json');
+        const user = await db.user.findUniqueOrThrow({
+          where: { id: request.userId },
+          select: { email: true, locale: true },
+        });
+        await deps.mailer.send({
+          to: user.email,
+          template: 'export-ready',
+          locale: user.locale,
+          data: { link: `${deps.config.APP_BASE_URL}/account/data` },
+        });
         await db.dataRequest.update({
           where: { id: request.id },
           data: {

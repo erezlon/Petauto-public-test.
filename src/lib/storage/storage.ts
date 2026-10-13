@@ -2,6 +2,8 @@ import {
   DeleteObjectCommand,
   GetObjectCommand,
   HeadObjectCommand,
+  ListObjectsV2Command,
+  NoSuchKey,
   NotFound,
   PutObjectCommand,
   S3Client,
@@ -23,6 +25,9 @@ export interface ObjectStorage {
   head(key: string): Promise<{ sizeBytes: number; contentType: string | undefined } | null>;
   put(key: string, body: string | Uint8Array, contentType: string): Promise<void>;
   delete(key: string): Promise<void>;
+  get(key: string): Promise<Uint8Array | null>;
+  /** Keys under a prefix, sorted ascending (S3 order). */
+  list(prefix: string): Promise<string[]>;
 }
 
 export interface S3StorageOptions {
@@ -117,6 +122,25 @@ export function createS3Storage(opts: S3StorageOptions): ObjectStorage {
     async delete(key) {
       await client.send(new DeleteObjectCommand({ Bucket, Key: key }));
     },
+    async get(key) {
+      try {
+        const out = await client.send(new GetObjectCommand({ Bucket, Key: key }));
+        return out.Body ? await out.Body.transformToByteArray() : null;
+      } catch (err) {
+        if (err instanceof NoSuchKey || (err as { name?: string }).name === 'NoSuchKey') return null;
+        throw err;
+      }
+    },
+    async list(prefix) {
+      const keys: string[] = [];
+      let token: string | undefined;
+      do {
+        const out = await client.send(new ListObjectsV2Command({ Bucket, Prefix: prefix, ContinuationToken: token }));
+        keys.push(...(out.Contents ?? []).map((o) => o.Key!).filter(Boolean));
+        token = out.IsTruncated ? out.NextContinuationToken : undefined;
+      } while (token);
+      return keys.sort();
+    },
   };
 }
 
@@ -153,5 +177,7 @@ export function createMemoryStorage(): ObjectStorage & {
     async delete(key) {
       objects.delete(key);
     },
+    get: async (key) => objects.get(key)?.body ?? null,
+    list: async (prefix) => [...objects.keys()].filter((k) => k.startsWith(prefix)).sort(),
   };
 }

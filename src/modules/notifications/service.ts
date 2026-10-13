@@ -17,6 +17,8 @@ export const NOTIFICATION_TYPES = [
   'REWARD_RELEASED',
   'REWARD_REFUNDED',
   'REWARD_DISPUTED',
+  'REWARD_PAYOUT_SETUP_NEEDED', // the finder's reward waits only on their payout setup
+  'REWARD_PAYOUT_EXPIRED', // ...and was refunded to the owner after the deadline
   'SPONSORSHIP_STARTED',
   'PET_ADOPTED',
 ] as const;
@@ -29,6 +31,8 @@ const EMAILED: ReadonlySet<NotificationType> = new Set([
   'REWARD_RELEASED',
   'REWARD_REFUNDED',
   'REWARD_DISPUTED',
+  'REWARD_PAYOUT_SETUP_NEEDED',
+  'REWARD_PAYOUT_EXPIRED',
 ]);
 
 const SAFE_KEYS = new Set([

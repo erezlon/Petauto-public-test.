@@ -33,6 +33,9 @@ describe('loadConfig', () => {
     expect(() => loadConfig({ ...base, NODE_ENV: 'production', JWT_PRIVATE_KEY: 'k', JWT_PUBLIC_KEY: 'k' })).toThrow(
       /KMS_MODE=aws/,
     );
+    expect(() => loadConfig({ ...base, NODE_ENV: 'production', JWT_PRIVATE_KEY: 'k', JWT_PUBLIC_KEY: 'k' })).toThrow(
+      /MAIL_PROVIDER=ses/,
+    );
   });
 
   it('allows only Stripe test keys unless live payments are explicitly enabled', () => {

@@ -23,12 +23,17 @@ services:
     ports: ['4566:4566']
     volumes: ['./scripts/localstack-init.sh:/etc/localstack/init/ready.d/init.sh:ro']
 
+  redis: # shared rate-limit counters
+    image: redis:7-alpine
+    ports: ['6379:6379']
+
   api:
     image: petauto-api:local
     build: .
     depends_on:
       db: { condition: service_healthy }
       localstack: { condition: service_started }
+      redis: { condition: service_started }
     env_file: .env
     environment:
       NODE_ENV: development
@@ -37,6 +42,7 @@ services:
       S3_ENDPOINT: http://localstack:4566
       S3_PUBLIC_ENDPOINT: http://localhost:4566 # presigned URLs are used by browsers on the host
       S3_FORCE_PATH_STYLE: 'true'
+      REDIS_URL: redis://redis:6379
       AWS_ACCESS_KEY_ID: test
       AWS_SECRET_ACCESS_KEY: test
     ports: ['3000:3000']

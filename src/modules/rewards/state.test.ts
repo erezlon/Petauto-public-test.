@@ -16,6 +16,7 @@ describe('reward state machine', () => {
     ['DISPUTED', 'RESOLVED_REFUND', 'REFUND_PENDING'],
     ['REFUND_PENDING', 'REFUND_SUCCEEDED', 'REFUNDED'],
     ['CANCELLED', 'LATE_PAYMENT', 'REFUND_PENDING'],
+    ['RELEASE_PENDING', 'UNCLAIMED_REFUND', 'REFUND_PENDING'],
   ])('%s --%s--> %s', (from, event, to) => {
     expect(nextStatus(from, event)).toBe(to);
   });
@@ -49,6 +50,7 @@ describe('reward state machine', () => {
       'REFUND_SUCCEEDED',
       'CANCELLED_UNFUNDED',
       'LATE_PAYMENT',
+      'UNCLAIMED_REFUND',
     ];
     for (const status of TERMINAL) for (const e of events) expect(canTransition(status, e)).toBe(false);
   });

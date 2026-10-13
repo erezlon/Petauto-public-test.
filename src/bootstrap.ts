@@ -7,8 +7,10 @@ import { createRecordCipher } from './lib/crypto/record-cipher.js';
 import { createDb } from './lib/db.js';
 import { createLogger } from './lib/logger.js';
 import { createLogMailer } from './lib/mail/mailer.js';
+import { createSesMailer } from './lib/mail/ses.js';
 import { createFakePaymentsProvider } from './lib/payments/fake.js';
 import { createStripePaymentsProvider } from './lib/payments/stripe.js';
+import { createRedisRateLimitStore } from './lib/rate-limit.js';
 import { createS3Storage } from './lib/storage/storage.js';
 
 /** Wires real implementations from the environment. */
@@ -23,6 +25,7 @@ export async function createDeps(config: Config = loadConfig()): Promise<Deps> {
     keys = await generateDevKeyPair();
   }
   const db = createDb(config.DATABASE_URL);
+  const redis = config.REDIS_URL ? createRedisRateLimitStore(config.REDIS_URL, logger) : undefined;
   const kms =
     config.KMS_MODE === 'aws'
       ? createAwsKms({ keyId: config.KMS_KEY_ID, region: config.S3_REGION, endpoint: config.KMS_ENDPOINT })
@@ -31,6 +34,7 @@ export async function createDeps(config: Config = loadConfig()): Promise<Deps> {
     config,
     logger,
     db,
+    ...(redis ? { rateLimitStore: redis.factory, closeables: [{ close: () => redis.redis.quit() }] } : {}),
     cipher: createRecordCipher({ db, kms }),
     payments:
       config.PAYMENTS_PROVIDER === 'stripe'
@@ -46,7 +50,14 @@ export async function createDeps(config: Config = loadConfig()): Promise<Deps> {
       publicEndpoint: config.S3_PUBLIC_ENDPOINT,
       forcePathStyle: config.S3_FORCE_PATH_STYLE,
     }),
-    mailer: createLogMailer(logger, config.NODE_ENV !== 'production'),
+    mailer:
+      config.MAIL_PROVIDER === 'ses'
+        ? createSesMailer({
+            region: config.S3_REGION,
+            from: config.MAIL_FROM,
+            configurationSet: config.SES_CONFIGURATION_SET,
+          })
+        : createLogMailer(logger, config.NODE_ENV !== 'production'),
     passwords: createPasswordHasher(config.PASSWORD_HASH_PROFILE),
     jwt: await createJwtService({
       ...keys,

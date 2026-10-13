@@ -29,8 +29,8 @@ import { createRewardsService } from './service.js';
 export function registerRewardRoutes(api: ApiRouter, deps: Deps) {
   const rewards = createRewardsService(deps);
   const tags = ['lost pets'];
-  const publicLimiter = perIpLimit(deps.config, 300);
-  const claimLimiter = perIpLimit(deps.config, 20);
+  const publicLimiter = perIpLimit(deps, 'lost-public', 300);
+  const claimLimiter = perIpLimit(deps, 'claims', 20);
 
   api.route({
     method: 'post',

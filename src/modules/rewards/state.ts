@@ -24,7 +24,8 @@ export type RewardEventName =
   | 'REFUND_STARTED'
   | 'REFUND_SUCCEEDED'
   | 'CANCELLED_UNFUNDED'
-  | 'LATE_PAYMENT'; // a payment that succeeds after the reward was cancelled: refund it
+  | 'LATE_PAYMENT' // a payment that succeeds after the reward was cancelled: refund it
+  | 'UNCLAIMED_REFUND'; // the finder never set up payouts within the deadline
 
 const TRANSITIONS: Record<RewardStatus, Partial<Record<RewardEventName, RewardStatus>>> = {
   AWAITING_PAYMENT: { PAYMENT_SUCCEEDED: 'HELD', CANCELLED_UNFUNDED: 'CANCELLED' },
@@ -34,7 +35,12 @@ const TRANSITIONS: Record<RewardStatus, Partial<Record<RewardEventName, RewardSt
     CHARGEBACK: 'DISPUTED',
     REFUND_STARTED: 'REFUND_PENDING',
   },
-  RELEASE_PENDING: { TRANSFER_CREATED: 'RELEASED', DISPUTE_OPENED: 'DISPUTED', CHARGEBACK: 'DISPUTED' },
+  RELEASE_PENDING: {
+    TRANSFER_CREATED: 'RELEASED',
+    DISPUTE_OPENED: 'DISPUTED',
+    CHARGEBACK: 'DISPUTED',
+    UNCLAIMED_REFUND: 'REFUND_PENDING',
+  },
   DISPUTED: { RESOLVED_RELEASE: 'RELEASE_PENDING', RESOLVED_REFUND: 'REFUND_PENDING' },
   REFUND_PENDING: { REFUND_SUCCEEDED: 'REFUNDED' },
   RELEASED: {},

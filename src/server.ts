@@ -13,6 +13,7 @@ for (const signal of ['SIGTERM', 'SIGINT'] as const) {
     deps.logger.info({ signal }, 'shutting down');
     server.close(async () => {
       await deps.db.$disconnect();
+      await Promise.allSettled((deps.closeables ?? []).map((c) => c.close()));
       process.exit(0);
     });
     setTimeout(() => process.exit(1), 25_000).unref();

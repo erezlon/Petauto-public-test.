@@ -1,9 +1,8 @@
 import type { Request } from 'express';
-import { rateLimit } from 'express-rate-limit';
 import { z } from 'zod';
 import type { ApiRouter } from '../../openapi/route.js';
 import type { Deps } from '../../deps.js';
-import { AppError } from '../../lib/errors.js';
+import { perIpLimit } from '../../lib/rate-limit.js';
 import {
   AcceptedSchema,
   ForgotPasswordBody,
@@ -24,15 +23,8 @@ const client = (req: Request) => ({
 
 export function registerAuthRoutes(api: ApiRouter, deps: Deps) {
   const auth = createAuthService(deps);
-  // Credential endpoints are rate limited per IP. The in-memory store is per
-  // task; a shared store (Redis/ElastiCache) is needed once we run >1 task.
-  const limiter = rateLimit({
-    windowMs: 15 * 60_000,
-    limit: deps.config.AUTH_RATE_LIMIT_MAX,
-    standardHeaders: 'draft-8',
-    legacyHeaders: false,
-    handler: (_req, _res, next) => next(new AppError(429, 'too_many_requests')),
-  });
+  // Credential endpoints: absolute per-IP limit (not scaled), shared across tasks via Redis.
+  const limiter = perIpLimit(deps, 'auth', deps.config.AUTH_RATE_LIMIT_MAX, { absolute: true });
 
   api.route({
     method: 'post',

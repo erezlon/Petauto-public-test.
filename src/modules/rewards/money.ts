@@ -235,7 +235,7 @@ async function handle(deps: MoneyDeps, event: NormalizedEvent) {
  */
 export async function processDueRewards(deps: MoneyDeps) {
   const { db, logger } = deps;
-  const out = { expired: 0, refunded: 0, released: 0, waitingForPayee: 0, failed: 0 };
+  const out = { expired: 0, refunded: 0, released: 0, waitingForPayee: 0, unclaimedRefunded: 0, failed: 0 };
   const now = new Date();
 
   const expired = await db.lostPetReport.findMany({
@@ -278,13 +278,54 @@ export async function processDueRewards(deps: MoneyDeps) {
     try {
       const result = await executeRelease(deps, r.id);
       if (result === 'released') out.released++;
-      if (result === 'payee_not_ready') out.waitingForPayee++;
+      if (result === 'payee_not_ready') {
+        if (await handleUnclaimed(deps, r.id)) out.unclaimedRefunded++;
+        else out.waitingForPayee++;
+      }
     } catch (err) {
       out.failed++;
       logger.error({ err, rewardId: r.id }, 'release failed; will retry');
     }
   }
   return out;
+}
+
+/**
+ * A release that waits only on the finder's payout setup: remind them once,
+ * and after REWARD_UNCLAIMED_REFUND_DAYS refund the owner (with notice to both).
+ * Returns true if it refunded.
+ */
+async function handleUnclaimed(deps: MoneyDeps, rewardId: string): Promise<boolean> {
+  const { db, config } = deps;
+  const reward = await db.reward.findUniqueOrThrow({
+    where: { id: rewardId },
+    include: { report: { include: { pet: { select: { name: true } } } } },
+  });
+  if (reward.status !== 'RELEASE_PENDING' || !reward.awardedClaimId || !reward.releaseEligibleAt) return false;
+  const claim = await db.finderClaim.findUniqueOrThrow({ where: { id: reward.awardedClaimId } });
+  const data = {
+    rewardId,
+    reportId: reward.reportId,
+    petName: reward.report.pet.name,
+    amountAgorot: reward.amountAgorot,
+    currency: reward.currency,
+  };
+  const deadline = new Date(reward.releaseEligibleAt.getTime() + config.REWARD_UNCLAIMED_REFUND_DAYS * 86_400_000);
+  if (new Date() < deadline) {
+    if (!reward.payeeReminderAt) {
+      await db.reward.update({ where: { id: rewardId }, data: { payeeReminderAt: new Date() } });
+      await notify(deps, claim.finderId, 'REWARD_PAYOUT_SETUP_NEEDED', { ...data, expiresAt: deadline.toISOString() });
+    }
+    return false;
+  }
+  await db.$transaction((tx) =>
+    moveReward(tx, reward, 'UNCLAIMED_REFUND', {
+      detail: `no payout account after ${config.REWARD_UNCLAIMED_REFUND_DAYS} days`,
+    }),
+  );
+  await notify(deps, claim.finderId, 'REWARD_PAYOUT_EXPIRED', data);
+  await executeRefund(deps, rewardId, null, 'unclaimed reward');
+  return true;
 }
 
 /**

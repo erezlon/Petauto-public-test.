@@ -20,9 +20,13 @@ jobs:
         ports: ['5432:5432']
         options: >-
           --health-cmd "pg_isready -U petauto" --health-interval 5s --health-timeout 5s --health-retries 10
+      redis:
+        image: redis:7-alpine
+        ports: ['6379:6379']
     env:
       DATABASE_URL: postgresql://petauto:petauto@localhost:5432/petauto_test
       DATABASE_URL_TEST: postgresql://petauto:petauto@localhost:5432/petauto_test
+      REDIS_URL_TEST: redis://localhost:6379
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -38,9 +42,42 @@ jobs:
       - run: npx vitest run --coverage # global setup applies migrations to the test DB
       - name: Migrations match the schema
         run: npm run db:check-drift
+      - name: Least-privilege app role denies history rewrites
+        env:
+          PGPASSWORD: petauto
+        run: |
+          psql -h localhost -U petauto -d petauto_test -v ON_ERROR_STOP=1 -f infra/sql/app-role.sql
+          psql -h localhost -U petauto -d petauto_test -c "ALTER ROLE petauto_app PASSWORD 'ci-only'"
+          export PGPASSWORD=ci-only
+          ! psql -h localhost -U petauto_app -d petauto_test -c 'DELETE FROM "AuditLog"'
+          ! psql -h localhost -U petauto_app -d petauto_test -c 'DELETE FROM "Visit"'
+          psql -h localhost -U petauto_app -d petauto_test -c 'SELECT count(*) FROM "Pet"'
       - run: npm run build
       - name: Built server boots
         run: |
           PORT=3100 node dist/src/server.js &
           for i in $(seq 1 30); do curl -sf localhost:3100/readyz && exit 0; sleep 1; done
           exit 1
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the production image
+        run: docker build -t petauto-api:ci .
+      - name: Image runs as non-root
+        run: test "$(docker inspect petauto-api:ci --format '{{.Config.User}}')" = nonroot
+
+  terraform:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: infra/terraform
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.13.4
+      - run: terraform fmt -check -recursive
+      - run: terraform init -backend=false
+      - run: terraform validate

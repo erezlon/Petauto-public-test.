@@ -8,7 +8,7 @@ const DOWNLOAD_URL_TTL_SEC = 15 * 60;
 /** Export bundles are deleted by an S3 lifecycle rule after this. */
 export const EXPORT_RETENTION_DAYS = 7;
 
-export function createPrivacyService({ db, storage, passwords, config }: Deps) {
+export function createPrivacyService({ db, storage, passwords, config, mailer }: Deps) {
   async function toDto(r: DataRequest) {
     const exportAvailable =
       r.type === 'EXPORT' &&
@@ -68,6 +68,12 @@ export function createPrivacyService({ db, storage, passwords, config }: Deps) {
           data: { status: 'PENDING_ERASURE' },
         }),
       ]);
+      await mailer.send({
+        to: user.email,
+        template: 'erasure-scheduled',
+        locale: user.locale,
+        data: { date: executeAfter.toISOString().slice(0, 10), link: `${config.APP_BASE_URL}/account` },
+      });
       return toDto(row);
     },
 

@@ -48,8 +48,8 @@ const PageQuery = z.object({ cursor: CursorQuerySchema, limit: z.coerce.number()
 export function registerSocialRoutes(api: ApiRouter, deps: Deps) {
   const social = createSocialService(deps);
   const tags = ['social'];
-  const postLimiter = perIpLimit(deps.config, 10);
-  const commentLimiter = perIpLimit(deps.config, 30);
+  const postLimiter = perIpLimit(deps, 'posts', 10);
+  const commentLimiter = perIpLimit(deps, 'comments', 30);
   const PostParams = z.object({ postId: z.uuid() });
 
   api.route({

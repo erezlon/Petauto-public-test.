@@ -35,12 +35,14 @@ const EnvSchema = z
 
     AUTH_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(20), // per IP per 15 min
     RATE_LIMIT_MULTIPLIER: z.coerce.number().positive().default(1), // scales the other per-IP limits
+    REDIS_URL: z.string().optional(), // shared rate-limit counters (ElastiCache); required with >1 task
 
     S3_BUCKET: z.string().default('petauto-local'),
     S3_REGION: z.string().default('il-central-1'),
     S3_ENDPOINT: z.url().optional(), // LocalStack in dev
     S3_PUBLIC_ENDPOINT: z.url().optional(), // endpoint in presigned URLs, if different (e.g. localhost vs. container name)
     S3_FORCE_PATH_STYLE: bool.default(false),
+    AUDIT_ANCHOR_BUCKET: z.string().optional(), // write-once (Object Lock) bucket for audit chain anchors
 
     KMS_MODE: z.enum(['aws', 'local']).default('local'),
     KMS_KEY_ID: z.string().default('alias/petauto-records'), // CMK for medical-record data keys
@@ -56,11 +58,17 @@ const EnvSchema = z
     // Requirement: Stripe in test mode only. Live keys need this explicit flag.
     ALLOW_LIVE_PAYMENTS: bool.default(false),
     REWARD_COOL_OFF_HOURS: z.coerce.number().min(0).max(720).default(48),
+    // A finder who never sets up payouts: the owner is refunded this long after the release was due.
+    REWARD_UNCLAIMED_REFUND_DAYS: z.coerce.number().int().min(1).max(365).default(60),
 
     // Growth: Apollo.io company enrichment for clinic outreach (isolated module).
     GROWTH_APOLLO_ENABLED: bool.default(false),
     APOLLO_API_KEY: z.string().optional(),
     APOLLO_BASE_URL: z.url().default('https://api.apollo.io'),
+
+    MAIL_PROVIDER: z.enum(['log', 'ses']).default('log'),
+    MAIL_FROM: z.string().default('PetAuto <no-reply@petauto.example>'),
+    SES_CONFIGURATION_SET: z.string().optional(),
 
     TERMS_VERSION: z.string().default('2026-10'),
     PRIVACY_POLICY_VERSION: z.string().default('2026-10'),
@@ -97,6 +105,9 @@ const EnvSchema = z
       ctx.addIssue({ code: 'custom', message: 'GROWTH_APOLLO_ENABLED needs APOLLO_API_KEY', path: ['APOLLO_API_KEY'] });
     }
     if (env.NODE_ENV === 'production') {
+      if (env.MAIL_PROVIDER !== 'ses') {
+        ctx.addIssue({ code: 'custom', message: 'production requires MAIL_PROVIDER=ses', path: ['MAIL_PROVIDER'] });
+      }
       if (env.PAYMENTS_PROVIDER !== 'stripe') {
         ctx.addIssue({
           code: 'custom',

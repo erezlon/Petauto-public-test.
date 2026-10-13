@@ -51,7 +51,7 @@ export function registerRecordRoutes(api: ApiRouter, deps: Deps) {
   const oversight = createOversightService(deps);
   const emergency = createEmergencyAccessService(deps);
   const tags = ['records'];
-  const lookupLimiter = perIpLimit(deps.config, 60);
+  const lookupLimiter = perIpLimit(deps, 'chip-lookup', 60);
 
   // Registered before /v1/pets/:petId so "lookup" is not parsed as an id.
   api.route({

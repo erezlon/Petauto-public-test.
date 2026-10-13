@@ -579,6 +579,7 @@ model Reward {
   heldAt            DateTime?     @db.Timestamptz
   releaseEligibleAt DateTime?     @db.Timestamptz // claim accepted + cool-off
   refundEligibleAt  DateTime?     @db.Timestamptz // cancel/expiry + cool-off if claims exist
+  payeeReminderAt   DateTime?     @db.Timestamptz // finder reminded to set up payouts
   releasedAt        DateTime?     @db.Timestamptz
   refundedAt        DateTime?     @db.Timestamptz
   createdAt         DateTime      @default(now()) @db.Timestamptz
