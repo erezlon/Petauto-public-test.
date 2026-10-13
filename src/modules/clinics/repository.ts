@@ -99,7 +99,11 @@ export function createClinicsRepository(db: Db) {
         LIMIT ${q.limit}`;
     },
 
-    /** Directory listing ordered by Hebrew name. `q` matches name/address in any language. */
+    /**
+     * Directory listing ordered by Hebrew name, using the ICU he-IL collation
+     * explicitly so the order does not depend on the database default locale.
+     * `q` matches name/address in any language.
+     */
     async search(q: {
       city?: string | undefined;
       text?: string | undefined;
@@ -120,8 +124,8 @@ export function createClinicsRepository(db: Db) {
               : Prisma.empty
           }
           ${offersService(q.service)}
-          ${q.after ? Prisma.sql`AND (c.name->>'he', c.id) > (${q.after.n}, ${q.after.id}::uuid)` : Prisma.empty}
-        ORDER BY c.name->>'he', c.id
+          ${q.after ? Prisma.sql`AND (c.name->>'he' COLLATE "he-IL-x-icu", c.id) > (${q.after.n}, ${q.after.id}::uuid)` : Prisma.empty}
+        ORDER BY c.name->>'he' COLLATE "he-IL-x-icu", c.id
         LIMIT ${q.limit}`;
     },
   };
