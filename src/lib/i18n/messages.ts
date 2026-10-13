@@ -68,6 +68,11 @@ const messages = {
     en: 'Consent to medical data processing is required',
     ar: 'مطلوب الموافقة على معالجة البيانات الطبية',
   },
+  upstream_unavailable: {
+    he: 'שירות חיצוני אינו זמין כרגע',
+    en: 'An external service is unavailable',
+    ar: 'خدمة خارجية غير متاحة حاليًا',
+  },
   internal_error: {
     he: 'אירעה שגיאה פנימית',
     en: 'Something went wrong',

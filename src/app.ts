@@ -4,6 +4,8 @@ import helmet from 'helmet';
 import { pinoHttp } from 'pino-http';
 import swaggerUi from 'swagger-ui-express';
 import type { Deps } from './deps.js';
+import { createApolloClient, type ApolloClient } from './integrations/apollo/client.js';
+import { registerGrowthRoutes } from './integrations/apollo/routes.js';
 import { errorHandler, notFoundHandler } from './middleware/error-handler.js';
 import { requestContext } from './middleware/request-context.js';
 import { registerAuthRoutes } from './modules/auth/routes.js';
@@ -15,11 +17,20 @@ import { registerPetRoutes } from './modules/pets/routes.js';
 import { registerPrivacyRoutes } from './modules/privacy/routes.js';
 import { registerRecordRoutes } from './modules/records/routes.js';
 import { registerRewardRoutes } from './modules/rewards/routes.js';
+import { registerSocialRoutes } from './modules/social/routes.js';
 import { registerUserRoutes } from './modules/users/routes.js';
 import { buildOpenApiDocument, createRegistry } from './openapi/document.js';
 import { ApiRouter } from './openapi/route.js';
 
-export function createApp(deps: Deps): {
+export interface AppOptions {
+  /** Overrides the Apollo client (tests); otherwise built from config when growth is enabled. */
+  apollo?: ApolloClient;
+}
+
+export function createApp(
+  deps: Deps,
+  options: AppOptions = {},
+): {
   app: Express;
   openApi: ReturnType<typeof buildOpenApiDocument>;
 } {
@@ -82,6 +93,15 @@ export function createApp(deps: Deps): {
   registerRewardRoutes(api, deps);
   registerOrganizationRoutes(api, deps);
   registerMembershipRoutes(api, deps);
+  registerSocialRoutes(api, deps);
+  // Isolated integration, mounted only when enabled.
+  if (config.GROWTH_APOLLO_ENABLED || options.apollo) {
+    registerGrowthRoutes(
+      api,
+      deps,
+      options.apollo ?? createApolloClient({ apiKey: config.APOLLO_API_KEY!, baseUrl: config.APOLLO_BASE_URL }),
+    );
+  }
   app.use(api.router);
 
   const openApi = buildOpenApiDocument(registry);

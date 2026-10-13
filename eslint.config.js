@@ -23,7 +23,18 @@ export default tseslint.config(
     },
   },
   {
-    files: ['tests/**', 'src/jobs/**', 'scripts/**'],
+    // The integration must not reach into core modules either.
+    files: ['src/integrations/**'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        { patterns: [{ group: ['**/modules/**'], message: 'Integrations must not depend on core modules.' }] },
+      ],
+    },
+  },
+  {
+    // Composition root, jobs, scripts and tests may wire everything together.
+    files: ['src/app.ts', 'tests/**', 'src/jobs/**', 'scripts/**'],
     rules: { 'no-restricted-imports': 'off' },
   },
 );

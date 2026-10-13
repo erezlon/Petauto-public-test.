@@ -28,6 +28,8 @@ export async function buildExport(deps: Pick<Deps, 'db' | 'cipher' | 'mailer' | 
       membershipsPaid: { include: { plan: { select: { code: true } } }, orderBy: { createdAt: 'asc' } },
       sponsorships: { orderBy: { startedAt: 'asc' } },
       orgRoles: { orderBy: { createdAt: 'asc' } },
+      posts: { where: { deletedAt: null }, orderBy: { createdAt: 'asc' } },
+      comments: { where: { deletedAt: null }, orderBy: { createdAt: 'asc' } },
     },
   });
   const petIds = user.pets.map((p) => p.id);
@@ -99,6 +101,8 @@ export async function buildExport(deps: Pick<Deps, 'db' | 'cipher' | 'mailer' | 
       deletedAt: p.deletedAt,
     })),
     medicalRecords,
+    posts: user.posts.map(({ id, body, lang, createdAt }) => ({ id, body, lang, createdAt })),
+    comments: user.comments.map(({ id, postId, body, createdAt }) => ({ id, postId, body, createdAt })),
     memberships: user.membershipsPaid.map((m) => ({
       petId: m.petId,
       plan: m.plan.code,
@@ -207,6 +211,9 @@ export async function eraseUser(
     }),
     db.membership.updateMany({ where: { payerUserId: userId, status: 'ACTIVE' }, data: { renews: false } }),
     db.organizationStaff.deleteMany({ where: { userId } }),
+    // The user's posts and comments are removed (text scrubbed).
+    db.post.updateMany({ where: { authorId: userId, deletedAt: null }, data: { deletedAt: new Date(), body: '' } }),
+    db.comment.updateMany({ where: { authorId: userId, deletedAt: null }, data: { deletedAt: new Date(), body: '' } }),
   ]);
   await db.$transaction([
     db.refreshToken.deleteMany({ where: { userId } }),

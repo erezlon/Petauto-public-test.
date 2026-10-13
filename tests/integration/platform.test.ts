@@ -168,8 +168,21 @@ describe('OpenAPI', () => {
       'PATCH /v1/admin/membership/plans/{planId}',
       'PUT /v1/admin/membership/pricing-rules',
       'POST /v1/admin/memberships/{membershipId}/activate',
+      'GET /v1/feed',
+      'POST /v1/posts',
+      'GET /v1/posts/{postId}',
+      'DELETE /v1/posts/{postId}',
+      'GET /v1/posts/{postId}/comments',
+      'POST /v1/posts/{postId}/comments',
+      'DELETE /v1/comments/{commentId}',
+      'POST /v1/posts/{postId}/report',
+      'POST /v1/comments/{commentId}/report',
+      'GET /v1/admin/moderation',
+      'POST /v1/admin/moderation/resolve',
     ];
     expect(documented.sort()).toEqual(expected.sort());
+    // The isolated growth integration is not mounted unless enabled.
+    expect(documented.some((r) => r.includes('/internal/'))).toBe(false);
     // Authenticated endpoints declare bearer auth.
     expect(res.body.paths['/v1/me'].get.security).toEqual([{ bearerAuth: [] }]);
     expect(res.body.paths['/v1/auth/login'].post.security).toBeUndefined();

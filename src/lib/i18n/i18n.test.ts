@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { LocalizedTextSchema, pickText, resolveLocale, textDirection } from './index.js';
+import { detectDirection, LocalizedTextSchema, pickText, resolveLocale, textDirection } from './index.js';
 import { t } from './messages.js';
 
 describe('resolveLocale', () => {
@@ -50,5 +50,19 @@ describe('text direction and translations', () => {
   it('has every error title in all three languages', () => {
     expect(t('not_found', 'he')).toBe('המשאב לא נמצא');
     expect(t('not_found', 'ar')).toBe('غير موجود');
+  });
+});
+
+describe('detectDirection', () => {
+  it.each([
+    ['כלב חמוד', 'rtl'],
+    ['قطة جميلة', 'rtl'],
+    ['Cute dog', 'ltr'],
+    ['123 כלבים', 'rtl'], // digits are neutral
+    ['🐶 Rex is home', 'ltr'],
+    ['Rex חזר הביתה', 'ltr'], // first strong letter wins
+    ['😀 123', 'rtl'], // no letters: fallback
+  ])('%s → %s', (text, dir) => {
+    expect(detectDirection(text)).toBe(dir);
   });
 });

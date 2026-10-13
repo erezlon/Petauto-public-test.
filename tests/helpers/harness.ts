@@ -1,7 +1,7 @@
 import type { Express } from 'express';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach } from 'vitest';
-import { createApp } from '../../src/app.js';
+import { createApp, type AppOptions } from '../../src/app.js';
 import { createTestDeps, testConfig, type TestDeps } from './deps.js';
 
 export interface Harness {
@@ -28,11 +28,14 @@ export async function resetDb(deps: TestDeps) {
  * Builds a fresh app per test file and an empty database before every test.
  * Returned object is filled in during beforeAll.
  */
-export function useHarness(configOverrides: Partial<Record<string, string>> = {}): Harness {
+export function useHarness(
+  configOverrides: Partial<Record<string, string>> = {},
+  appOptions: AppOptions = {},
+): Harness {
   const h = {} as Harness;
   beforeAll(async () => {
     h.deps = await createTestDeps(testConfig(configOverrides));
-    const built = createApp(h.deps);
+    const built = createApp(h.deps, appOptions);
     h.app = built.app;
     h.openApi = built.openApi;
   });

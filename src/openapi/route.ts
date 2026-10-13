@@ -57,6 +57,7 @@ const ERROR_DESCRIPTIONS: Record<number, string> = {
   413: 'Payload too large',
   429: 'Rate limited',
   500: 'Internal error',
+  502: 'Upstream service unavailable',
 };
 
 const issuesToFieldErrors = (where: string, error: z.ZodError) =>

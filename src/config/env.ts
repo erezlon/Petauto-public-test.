@@ -33,6 +33,7 @@ const EnvSchema = z
     PASSWORD_HASH_PROFILE: z.enum(['standard', 'fast']).default('standard'),
 
     AUTH_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(20), // per IP per 15 min
+    RATE_LIMIT_MULTIPLIER: z.coerce.number().positive().default(1), // scales the other per-IP limits
 
     S3_BUCKET: z.string().default('petauto-local'),
     S3_REGION: z.string().default('il-central-1'),
@@ -53,6 +54,11 @@ const EnvSchema = z
     // Requirement: Stripe in test mode only. Live keys need this explicit flag.
     ALLOW_LIVE_PAYMENTS: bool.default(false),
     REWARD_COOL_OFF_HOURS: z.coerce.number().min(0).max(720).default(48),
+
+    // Growth: Apollo.io company enrichment for clinic outreach (isolated module).
+    GROWTH_APOLLO_ENABLED: bool.default(false),
+    APOLLO_API_KEY: z.string().optional(),
+    APOLLO_BASE_URL: z.url().default('https://api.apollo.io'),
 
     TERMS_VERSION: z.string().default('2026-10'),
     PRIVACY_POLICY_VERSION: z.string().default('2026-10'),
@@ -84,6 +90,9 @@ const EnvSchema = z
           path: ['STRIPE_SECRET_KEY'],
         });
       }
+    }
+    if (env.GROWTH_APOLLO_ENABLED && !env.APOLLO_API_KEY) {
+      ctx.addIssue({ code: 'custom', message: 'GROWTH_APOLLO_ENABLED needs APOLLO_API_KEY', path: ['APOLLO_API_KEY'] });
     }
     if (env.NODE_ENV === 'production') {
       if (env.PAYMENTS_PROVIDER !== 'stripe') {

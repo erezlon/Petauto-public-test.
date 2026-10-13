@@ -74,6 +74,8 @@ model User {
   orgRoles        OrganizationStaff[]
   membershipsPaid Membership[]
   sponsorships    Sponsorship[]
+  posts           Post[]              @relation("PostAuthor")
+  comments        Comment[]           @relation("CommentAuthor")
 }
 
 model RefreshToken {
@@ -837,4 +839,105 @@ model Sponsorship {
   endedAt        DateTime?         @db.Timestamptz
 
   @@index([sponsorUserId])
+}
+
+// ─────────────────────────────────── Social ─────────────────────────────────
+
+enum ContentStatus {
+  VISIBLE
+  HIDDEN // by moderation (or auto-hidden after repeated reports, pending review)
+}
+
+model Post {
+  id        String        @id @db.Uuid
+  authorId  String        @db.Uuid
+  author    User          @relation("PostAuthor", fields: [authorId], references: [id])
+  body      String
+  lang      Locale? // he / en / ar if known; direction is derived from the text
+  petId     String?       @db.Uuid // optional: one of the author's pets
+  status    ContentStatus @default(VISIBLE)
+  createdAt DateTime      @default(now()) @db.Timestamptz
+  deletedAt DateTime?     @db.Timestamptz
+
+  comments Comment[]
+
+  @@index([status, id(sort: Desc)])
+  @@index([authorId])
+}
+
+model Comment {
+  id        String        @id @db.Uuid
+  postId    String        @db.Uuid
+  post      Post          @relation(fields: [postId], references: [id])
+  authorId  String        @db.Uuid
+  author    User          @relation("CommentAuthor", fields: [authorId], references: [id])
+  body      String
+  status    ContentStatus @default(VISIBLE)
+  createdAt DateTime      @default(now()) @db.Timestamptz
+  deletedAt DateTime?     @db.Timestamptz
+
+  @@index([postId, id])
+  @@index([authorId])
+}
+
+enum ReportTarget {
+  POST
+  COMMENT
+}
+
+enum ReportReason {
+  SPAM
+  ABUSE
+  ANIMAL_CRUELTY
+  MISINFORMATION
+  OTHER
+}
+
+enum ReportStatus {
+  OPEN
+  ACTIONED // content hidden
+  DISMISSED
+}
+
+model ContentReport {
+  id           String       @id @db.Uuid
+  targetType   ReportTarget
+  targetId     String       @db.Uuid
+  reporterId   String       @db.Uuid
+  reason       ReportReason
+  note         String?
+  status       ReportStatus @default(OPEN)
+  resolvedById String?      @db.Uuid
+  resolvedAt   DateTime?    @db.Timestamptz
+  createdAt    DateTime     @default(now()) @db.Timestamptz
+
+  @@unique([targetType, targetId, reporterId])
+  @@index([status, createdAt])
+}
+
+// ─────────────────────────── Growth (Apollo, isolated) ──────────────────────
+// Not referenced by any core model. Company-level data only (no personal
+// contact data), see flag F7.
+
+enum LeadStatus {
+  NEW
+  ENRICHED
+  CONTACTED
+  CONVERTED
+  OPTED_OUT
+}
+
+model ClinicLead {
+  id         String     @id @db.Uuid
+  domain     String     @unique
+  name       String?
+  city       String?
+  source     String // "manual" | "apollo"
+  enrichment Json? // subset of Apollo's organization fields
+  enrichedAt DateTime?  @db.Timestamptz
+  status     LeadStatus @default(NEW)
+  notes      String?
+  clinicId   String?    @db.Uuid // soft link once converted; no FK by design
+  createdAt  DateTime   @default(now()) @db.Timestamptz
+  updatedAt  DateTime   @updatedAt @db.Timestamptz
 }

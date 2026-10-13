@@ -55,3 +55,14 @@ export function resolveLocale(acceptLanguage: string | undefined, fallback: Loca
   }
   return fallback;
 }
+
+/**
+ * Direction of user-written text from its first strongly directional letter
+ * (Unicode bidi "first strong" rule): Hebrew/Arabic → rtl, Latin etc. → ltr.
+ * Neutral-only text (digits, emoji) falls back to the given default.
+ */
+export function detectDirection(text: string, fallback: 'rtl' | 'ltr' = 'rtl'): 'rtl' | 'ltr' {
+  const m = /[\p{Script=Hebrew}\p{Script=Arabic}]|[\p{L}]/u.exec(text);
+  if (!m) return fallback;
+  return /[\p{Script=Hebrew}\p{Script=Arabic}]/u.test(m[0]) ? 'rtl' : 'ltr';
+}

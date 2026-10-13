@@ -1,5 +1,5 @@
-import { rateLimit } from 'express-rate-limit';
 import { z } from 'zod';
+import { perIpLimit } from '../../lib/rate-limit.js';
 import type { Deps } from '../../deps.js';
 import { AppError } from '../../lib/errors.js';
 import { WebhookSignatureError } from '../../lib/payments/provider.js';
@@ -26,20 +26,11 @@ import {
 } from './schemas.js';
 import { createRewardsService } from './service.js';
 
-const limiter = (limit: number) =>
-  rateLimit({
-    windowMs: 15 * 60_000,
-    limit,
-    standardHeaders: 'draft-8',
-    legacyHeaders: false,
-    handler: (_req, _res, next) => next(new AppError(429, 'too_many_requests')),
-  });
-
 export function registerRewardRoutes(api: ApiRouter, deps: Deps) {
   const rewards = createRewardsService(deps);
   const tags = ['lost pets'];
-  const publicLimiter = limiter(300);
-  const claimLimiter = limiter(20);
+  const publicLimiter = perIpLimit(deps.config, 300);
+  const claimLimiter = perIpLimit(deps.config, 20);
 
   api.route({
     method: 'post',

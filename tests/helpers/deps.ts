@@ -27,6 +27,7 @@ export const testConfig = (overrides: Partial<Record<string, string>> = {}): Con
     DATABASE_URL: process.env.DATABASE_URL_TEST ?? 'postgresql://petauto:petauto@localhost:5432/petauto_test',
     PASSWORD_HASH_PROFILE: 'fast',
     AUTH_RATE_LIMIT_MAX: '1000',
+    RATE_LIMIT_MULTIPLIER: '100',
     ...overrides,
   });
 

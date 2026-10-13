@@ -1,8 +1,7 @@
-import { rateLimit } from 'express-rate-limit';
 import { z } from 'zod';
 import type { Deps } from '../../deps.js';
 import { CursorQuerySchema } from '../../lib/cursor.js';
-import { AppError } from '../../lib/errors.js';
+import { perIpLimit } from '../../lib/rate-limit.js';
 import { requestCtx } from '../../lib/request-ctx.js';
 import type { ApiRouter } from '../../openapi/route.js';
 import { Timestamp } from '../../openapi/schemas.js';
@@ -52,13 +51,7 @@ export function registerRecordRoutes(api: ApiRouter, deps: Deps) {
   const oversight = createOversightService(deps);
   const emergency = createEmergencyAccessService(deps);
   const tags = ['records'];
-  const lookupLimiter = rateLimit({
-    windowMs: 15 * 60_000,
-    limit: 60,
-    standardHeaders: 'draft-8',
-    legacyHeaders: false,
-    handler: (_req, _res, next) => next(new AppError(429, 'too_many_requests')),
-  });
+  const lookupLimiter = perIpLimit(deps.config, 60);
 
   // Registered before /v1/pets/:petId so "lookup" is not parsed as an id.
   api.route({
