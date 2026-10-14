@@ -1,3 +1,4 @@
+import { hkdfSync } from 'node:crypto';
 import { loadConfig, type Config } from './config/env.js';
 import type { Deps } from './deps.js';
 import { createJwtService, generateDevKeyPair } from './lib/auth/jwt.js';
@@ -11,25 +12,54 @@ import { createSesMailer } from './lib/mail/ses.js';
 import { createFakePaymentsProvider } from './lib/payments/fake.js';
 import { createStripePaymentsProvider } from './lib/payments/stripe.js';
 import { createRedisRateLimitStore } from './lib/rate-limit.js';
-import { createS3Storage } from './lib/storage/storage.js';
+import { createMemoryStorage, createS3Storage } from './lib/storage/storage.js';
+
+/** DEMO_MODE: independent 32-byte keys derived from the one DEMO_SECRET. */
+const demoKey = (secret: string, purpose: string) =>
+  Buffer.from(hkdfSync('sha256', secret, 'petauto-demo', purpose, 32));
 
 /** Wires real implementations from the environment. */
 export async function createDeps(config: Config = loadConfig()): Promise<Deps> {
   const logger = createLogger(config.LOG_LEVEL, config.LOG_PRETTY);
-  let keys = {
+  const demoSecret = config.DEMO_MODE ? config.DEMO_SECRET! : undefined;
+  if (demoSecret) {
+    logger.warn('DEMO_MODE: local encryption key, simulated payments, e-mails written to the log. Test data only.');
+  }
+  let keys: { privateKeyPem?: string; publicKeyPem?: string; demoHmacKey?: Uint8Array } = {
     privateKeyPem: config.JWT_PRIVATE_KEY ?? '',
     publicKeyPem: config.JWT_PUBLIC_KEY ?? '',
   };
   if (!keys.privateKeyPem || !keys.publicKeyPem) {
-    logger.warn('JWT keys not configured; using an ephemeral key pair (tokens die with the process)');
-    keys = await generateDevKeyPair();
+    if (demoSecret) {
+      keys = { demoHmacKey: demoKey(demoSecret, 'jwt') };
+    } else {
+      logger.warn('JWT keys not configured; using an ephemeral key pair (tokens die with the process)');
+      keys = await generateDevKeyPair();
+    }
   }
   const db = createDb(config.DATABASE_URL);
   const redis = config.REDIS_URL ? createRedisRateLimitStore(config.REDIS_URL, logger) : undefined;
   const kms =
     config.KMS_MODE === 'aws'
       ? createAwsKms({ keyId: config.KMS_KEY_ID, region: config.S3_REGION, endpoint: config.KMS_ENDPOINT })
-      : createLocalKms(Buffer.from(config.LOCAL_KMS_MASTER_KEY!, 'base64'));
+      : createLocalKms(
+          demoSecret && !config.LOCAL_KMS_MASTER_KEY
+            ? demoKey(demoSecret, 'kms')
+            : Buffer.from(config.LOCAL_KMS_MASTER_KEY!, 'base64'),
+        );
+  let storage: Deps['storage'];
+  if (demoSecret && !config.S3_ENDPOINT) {
+    logger.warn('DEMO_MODE without S3_ENDPOINT: file uploads are disabled');
+    storage = createMemoryStorage();
+  } else {
+    storage = createS3Storage({
+      bucket: config.S3_BUCKET,
+      region: config.S3_REGION,
+      endpoint: config.S3_ENDPOINT,
+      publicEndpoint: config.S3_PUBLIC_ENDPOINT,
+      forcePathStyle: config.S3_FORCE_PATH_STYLE,
+    });
+  }
   return {
     config,
     logger,
@@ -43,13 +73,7 @@ export async function createDeps(config: Config = loadConfig()): Promise<Deps> {
             webhookSecret: config.STRIPE_WEBHOOK_SECRET!,
           })
         : createFakePaymentsProvider(),
-    storage: createS3Storage({
-      bucket: config.S3_BUCKET,
-      region: config.S3_REGION,
-      endpoint: config.S3_ENDPOINT,
-      publicEndpoint: config.S3_PUBLIC_ENDPOINT,
-      forcePathStyle: config.S3_FORCE_PATH_STYLE,
-    }),
+    storage,
     mailer:
       config.MAIL_PROVIDER === 'ses'
         ? createSesMailer({
@@ -57,7 +81,7 @@ export async function createDeps(config: Config = loadConfig()): Promise<Deps> {
             from: config.MAIL_FROM,
             configurationSet: config.SES_CONFIGURATION_SET,
           })
-        : createLogMailer(logger, config.NODE_ENV !== 'production'),
+        : createLogMailer(logger, config.NODE_ENV !== 'production' || config.DEMO_MODE),
     passwords: createPasswordHasher(config.PASSWORD_HASH_PROFILE),
     jwt: await createJwtService({
       ...keys,

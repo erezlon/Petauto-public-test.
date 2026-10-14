@@ -74,9 +74,29 @@ const EnvSchema = z
     PRIVACY_POLICY_VERSION: z.string().default('2026-10'),
     ERASURE_GRACE_DAYS: z.coerce.number().int().min(0).default(30),
     EXPOSE_API_DOCS: bool.optional(),
+
+    // Free-hosting test deployment (docs/free-test-deploy.md). Production
+    // build, but with stand-ins for the paid AWS services: DEMO_SECRET replaces
+    // KMS and the JWT key pair, e-mails go to the log, payments are simulated.
+    // Test data only.
+    DEMO_MODE: bool.default(false),
+    DEMO_SECRET: z.string().optional(),
+    DEMO_JOBS_INTERVAL_MIN: z.coerce.number().int().min(0).default(5), // 0 disables in-process jobs
   })
   .superRefine((env, ctx) => {
-    if (env.KMS_MODE === 'local' && env.NODE_ENV !== 'test') {
+    if (env.DEMO_MODE) {
+      if (!env.DEMO_SECRET || env.DEMO_SECRET.length < 32) {
+        ctx.addIssue({ code: 'custom', message: 'DEMO_MODE needs DEMO_SECRET (32+ chars)', path: ['DEMO_SECRET'] });
+      }
+      if (env.ALLOW_LIVE_PAYMENTS) {
+        ctx.addIssue({
+          code: 'custom',
+          message: 'live payments are not allowed in DEMO_MODE',
+          path: ['ALLOW_LIVE_PAYMENTS'],
+        });
+      }
+    }
+    if (env.KMS_MODE === 'local' && env.NODE_ENV !== 'test' && !env.DEMO_MODE) {
       const key = env.LOCAL_KMS_MASTER_KEY ? Buffer.from(env.LOCAL_KMS_MASTER_KEY, 'base64') : undefined;
       if (key?.length !== 32) {
         ctx.addIssue({
@@ -104,7 +124,7 @@ const EnvSchema = z
     if (env.GROWTH_APOLLO_ENABLED && !env.APOLLO_API_KEY) {
       ctx.addIssue({ code: 'custom', message: 'GROWTH_APOLLO_ENABLED needs APOLLO_API_KEY', path: ['APOLLO_API_KEY'] });
     }
-    if (env.NODE_ENV === 'production') {
+    if (env.NODE_ENV === 'production' && !env.DEMO_MODE) {
       if (env.MAIL_PROVIDER !== 'ses') {
         ctx.addIssue({ code: 'custom', message: 'production requires MAIL_PROVIDER=ses', path: ['MAIL_PROVIDER'] });
       }
@@ -125,13 +145,13 @@ const EnvSchema = z
       if (env.KMS_MODE !== 'aws') {
         ctx.addIssue({ code: 'custom', message: 'production requires KMS_MODE=aws', path: ['KMS_MODE'] });
       }
-      if (env.PASSWORD_HASH_PROFILE !== 'standard') {
-        ctx.addIssue({
-          code: 'custom',
-          message: 'fast password hashing is test-only',
-          path: ['PASSWORD_HASH_PROFILE'],
-        });
-      }
+    }
+    if (env.NODE_ENV === 'production' && env.PASSWORD_HASH_PROFILE !== 'standard') {
+      ctx.addIssue({
+        code: 'custom',
+        message: 'fast password hashing is test-only',
+        path: ['PASSWORD_HASH_PROFILE'],
+      });
     }
   });
 

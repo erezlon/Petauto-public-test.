@@ -45,6 +45,7 @@ Decisions I made under "do what you think is best" and "recommended options". Ea
 - **Directory**: no geocoder in the MVP; holiday hours are entered by clinics; clinic admins may edit their clinic's name and location.
 - **Social**: verified e-mail to post; auto-hide after 3 reports.
 - **Apollo**: company data only; no automated outreach.
+- **Free test deployment**: Render + Neon free plans with `DEMO_MODE` (stand-ins for KMS, SES and Stripe; test data only). The production path stays AWS; see [free-test-deploy.md](free-test-deploy.md).
 
 ## Regulatory flags: what is still open
 

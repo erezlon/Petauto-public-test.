@@ -11,6 +11,7 @@ import {
 import type { PlatformRole } from '../../generated/prisma/enums.js';
 
 const ALG = 'RS256';
+const DEMO_ALG = 'HS256';
 
 export interface AccessTokenClaims {
   sub: string;
@@ -23,20 +24,31 @@ export interface JwtService {
 }
 
 export interface JwtOptions {
-  privateKeyPem: string;
-  publicKeyPem: string;
+  /** RS256 key pair (normal operation)... */
+  privateKeyPem?: string;
+  publicKeyPem?: string;
+  /** ...or a 32-byte HS256 key, for DEMO_MODE only (a single API service, no key setup). */
+  demoHmacKey?: Uint8Array;
   issuer: string;
   audience: string;
   ttlSec: number;
 }
 
 export async function createJwtService(opts: JwtOptions): Promise<JwtService> {
-  const privateKey: CryptoKey = await importPKCS8(opts.privateKeyPem, ALG);
-  const publicKey: CryptoKey = await importSPKI(opts.publicKeyPem, ALG);
+  const alg = opts.demoHmacKey ? DEMO_ALG : ALG;
+  let privateKey: CryptoKey | Uint8Array;
+  let publicKey: CryptoKey | Uint8Array;
+  if (opts.demoHmacKey) {
+    if (opts.demoHmacKey.length < 32) throw new Error('HS256 key must be at least 32 bytes');
+    privateKey = publicKey = opts.demoHmacKey;
+  } else {
+    privateKey = await importPKCS8(opts.privateKeyPem ?? '', ALG);
+    publicKey = await importSPKI(opts.publicKeyPem ?? '', ALG);
+  }
   return {
     async sign(claims) {
       const token = await new SignJWT({ role: claims.role })
-        .setProtectedHeader({ alg: ALG, typ: 'JWT' })
+        .setProtectedHeader({ alg, typ: 'JWT' })
         .setSubject(claims.sub)
         .setIssuer(opts.issuer)
         .setAudience(opts.audience)
@@ -49,7 +61,7 @@ export async function createJwtService(opts: JwtOptions): Promise<JwtService> {
       const { payload } = await jwtVerify(token, publicKey, {
         issuer: opts.issuer,
         audience: opts.audience,
-        algorithms: [ALG],
+        algorithms: [alg],
       });
       if (typeof payload.sub !== 'string' || typeof payload.role !== 'string') throw new Error('malformed claims');
       return { sub: payload.sub, role: payload.role as PlatformRole };

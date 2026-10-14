@@ -1,0 +1,22 @@
+# Render Blueprint for the free test deployment. See docs/free-test-deploy.md.
+# Render asks for the two `sync: false` values when you create the Blueprint.
+services:
+  - type: web
+    name: petauto-demo
+    runtime: docker
+    plan: free
+    region: frankfurt # closest Render region to Israel
+    dockerfilePath: ./Dockerfile.demo
+    healthCheckPath: /readyz
+    autoDeploy: true
+    envVars:
+      - key: DATABASE_URL # Neon connection string
+        sync: false
+      - key: SEED_ADMIN_PASSWORD # password for the demo accounts (10+ characters)
+        sync: false
+      - key: DEMO_SECRET # derives the encryption and login-token keys; never change it afterwards
+        generateValue: true
+      - key: TRUST_PROXY
+        value: '1'
+      - key: AUTH_RATE_LIMIT_MAX
+        value: '100'
