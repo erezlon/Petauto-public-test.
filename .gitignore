@@ -1,0 +1,11 @@
+node_modules/
+dist/
+coverage/
+.env
+src/generated/
+*.log
+
+# Terraform
+infra/terraform/.terraform/
+infra/terraform/*.tfstate*
+infra/terraform/terraform.tfvars

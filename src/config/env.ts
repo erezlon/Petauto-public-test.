@@ -1,0 +1,148 @@
+import { z } from 'zod';
+
+const bool = z.enum(['true', 'false', '1', '0']).transform((v) => v === 'true' || v === '1');
+
+// Every runtime setting comes from the environment. On ECS, secrets are injected
+// into the environment from AWS Secrets Manager by the task definition, so the
+// app never talks to Secrets Manager itself and nothing secret lives in code.
+const EnvSchema = z
+  .object({
+    NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+    PORT: z.coerce.number().int().positive().default(3000),
+    LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
+    LOG_PRETTY: bool.default(false), // human-readable logs; needs the pino-pretty dev dependency
+    TRUST_PROXY: z.coerce.number().int().min(0).default(0), // number of trusted hops (1 behind ALB)
+    CORS_ORIGINS: z
+      .string()
+      .default('')
+      .transform((s) =>
+        s
+          .split(',')
+          .map((o) => o.trim())
+          .filter(Boolean),
+      ),
+    APP_BASE_URL: z.url().default('http://localhost:5173'), // used in e-mail links
+
+    DATABASE_URL: z.string().min(1),
+
+    JWT_PRIVATE_KEY: z.string().optional(), // PKCS#8 PEM (RS256)
+    JWT_PUBLIC_KEY: z.string().optional(), // SPKI PEM
+    JWT_ISSUER: z.string().default('petauto-api'),
+    JWT_AUDIENCE: z.string().default('petauto'),
+    ACCESS_TOKEN_TTL_SEC: z.coerce.number().int().positive().default(900),
+    REFRESH_TOKEN_TTL_DAYS: z.coerce.number().int().positive().default(30),
+    PASSWORD_HASH_PROFILE: z.enum(['standard', 'fast']).default('standard'),
+
+    AUTH_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(20), // per IP per 15 min
+    RATE_LIMIT_MULTIPLIER: z.coerce.number().positive().default(1), // scales the other per-IP limits
+    REDIS_URL: z.string().optional(), // shared rate-limit counters (ElastiCache); required with >1 task
+
+    S3_BUCKET: z.string().default('petauto-local'),
+    S3_REGION: z.string().default('il-central-1'),
+    S3_ENDPOINT: z.url().optional(), // LocalStack in dev
+    S3_PUBLIC_ENDPOINT: z.url().optional(), // endpoint in presigned URLs, if different (e.g. localhost vs. container name)
+    S3_FORCE_PATH_STYLE: bool.default(false),
+    AUDIT_ANCHOR_BUCKET: z.string().optional(), // write-once (Object Lock) bucket for audit chain anchors
+
+    KMS_MODE: z.enum(['aws', 'local']).default('local'),
+    KMS_KEY_ID: z.string().default('alias/petauto-records'), // CMK for medical-record data keys
+    KMS_ENDPOINT: z.url().optional(), // LocalStack in dev
+    LOCAL_KMS_MASTER_KEY: z.string().optional(), // base64, 32 bytes; dev/test only
+    // On account erasure: keep medical records for the authoring clinics, or
+    // crypto-shred them. Pending legal decision (flag F3).
+    ERASURE_RECORDS_MODE: z.enum(['retain', 'shred']).default('retain'),
+
+    PAYMENTS_PROVIDER: z.enum(['stripe', 'fake']).default('fake'),
+    STRIPE_SECRET_KEY: z.string().optional(),
+    STRIPE_WEBHOOK_SECRET: z.string().optional(),
+    // Requirement: Stripe in test mode only. Live keys need this explicit flag.
+    ALLOW_LIVE_PAYMENTS: bool.default(false),
+    REWARD_COOL_OFF_HOURS: z.coerce.number().min(0).max(720).default(48),
+    // A finder who never sets up payouts: the owner is refunded this long after the release was due.
+    REWARD_UNCLAIMED_REFUND_DAYS: z.coerce.number().int().min(1).max(365).default(60),
+
+    // Growth: Apollo.io company enrichment for clinic outreach (isolated module).
+    GROWTH_APOLLO_ENABLED: bool.default(false),
+    APOLLO_API_KEY: z.string().optional(),
+    APOLLO_BASE_URL: z.url().default('https://api.apollo.io'),
+
+    MAIL_PROVIDER: z.enum(['log', 'ses']).default('log'),
+    MAIL_FROM: z.string().default('PetAuto <no-reply@petauto.example>'),
+    SES_CONFIGURATION_SET: z.string().optional(),
+
+    TERMS_VERSION: z.string().default('2026-10'),
+    PRIVACY_POLICY_VERSION: z.string().default('2026-10'),
+    ERASURE_GRACE_DAYS: z.coerce.number().int().min(0).default(30),
+    EXPOSE_API_DOCS: bool.optional(),
+  })
+  .superRefine((env, ctx) => {
+    if (env.KMS_MODE === 'local' && env.NODE_ENV !== 'test') {
+      const key = env.LOCAL_KMS_MASTER_KEY ? Buffer.from(env.LOCAL_KMS_MASTER_KEY, 'base64') : undefined;
+      if (key?.length !== 32) {
+        ctx.addIssue({
+          code: 'custom',
+          message: 'KMS_MODE=local needs LOCAL_KMS_MASTER_KEY (32 bytes, base64: openssl rand -base64 32)',
+          path: ['LOCAL_KMS_MASTER_KEY'],
+        });
+      }
+    }
+    if (env.PAYMENTS_PROVIDER === 'stripe') {
+      if (!env.STRIPE_SECRET_KEY || !env.STRIPE_WEBHOOK_SECRET) {
+        ctx.addIssue({
+          code: 'custom',
+          message: 'Stripe needs STRIPE_SECRET_KEY and STRIPE_WEBHOOK_SECRET',
+          path: ['STRIPE_SECRET_KEY'],
+        });
+      } else if (!env.STRIPE_SECRET_KEY.startsWith('sk_test_') && !env.ALLOW_LIVE_PAYMENTS) {
+        ctx.addIssue({
+          code: 'custom',
+          message: 'Only Stripe test keys (sk_test_) are allowed unless ALLOW_LIVE_PAYMENTS=true',
+          path: ['STRIPE_SECRET_KEY'],
+        });
+      }
+    }
+    if (env.GROWTH_APOLLO_ENABLED && !env.APOLLO_API_KEY) {
+      ctx.addIssue({ code: 'custom', message: 'GROWTH_APOLLO_ENABLED needs APOLLO_API_KEY', path: ['APOLLO_API_KEY'] });
+    }
+    if (env.NODE_ENV === 'production') {
+      if (env.MAIL_PROVIDER !== 'ses') {
+        ctx.addIssue({ code: 'custom', message: 'production requires MAIL_PROVIDER=ses', path: ['MAIL_PROVIDER'] });
+      }
+      if (env.PAYMENTS_PROVIDER !== 'stripe') {
+        ctx.addIssue({
+          code: 'custom',
+          message: 'production requires PAYMENTS_PROVIDER=stripe',
+          path: ['PAYMENTS_PROVIDER'],
+        });
+      }
+      if (!env.JWT_PRIVATE_KEY || !env.JWT_PUBLIC_KEY) {
+        ctx.addIssue({
+          code: 'custom',
+          message: 'JWT keys are required in production',
+          path: ['JWT_PRIVATE_KEY'],
+        });
+      }
+      if (env.KMS_MODE !== 'aws') {
+        ctx.addIssue({ code: 'custom', message: 'production requires KMS_MODE=aws', path: ['KMS_MODE'] });
+      }
+      if (env.PASSWORD_HASH_PROFILE !== 'standard') {
+        ctx.addIssue({
+          code: 'custom',
+          message: 'fast password hashing is test-only',
+          path: ['PASSWORD_HASH_PROFILE'],
+        });
+      }
+    }
+  });
+
+export type Config = z.infer<typeof EnvSchema>;
+
+export function loadConfig(source: NodeJS.ProcessEnv = process.env): Config {
+  const parsed = EnvSchema.safeParse(source);
+  if (!parsed.success) {
+    // Print variable names only; values may be secrets.
+    const issues = parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('\n  ');
+    throw new Error(`Invalid environment configuration:\n  ${issues}`);
+  }
+  return parsed.data;
+}

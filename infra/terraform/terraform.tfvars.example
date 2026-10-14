@@ -1,0 +1,8 @@
+environment         = "staging"
+api_domain          = "api.staging.petauto.example"
+acm_certificate_arn = "arn:aws:acm:il-central-1:123456789012:certificate/00000000-0000-0000-0000-000000000000"
+app_base_url        = "https://staging.petauto.example"
+cors_origins        = ["https://staging.petauto.example"]
+mail_from_domain    = "mail.petauto.example"
+image_tag           = "git-sha"
+alarm_email         = "oncall@petauto.example"

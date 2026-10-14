@@ -1,0 +1,51 @@
+# Local development stack. Never used in AWS.
+services:
+  db:
+    image: postgis/postgis:16-3.4 # PostGIS is needed from Phase 2
+    environment:
+      POSTGRES_USER: petauto
+      POSTGRES_PASSWORD: petauto # local-only credential
+      POSTGRES_DB: petauto
+    ports: ['${PETAUTO_DB_PORT:-5432}:5432'] # override if 5432 is taken
+    volumes: ['pgdata:/var/lib/postgresql/data', './scripts/init-test-db.sql:/docker-entrypoint-initdb.d/init.sql:ro']
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U petauto']
+      interval: 5s
+      retries: 10
+
+  localstack: # S3 + KMS emulation
+    image: localstack/localstack:3.8
+    environment:
+      SERVICES: s3,kms
+      # Enforce S3 signatures like AWS does; LocalStack skips them by default,
+      # which hides presigned-URL bugs.
+      S3_SKIP_SIGNATURE_VALIDATION: '0'
+    ports: ['4566:4566']
+    volumes: ['./scripts/localstack-init.sh:/etc/localstack/init/ready.d/init.sh:ro']
+
+  redis: # shared rate-limit counters
+    image: redis:7-alpine
+    ports: ['6379:6379']
+
+  api:
+    image: petauto-api:local
+    build: .
+    depends_on:
+      db: { condition: service_healthy }
+      localstack: { condition: service_started }
+      redis: { condition: service_started }
+    env_file: .env
+    environment:
+      NODE_ENV: development
+      LOG_PRETTY: 'false' # pino-pretty is a dev dependency, not in the image
+      DATABASE_URL: postgresql://petauto:petauto@db:5432/petauto
+      S3_ENDPOINT: http://localstack:4566
+      S3_PUBLIC_ENDPOINT: http://localhost:4566 # presigned URLs are used by browsers on the host
+      S3_FORCE_PATH_STYLE: 'true'
+      REDIS_URL: redis://redis:6379
+      AWS_ACCESS_KEY_ID: test
+      AWS_SECRET_ACCESS_KEY: test
+    ports: ['3000:3000']
+
+volumes:
+  pgdata:
