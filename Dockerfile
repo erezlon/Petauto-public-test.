@@ -1,6 +1,7 @@
-# Base images come from AWS's public mirror of Docker Hub's official images,
-# which avoids Docker Hub's anonymous pull rate limits (CI and ECS alike).
-ARG NODE_IMAGE=public.ecr.aws/docker/library/node:22.22-bookworm-slim
+# The Node base image comes from Google's mirror of Docker Hub's official
+# images: Docker Hub and AWS's public ECR both throttle anonymous pulls from
+# shared CI runners (ECR answered 429 "Data limit exceeded").
+ARG NODE_IMAGE=mirror.gcr.io/library/node:22.22-bookworm-slim
 ARG RUNTIME_IMAGE=gcr.io/distroless/nodejs22-debian12:nonroot
 
 FROM ${NODE_IMAGE} AS deps

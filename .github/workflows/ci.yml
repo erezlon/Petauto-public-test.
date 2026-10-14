@@ -69,6 +69,8 @@ jobs:
         run: docker build -t petauto-api:ci .
       - name: Image runs as non-root
         run: test "$(docker inspect petauto-api:ci --format '{{.Config.User}}')" = nonroot
+      - name: Build the free test (demo) image
+        run: docker build -f Dockerfile.demo -t petauto-demo:ci .
 
   terraform:
     runs-on: ubuntu-latest

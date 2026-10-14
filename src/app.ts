@@ -106,7 +106,7 @@ export function createApp(
 
   const openApi = buildOpenApiDocument(registry);
   app.get('/v1/openapi.json', (_req, res) => void res.json(openApi));
-  if (config.EXPOSE_API_DOCS ?? config.NODE_ENV !== 'production') {
+  if (config.EXPOSE_API_DOCS ?? (config.NODE_ENV !== 'production' || config.DEMO_MODE)) {
     app.use('/docs', swaggerUi.serve, swaggerUi.setup(openApi));
   }
 

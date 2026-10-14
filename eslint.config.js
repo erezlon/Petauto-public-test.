@@ -25,7 +25,7 @@ export default tseslint.config(
   {
     // Plain Node scripts (no TypeScript type info for globals).
     files: ['**/*.mjs'],
-    languageOptions: { globals: { process: 'readonly', console: 'readonly' } },
+    languageOptions: { globals: { process: 'readonly', console: 'readonly', URL: 'readonly' } },
   },
   {
     // The integration must not reach into core modules either.

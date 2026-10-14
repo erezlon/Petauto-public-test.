@@ -1,0 +1,20 @@
+# Free test deployment (docs/free-test-deploy.md): one container that applies
+# migrations, seeds fictional demo data once, and runs the API in DEMO_MODE.
+# Not for real data; production uses the main Dockerfile on AWS.
+ARG NODE_IMAGE=mirror.gcr.io/library/node:22.22-bookworm-slim
+FROM ${NODE_IMAGE}
+WORKDIR /app
+COPY package.json package-lock.json prisma.config.ts ./
+COPY prisma ./prisma
+# Optional extra CA for TLS-intercepting proxies, as in the main Dockerfile.
+RUN --mount=type=secret,id=ca,required=false \
+    if [ -f /run/secrets/ca ]; then export NODE_EXTRA_CA_CERTS=/run/secrets/ca; fi && \
+    npm ci
+COPY tsconfig.json tsconfig.build.json ./
+COPY src ./src
+COPY scripts/demo-start.mjs ./scripts/
+RUN npm run build
+ENV NODE_ENV=production DEMO_MODE=true
+EXPOSE 3000
+USER node
+CMD ["node", "scripts/demo-start.mjs"]

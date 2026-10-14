@@ -1,4 +1,4 @@
-// Development seed. Refuses to run in production.
+// Development and DEMO_MODE seed. Refuses to run in real production.
 // A platform admin, a demo owner with several pets, the service catalog,
 // fictional clinics in Jerusalem, Tel Aviv-Yafo and Haifa, a demo vet and one
 // encrypted visit record.
@@ -11,7 +11,7 @@ import { seedMembership } from './membership.js';
 import { seedRecords } from './records.js';
 
 const config = loadConfig();
-if (config.NODE_ENV === 'production') throw new Error('Refusing to seed a production database');
+if (config.NODE_ENV === 'production' && !config.DEMO_MODE) throw new Error('Refusing to seed a production database');
 
 const adminEmail = process.env.SEED_ADMIN_EMAIL ?? 'admin@petauto.local';
 const adminPassword = process.env.SEED_ADMIN_PASSWORD;

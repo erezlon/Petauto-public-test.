@@ -48,6 +48,20 @@ describe('loadConfig', () => {
     expect(() => loadConfig({ ...base, PAYMENTS_PROVIDER: 'stripe' })).toThrow(/STRIPE_SECRET_KEY/);
   });
 
+  it('DEMO_MODE runs a production build without the AWS services, given a DEMO_SECRET', () => {
+    const demo = { DATABASE_URL: 'postgresql://x/y', NODE_ENV: 'production', DEMO_MODE: 'true' };
+    expect(() => loadConfig(demo)).toThrow(/DEMO_SECRET/);
+    expect(() => loadConfig({ ...demo, DEMO_SECRET: 'too-short' })).toThrow(/DEMO_SECRET/);
+    const config = loadConfig({ ...demo, DEMO_SECRET: 'x'.repeat(44) });
+    expect(config).toMatchObject({ KMS_MODE: 'local', MAIL_PROVIDER: 'log', PAYMENTS_PROVIDER: 'fake' });
+    expect(() => loadConfig({ ...demo, DEMO_SECRET: 'x'.repeat(44), ALLOW_LIVE_PAYMENTS: 'true' })).toThrow(
+      /live payments/,
+    );
+    expect(() => loadConfig({ ...demo, DEMO_SECRET: 'x'.repeat(44), PASSWORD_HASH_PROFILE: 'fast' })).toThrow(
+      /test-only/,
+    );
+  });
+
   it('reports variable names but never values', () => {
     try {
       loadConfig({ DATABASE_URL: '', PORT: 'super-secret-value' });

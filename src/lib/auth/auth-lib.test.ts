@@ -50,4 +50,18 @@ describe('jwt', () => {
     });
     await expect(otherAudience.verify(token)).rejects.toThrow();
   });
+
+  it('DEMO_MODE HS256 tokens round-trip and never cross with RS256', async () => {
+    const base = { issuer: 'petauto-api', audience: 'petauto', ttlSec: 60 };
+    const demo = await createJwtService({ ...base, demoHmacKey: new Uint8Array(32).fill(7) });
+    const { token } = await demo.sign({ sub: 'user-1', role: 'USER' });
+    expect(await demo.verify(token)).toEqual({ sub: 'user-1', role: 'USER' });
+
+    const otherSecret = await createJwtService({ ...base, demoHmacKey: new Uint8Array(32).fill(8) });
+    await expect(otherSecret.verify(token)).rejects.toThrow();
+    const rsa = await createJwtService({ ...base, ...(await generateDevKeyPair()) });
+    await expect(rsa.verify(token)).rejects.toThrow();
+    await expect(demo.verify((await rsa.sign({ sub: 'user-1', role: 'USER' })).token)).rejects.toThrow();
+    await expect(createJwtService({ ...base, demoHmacKey: new Uint8Array(16) })).rejects.toThrow(/32 bytes/);
+  });
 });
