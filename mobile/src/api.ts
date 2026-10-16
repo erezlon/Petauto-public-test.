@@ -1,7 +1,7 @@
 import { Preferences } from '@capacitor/preferences';
 import type { Locale } from './i18n';
 
-export const DEFAULT_SERVER = 'https://pet-auto.onrender.com';
+export const DEFAULT_SERVER = 'https://petauto-demo-khpu.onrender.com';
 
 // ---- API types (subset of openapi/openapi.json) ----
 export type Species = 'DOG' | 'CAT' | 'RABBIT' | 'BIRD' | 'REPTILE' | 'RODENT' | 'OTHER';

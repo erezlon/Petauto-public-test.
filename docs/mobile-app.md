@@ -2,7 +2,7 @@
 
 `mobile/` is a small Android app for **pet owners**, built with Capacitor and
 React. It talks to the PetAuto API; by default that's the free test server at
-`https://pet-auto.onrender.com` (see [free-test-deploy.md](free-test-deploy.md)).
+`https://petauto-demo-khpu.onrender.com` (see [free-test-deploy.md](free-test-deploy.md)).
 
 **What it does:**
 
