@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- PetAuto launcher foreground: a white paw inside the 66dp adaptive-icon safe zone. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- main pad: ellipse centred at (54,64), rx 14, ry 11.5 -->
+    <path android:fillColor="#FFFFFF" android:pathData="M40,64a14,11.5 0 1,0 28,0a14,11.5 0 1,0 -28,0z" />
+    <!-- toes -->
+    <path android:fillColor="#FFFFFF" android:pathData="M31.5,48a6,7 0 1,0 12,0a6,7 0 1,0 -12,0z" />
+    <path android:fillColor="#FFFFFF" android:pathData="M41.5,38a6.5,7.5 0 1,0 13,0a6.5,7.5 0 1,0 -13,0z" />
+    <path android:fillColor="#FFFFFF" android:pathData="M53.5,38a6.5,7.5 0 1,0 13,0a6.5,7.5 0 1,0 -13,0z" />
+    <path android:fillColor="#FFFFFF" android:pathData="M64.5,48a6,7 0 1,0 12,0a6,7 0 1,0 -12,0z" />
+</vector>

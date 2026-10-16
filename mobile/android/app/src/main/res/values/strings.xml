@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">PetAuto</string>
+    <string name="title_activity_main">PetAuto</string>
+    <string name="package_name">com.petauto.app</string>
+    <string name="custom_url_scheme">com.petauto.app</string>
+</resources>
