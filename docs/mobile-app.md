@@ -1,28 +1,50 @@
 # Android test app
 
-`mobile/` is a small Android app for **pet owners**, built with Capacitor and
-React. It talks to the PetAuto API; by default that's the free test server at
-`https://petauto-demo-khpu.onrender.com` (see [free-test-deploy.md](free-test-deploy.md)).
+`mobile/` is the Android app for **pet owners**, built with Capacitor and React and
+laid out like a health-fund (kupat holim) app. It talks to the PetAuto API; by
+default that's the free test server at `https://petauto-demo-khpu.onrender.com`
+(see [free-test-deploy.md](free-test-deploy.md)).
 
-**What it does:**
+**Tabs:**
 
-- Log in and create an account.
-- **My pets:** list your pets and add new ones.
-- **Pet details:** a pet's profile and its vet visits, including diagnosis, treatment, weight and vaccinations. The records are decrypted by the API and shown read-only.
-- **Clinics:** clinics near you (using the phone's location) or near Jerusalem, Tel Aviv-Yafo or Haifa, with distance, open-now status and a call button.
-- **Account:** your details, language and log out.
+- **Home:**
+  - a greeting, with message and notification icons;
+  - a switcher between your pets, like switching family members;
+  - a digital member card (photo, member number, chip, plan);
+  - a grid of services;
+  - reminders for vaccines that are due or overdue;
+  - the latest posts from the community.
+- **Medical file** (per pet):
+  - **Visits**, as a timeline: diagnosis, treatment, weight and vaccines.
+  - **Vaccinations**, with due and overdue status.
+  - **Privacy & sharing:** turn emergency access on or off, give a clinic access or revoke it, and see who viewed the file.
+- **Community:**
+  - **Feed:** post (optionally tagging a pet), comment, report a post, or delete your own.
+  - **Messages:** private one-to-one chat with other owners. Start one from a post or a lost-pet report; you can block the other person.
+- **Lost pets:**
+  - **Nearby:** lost pets near you, with "I found this pet" and "Message the owner".
+  - **My reports:** your reports, finders' reports on them (accept or reject), and closing a report.
+  - **Report lost:** a form for reporting a missing pet.
+- **More:**
+  - your profile and pets;
+  - plans and coverage, with a price quote for your pet, and joining a plan;
+  - sponsoring a shelter pet;
+  - notifications;
+  - clinics, and an emergency list of clinics open now;
+  - e-mail verification, a copy of your data, language, and log out.
+
+**Also:**
+
+- **Pet profile photos:** pick one from the gallery or camera when adding a pet, or later from the medical file. The app shrinks it to at most 800 px on the longest side before uploading.
 - **Languages:** Hebrew, English and Arabic, with right-to-left layout for Hebrew and Arabic.
-- Logins survive app restarts, and expired sessions renew automatically.
+- **Phone back button:** it moves back through the app's screens.
+- **Logins:** they survive app restarts.
 
-Not in this first version:
+**Not in this version:**
 
 - vet and clinic-staff screens;
-- lost-pet reports and rewards;
-- memberships and sponsorship;
-- the social feed;
-- photo uploads.
-
-The API already supports all of these.
+- rewards for lost pets (they need real payments);
+- push notifications: the app checks for new messages and notifications while it is open.
 
 ## Install on a phone
 

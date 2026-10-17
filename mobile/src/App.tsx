@@ -1,35 +1,37 @@
-import { createContext, useContext, useEffect, useState } from 'react';
-import { api, loadSession, setRequestLocale, settings } from './api';
-import { dirOf, STRINGS, type Locale, type Strings } from './i18n';
-import { Account } from './screens/Account';
+import { App as CapApp } from '@capacitor/app';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { api, loadSession, setRequestLocale, settings, type Me, type Pet } from './api';
+import { AppCtx, type AppState, type Page, type Tab } from './ctx';
+import { dirOf, STRINGS, type Locale } from './i18n';
+import { Icon, type IconName } from './icons';
+import { ErrorBoundary } from './ui';
 import { AuthScreen } from './screens/Auth';
-import { Clinics } from './screens/Clinics';
-import { Pets } from './screens/Pets';
+import { Community } from './screens/Community';
+import { Home } from './screens/Home';
+import { Lost } from './screens/Lost';
+import { Medical } from './screens/Medical';
+import { More } from './screens/More';
 
-interface Ctx {
-  locale: Locale;
-  t: Strings;
-  setLocale: (l: Locale) => void;
-}
-const I18n = createContext<Ctx>({ locale: 'he', t: STRINGS.he, setLocale: () => {} });
-export const useI18n = () => useContext(I18n);
-
-type Tab = 'pets' | 'clinics' | 'account';
+const TABS: { id: Tab; icon: IconName }[] = [
+  { id: 'home', icon: 'home' },
+  { id: 'medical', icon: 'file' },
+  { id: 'community', icon: 'users' },
+  { id: 'lost', icon: 'search' },
+  { id: 'more', icon: 'menu' },
+];
+const UNREAD_POLL_MS = 30_000;
 
 export function App() {
   const [ready, setReady] = useState(false);
   const [locale, setLocaleState] = useState<Locale>('he');
   const [loggedIn, setLoggedIn] = useState(false);
-  const [tab, setTab] = useState<Tab>('pets');
-
-  useEffect(() => {
-    void (async () => {
-      const l = await settings.locale();
-      applyLocale(l);
-      setLoggedIn(await loadSession(() => setLoggedIn(false)));
-      setReady(true);
-    })();
-  }, []);
+  const [me, setMe] = useState<Me | null>(null);
+  const [pets, setPets] = useState<Pet[]>([]);
+  const [petId, setPetId] = useState<string | null>(null);
+  const [unread, setUnread] = useState({ messages: 0, notifications: 0 });
+  const [tab, setTabState] = useState<Tab>('home');
+  const [stack, setStack] = useState<Page[]>([]);
+  const scrollRef = useRef<HTMLElement>(null);
 
   function applyLocale(l: Locale) {
     setLocaleState(l);
@@ -38,45 +40,150 @@ export function App() {
     document.documentElement.dir = dirOf(l);
   }
 
-  function setLocale(l: Locale) {
-    applyLocale(l);
-    void settings.setLocale(l);
-    if (loggedIn) void api.updateLocale(l).catch(() => {}); // e-mails follow the app language
-  }
+  useEffect(() => {
+    void (async () => {
+      applyLocale(await settings.locale());
+      setLoggedIn(await loadSession(() => setLoggedIn(false)));
+      setPetId(await settings.selectedPet());
+      setReady(true);
+    })();
+  }, []);
 
-  const t = STRINGS[locale];
+  const reloadPets = useCallback(async () => {
+    const list = await api.pets();
+    setPets(list);
+    setPetId((cur) => (cur && list.some((p) => p.id === cur) ? cur : (list[0]?.id ?? null)));
+  }, []);
+
+  const refreshUnread = useCallback(() => {
+    void Promise.allSettled([api.conversations(), api.notifications()]).then(([c, n]) =>
+      setUnread({
+        messages: c.status === 'fulfilled' ? c.value.unreadTotal : 0,
+        notifications: n.status === 'fulfilled' ? n.value.unreadCount : 0,
+      }),
+    );
+  }, []);
+
+  // After login: profile, pets and unread counts; counts refresh periodically.
+  useEffect(() => {
+    if (!loggedIn) return;
+    void api.me().then(setMe, () => {});
+    void reloadPets().catch(() => {});
+    refreshUnread();
+    const id = setInterval(refreshUnread, UNREAD_POLL_MS);
+    return () => clearInterval(id);
+  }, [loggedIn, reloadPets, refreshUnread]);
+
+  // Android back button: close the top page, then go to Home, then leave.
+  const backRef = useRef<() => void>(() => {});
+  backRef.current = () => {
+    if (stack.length) setStack((s) => s.slice(0, -1));
+    else if (tab !== 'home') setTabState('home');
+    else void CapApp.exitApp();
+  };
+  useEffect(() => {
+    const h = CapApp.addListener('backButton', () => backRef.current());
+    return () => void h.then((x) => x.remove());
+  }, []);
+
+  useEffect(() => scrollRef.current?.scrollTo(0, 0), [tab, stack.length]);
+
+  const state: AppState = {
+    locale,
+    t: STRINGS[locale],
+    setLocale(l) {
+      applyLocale(l);
+      void settings.setLocale(l);
+      if (loggedIn) void api.updateMe({ locale: l }).catch(() => {}); // e-mails follow the app language
+    },
+    me,
+    reloadMe: () => void api.me().then(setMe, () => {}),
+    pets,
+    pet: pets.find((p) => p.id === petId) ?? pets[0] ?? null,
+    selectPet(id) {
+      setPetId(id);
+      void settings.setSelectedPet(id);
+    },
+    reloadPets,
+    unread,
+    refreshUnread,
+    tab,
+    setTab(t) {
+      setStack([]);
+      setTabState(t);
+    },
+    push: (p) => setStack((s) => [...s, p]),
+    pop: () => setStack((s) => s.slice(0, -1)),
+    logout() {
+      void api.logout().then(() => {
+        setLoggedIn(false);
+        setMe(null);
+        setPets([]);
+        setStack([]);
+        setTabState('home');
+      });
+    },
+  };
+
   if (!ready) return null;
+  const t = state.t;
+  const page = stack.at(-1);
+  const tabLabel: Record<Tab, string> = {
+    home: t.tabHome,
+    medical: t.tabMedical,
+    community: t.tabCommunity,
+    lost: t.tabLost,
+    more: t.tabMore,
+  };
 
   return (
-    <I18n.Provider value={{ locale, t, setLocale }}>
+    <AppCtx.Provider value={state}>
       {!loggedIn ? (
         <AuthScreen onLoggedIn={() => setLoggedIn(true)} />
+      ) : page ? (
+        <div className="shell">
+          <header className="appbar">
+            <button className="icon-btn" onClick={state.pop} aria-label={t.back}>
+              <Icon name="back" className="flip-rtl" />
+            </button>
+            <h1>{page.title}</h1>
+          </header>
+          <main className="content page" ref={scrollRef}>
+            <ErrorBoundary resetKey={stack.length}>{page.render()}</ErrorBoundary>
+          </main>
+        </div>
       ) : (
         <div className="shell">
-          <header className="topbar">
-            <span className="brand">🐾 {t.appName}</span>
-          </header>
-          <main className="content">
-            {tab === 'pets' && <Pets />}
-            {tab === 'clinics' && <Clinics />}
-            {tab === 'account' && <Account onLoggedOut={() => setLoggedIn(false)} />}
+          <main className={tab === 'home' ? 'content home' : 'content'} ref={scrollRef}>
+            {tab !== 'home' && (
+              <header className="appbar plain">
+                <h1>{tabLabel[tab]}</h1>
+              </header>
+            )}
+            <ErrorBoundary resetKey={tab}>
+              {tab === 'home' && <Home />}
+              {tab === 'medical' && <Medical />}
+              {tab === 'community' && <Community />}
+              {tab === 'lost' && <Lost />}
+              {tab === 'more' && <More />}
+            </ErrorBoundary>
           </main>
           <nav className="tabbar">
-            {(
-              [
-                ['pets', '🐶', t.tabPets],
-                ['clinics', '🏥', t.tabClinics],
-                ['account', '👤', t.tabAccount],
-              ] as const
-            ).map(([id, icon, label]) => (
-              <button key={id} className={tab === id ? 'tab active' : 'tab'} onClick={() => setTab(id)}>
-                <span className="tab-icon">{icon}</span>
-                <span>{label}</span>
-              </button>
-            ))}
+            {TABS.map(({ id, icon }) => {
+              const badge = id === 'community' ? unread.messages : id === 'more' ? unread.notifications : 0;
+              return (
+                <button key={id} className={tab === id ? 'tab active' : 'tab'} onClick={() => state.setTab(id)}>
+                  <span className="tab-icon">
+                    <Icon name={icon} size={24} />
+                    {badge > 0 && <span className="tab-badge">{badge > 9 ? '9+' : badge}</span>}
+                  </span>
+                  <span>{tabLabel[id]}</span>
+                </button>
+              );
+            })}
           </nav>
         </div>
       )}
-    </I18n.Provider>
+    </AppCtx.Provider>
   );
 }

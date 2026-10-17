@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { api, settings } from '../api';
-import { useI18n } from '../App';
+import { useI18n } from '../ctx';
+import { Icon } from '../icons';
 import { LOCALES } from '../i18n';
 import { ErrorBox, Field } from '../ui';
 
@@ -55,12 +56,18 @@ export function AuthScreen({ onLoggedIn }: { onLoggedIn: () => void }) {
           </button>
         ))}
       </div>
-      <h1 className="auth-title">🐾 {t.appName}</h1>
-      <p className="muted center">{t.demoNote}</p>
+      <div className="auth-brand">
+        <span className="auth-logo">
+          <Icon name="paw" size={40} />
+        </span>
+        <h1 className="auth-title">{t.appName}</h1>
+        <p className="auth-tagline">{t.tagline}</p>
+      </div>
+      <p className="muted center small">{t.demoNote}</p>
 
       <form className="card" onSubmit={submit}>
         {mode === 'register' && (
-          <div className="row">
+          <div className="row2">
             <Field label={t.firstName}>
               <input required value={form.firstName} onChange={set('firstName')} autoComplete="given-name" />
             </Field>

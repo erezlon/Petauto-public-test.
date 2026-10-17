@@ -21,7 +21,7 @@ const postInclude = {
 type PostRow = Prisma.PostGetPayload<{ include: typeof postInclude }>;
 
 /** First name and last initial: enough to recognize, not to identify. */
-const displayName = (a: { firstName: string; lastName: string }) =>
+export const displayName = (a: { firstName: string; lastName: string }) =>
   `${a.firstName} ${a.lastName ? `${a.lastName[0]}.` : ''}`.trim();
 
 export function createSocialService({ db }: Pick<Deps, 'db'>) {

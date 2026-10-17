@@ -1,7 +1,8 @@
-import { useEffect, useState, type ReactNode } from 'react';
-import { ApiError } from './api';
-import { useI18n } from './App';
-import type { Strings } from './i18n';
+import { Component, useEffect, useState, type ReactNode } from 'react';
+import { ApiError, type Money, type Species } from './api';
+import { useI18n } from './ctx';
+import { Icon, type IconName } from './icons';
+import { intlLocale, type Locale, type Strings } from './i18n';
 
 export function errorText(err: unknown, t: Strings): string {
   if (err instanceof ApiError) {
@@ -38,8 +39,7 @@ export function Loading() {
   return (
     <div className="loading">
       <div className="spinner" />
-      <p>{t.loading}</p>
-      {slow && <p className="muted">{t.wakingUp}</p>}
+      {slow && <p className="muted small">{t.wakingUp}</p>}
     </div>
   );
 }
@@ -72,12 +72,298 @@ export function useLoad<T>(loader: () => Promise<T>, deps: unknown[] = []) {
       live = false;
     };
   }, [...deps, n]);
-  return { data, error, loading, reload: () => setN((x) => x + 1) };
+  return { data, error, loading, reload: () => setN((x) => x + 1), setData };
 }
 
-export const formatDate = (iso: string, locale: string) =>
-  new Date(iso).toLocaleDateString(locale === 'en' ? 'en-IL' : `${locale}-IL`, {
-    year: 'numeric',
+/** Runs an action with busy/error state, for buttons and forms. */
+export function useAction() {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<unknown>();
+  async function run<T>(fn: () => Promise<T>): Promise<T | undefined> {
+    setBusy(true);
+    setError(undefined);
+    try {
+      return await fn();
+    } catch (e) {
+      setError(e);
+      return undefined;
+    } finally {
+      setBusy(false);
+    }
+  }
+  return { busy, error, run, setError };
+}
+
+export const formatDate = (iso: string, locale: Locale) =>
+  new Date(iso).toLocaleDateString(intlLocale(locale), { year: 'numeric', month: 'short', day: 'numeric' });
+
+export const formatDateTime = (iso: string, locale: Locale) =>
+  new Date(iso).toLocaleString(intlLocale(locale), {
     month: 'short',
     day: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
   });
+
+/** "3 hours ago", in the user's language. */
+export function relTime(iso: string, locale: Locale): string {
+  const sec = (new Date(iso).getTime() - Date.now()) / 1000;
+  const rtf = new Intl.RelativeTimeFormat(intlLocale(locale), { numeric: 'auto' });
+  const units: [Intl.RelativeTimeFormatUnit, number][] = [
+    ['year', 31_536_000],
+    ['month', 2_592_000],
+    ['week', 604_800],
+    ['day', 86_400],
+    ['hour', 3_600],
+    ['minute', 60],
+  ];
+  for (const [unit, s] of units) if (Math.abs(sec) >= s) return rtf.format(Math.round(sec / s), unit);
+  return rtf.format(0, 'minute');
+}
+
+export const money = (m: Money, locale: Locale) =>
+  new Intl.NumberFormat(intlLocale(locale), {
+    style: 'currency',
+    currency: m.currency,
+    maximumFractionDigits: m.amountAgorot % 100 ? 2 : 0,
+  }).format(m.amountAgorot / 100);
+
+export const SPECIES_EMOJI: Record<Species, string> = {
+  DOG: '🐕',
+  CAT: '🐈',
+  RABBIT: '🐇',
+  BIRD: '🐦',
+  REPTILE: '🦎',
+  RODENT: '🐹',
+  OTHER: '🐾',
+};
+
+/** The pet's photo, or its species emoji when there is none (or the link expired). */
+export function PetAvatar({
+  species,
+  photoUrl,
+  size = 'md',
+}: {
+  species: Species;
+  photoUrl?: string | null;
+  size?: 'sm' | 'md' | 'lg' | 'xl';
+}) {
+  const [broken, setBroken] = useState(false);
+  useEffect(() => setBroken(false), [photoUrl]);
+  return (
+    <span className={`pet-avatar ${size}`}>
+      {photoUrl && !broken ? <img src={photoUrl} alt="" onError={() => setBroken(true)} /> : SPECIES_EMOJI[species]}
+    </span>
+  );
+}
+
+const MAX_PHOTO_SIDE = 800;
+
+/** Shrinks a picked image to a JPEG of at most 800 px per side (about 100–200 KB). */
+export async function resizeImage(file: Blob): Promise<Blob> {
+  const bitmap = await createImageBitmap(file);
+  const scale = Math.min(1, MAX_PHOTO_SIDE / Math.max(bitmap.width, bitmap.height));
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.round(bitmap.width * scale);
+  canvas.height = Math.round(bitmap.height * scale);
+  canvas.getContext('2d')!.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  bitmap.close();
+  return new Promise((resolve, reject) =>
+    canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('Could not read the image'))), 'image/jpeg', 0.85),
+  );
+}
+
+/** Opens the gallery / camera (Android offers both) and returns a resized JPEG. */
+export function PhotoButton({
+  onPicked,
+  children,
+  className = 'photo-btn',
+}: {
+  onPicked: (photo: Blob) => void;
+  children: ReactNode;
+  className?: string;
+}) {
+  return (
+    <label className={className}>
+      {children}
+      <input
+        type="file"
+        accept="image/*"
+        hidden
+        onChange={(e) => {
+          const file = e.target.files?.[0];
+          e.target.value = '';
+          if (file) void resizeImage(file).then(onPicked, (err) => alert(String(err)));
+        }}
+      />
+    </label>
+  );
+}
+
+export function Initials({ name }: { name: string }) {
+  const letters = name
+    .split(/\s+/)
+    .map((w) => w[0])
+    .join('')
+    .slice(0, 2);
+  return <span className="initials">{letters}</span>;
+}
+
+export function Segmented<T extends string>({
+  value,
+  options,
+  onChange,
+}: {
+  value: T;
+  options: { value: T; label: string; badge?: number }[];
+  onChange: (v: T) => void;
+}) {
+  return (
+    <div className="segmented" role="tablist">
+      {options.map((o) => (
+        <button
+          key={o.value}
+          role="tab"
+          aria-selected={o.value === value}
+          className={o.value === value ? 'seg active' : 'seg'}
+          onClick={() => onChange(o.value)}
+        >
+          {o.label}
+          {!!o.badge && <span className="badge-dot">{o.badge}</span>}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+export function SectionTitle({ children, action }: { children: ReactNode; action?: ReactNode }) {
+  return (
+    <div className="section-title">
+      <h3>{children}</h3>
+      {action}
+    </div>
+  );
+}
+
+export function Empty({ icon, text }: { icon: IconName; text: string }) {
+  return (
+    <div className="empty">
+      <Icon name={icon} size={36} />
+      <p>{text}</p>
+    </div>
+  );
+}
+
+/** A tappable row for menus and lists. */
+export function Row({
+  icon,
+  title,
+  subtitle,
+  onClick,
+  end,
+  tone,
+}: {
+  icon?: IconName;
+  title: ReactNode;
+  subtitle?: ReactNode;
+  onClick?: () => void;
+  end?: ReactNode;
+  tone?: 'danger';
+}) {
+  const Tag = onClick ? 'button' : 'div';
+  return (
+    <Tag className={`row${tone ? ` ${tone}` : ''}`} onClick={onClick}>
+      {icon && (
+        <span className="row-icon">
+          <Icon name={icon} />
+        </span>
+      )}
+      <span className="row-text">
+        <span className="row-title">{title}</span>
+        {subtitle && <span className="row-sub">{subtitle}</span>}
+      </span>
+      {end}
+      {onClick && !end && <Icon name="chevron" size={18} className="chev" />}
+    </Tag>
+  );
+}
+
+/** Simple bottom sheet with a list of choices. */
+export function Sheet({
+  title,
+  options,
+  onPick,
+  onClose,
+}: {
+  title: string;
+  options: { value: string; label: string; tone?: 'danger' }[];
+  onPick: (value: string) => void;
+  onClose: () => void;
+}) {
+  const { t } = useI18n();
+  return (
+    <div className="sheet-backdrop" onClick={onClose}>
+      <div className="sheet" onClick={(e) => e.stopPropagation()}>
+        <h3>{title}</h3>
+        {options.map((o) => (
+          <button key={o.value} className={`sheet-option${o.tone ? ` ${o.tone}` : ''}`} onClick={() => onPick(o.value)}>
+            {o.label}
+          </button>
+        ))}
+        <button className="sheet-option muted" onClick={onClose}>
+          {t.cancel}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/** Pet age as "4 yrs" / "7 mo", marked approximate when the DOB is an estimate. */
+export function ageText(pet: { dateOfBirth: string | null; dobIsEstimate: boolean }, t: Strings): string | null {
+  if (!pet.dateOfBirth) return null;
+  const dob = new Date(pet.dateOfBirth);
+  const now = new Date();
+  const months = (now.getFullYear() - dob.getFullYear()) * 12 + now.getMonth() - dob.getMonth();
+  const text = months >= 12 ? `${Math.floor(months / 12)} ${t.years}` : `${Math.max(months, 0)} ${t.months}`;
+  return pet.dobIsEstimate ? `${t.estimate} ${text}` : text;
+}
+
+/** Short, readable member number derived from the pet id. */
+export const memberNo = (petId: string) =>
+  petId
+    .replace(/-/g, '')
+    .slice(-8)
+    .toUpperCase()
+    .replace(/(.{4})/, '$1 ');
+
+/** Keeps one broken screen from blanking the whole app. */
+export class ErrorBoundary extends Component<{ children: ReactNode; resetKey: unknown }, { error: unknown }> {
+  state = { error: undefined as unknown };
+  static getDerivedStateFromError(error: unknown) {
+    return { error };
+  }
+  componentDidUpdate(prev: { resetKey: unknown }) {
+    if (prev.resetKey !== this.props.resetKey && this.state.error) this.setState({ error: undefined });
+  }
+  render() {
+    if (this.state.error)
+      return (
+        <div className="pad">
+          <div className="error">{String(this.state.error)}</div>
+        </div>
+      );
+    return this.props.children;
+  }
+}
+
+/** A temporary local URL for previewing a picked file. */
+export function useObjectUrl(blob: Blob | null) {
+  const [url, setUrl] = useState<string | null>(null);
+  useEffect(() => {
+    if (!blob) return setUrl(null);
+    const u = URL.createObjectURL(blob);
+    setUrl(u);
+    return () => URL.revokeObjectURL(u);
+  }, [blob]);
+  return url;
+}

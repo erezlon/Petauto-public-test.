@@ -45,22 +45,30 @@ Decisions I made under "do what you think is best" and "recommended options". Ea
 - **Directory**: no geocoder in the MVP; holiday hours are entered by clinics; clinic admins may edit their clinic's name and location.
 - **Social**: verified e-mail to post; auto-hide after 3 reports.
 - **Apollo**: company data only; no automated outreach.
-- **Free test deployment**: Render + Neon free plans with `DEMO_MODE` (stand-ins for KMS, SES and Stripe; test data only). The production path stays AWS; see [free-test-deploy.md](free-test-deploy.md).
+- **Free test deployment**: Render + Neon free plans with `DEMO_MODE` (stand-ins for KMS, SES and Stripe; test data only). Without S3, files live in a Postgres table behind HMAC-signed, expiring links (`/v1/blobs`). The production path stays AWS; see [free-test-deploy.md](free-test-deploy.md).
+- **Owner chat**:
+  - private one-to-one conversations, one per pair of users;
+  - a chat can start from a post author or from an open lost-pet report, without revealing the owner beforehand;
+  - sending requires a verified e-mail; either side can block;
+  - messages are plain text (not medical data), included in data export, and scrubbed on erasure;
+  - no push notifications: clients poll.
+- **Android app**: `mobile/` (Capacitor + React), see [mobile-app.md](mobile-app.md).
 
 ## Regulatory flags: what is still open
 
-| #   | Flag                                                       | Status                                                                                                         |
-| --- | ---------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
-| F1  | Stripe availability in Israel (platform and recipients)    | **Open: go-live blocker for rewards.** Provider is swappable; live keys refused without `ALLOW_LIVE_PAYMENTS`. |
-| F2  | Holding reward funds may need a payment-services licence   | **Open: legal opinion needed.** Funds are held at most 90 days.                                                |
-| F3  | Erasure vs. veterinary record retention                    | **Open.** `ERASURE_RECORDS_MODE` default `retain`.                                                             |
-| F4  | Insurance licensing / "membership" as insurance            | **Open.** No underwriting, claims or billing; coverage estimates are labelled illustrative.                    |
-| F5  | Lost property law, reward terms of service, tax on rewards | **Open.** Terms of service needed.                                                                             |
-| F6  | Vet licence verification                                   | Manual admin review. Is a registry available?                                                                  |
-| F7  | Apollo enrichment and anti-spam law                        | Mitigated: company data only, no outreach automation, opt-outs final.                                          |
-| F8  | Data residency                                             | Designed for `il-central-1`; infrastructure not built.                                                         |
-| F9  | Rabies reporting to authorities                            | Recorded, not reported.                                                                                        |
-| New | Section 46 tax receipts for donations                      | Avoided: a sponsorship is a membership purchase, not a donation (Q-S2).                                        |
+| #   | Flag                                                       | Status                                                                                                              |
+| --- | ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| F1  | Stripe availability in Israel (platform and recipients)    | **Open: go-live blocker for rewards.** Provider is swappable; live keys refused without `ALLOW_LIVE_PAYMENTS`.      |
+| F2  | Holding reward funds may need a payment-services licence   | **Open: legal opinion needed.** Funds are held at most 90 days.                                                     |
+| F3  | Erasure vs. veterinary record retention                    | **Open.** `ERASURE_RECORDS_MODE` default `retain`.                                                                  |
+| F4  | Insurance licensing / "membership" as insurance            | **Open.** No underwriting, claims or billing; coverage estimates are labelled illustrative.                         |
+| F5  | Lost property law, reward terms of service, tax on rewards | **Open.** Terms of service needed.                                                                                  |
+| F6  | Vet licence verification                                   | Manual admin review. Is a registry available?                                                                       |
+| F7  | Apollo enrichment and anti-spam law                        | Mitigated: company data only, no outreach automation, opt-outs final.                                               |
+| F8  | Data residency                                             | Designed for `il-central-1`; infrastructure not built.                                                              |
+| F9  | Rabies reporting to authorities                            | Recorded, not reported.                                                                                             |
+| F10 | Private messages: moderation and retention                 | Users can block, but messages can't be reported to moderators yet; retention period undecided (kept until erasure). |
+| New | Section 46 tax receipts for donations                      | Avoided: a sponsorship is a membership purchase, not a donation (Q-S2).                                             |
 
 ## Go-live checklist (engineering)
 

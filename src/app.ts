@@ -18,6 +18,7 @@ import { registerPrivacyRoutes } from './modules/privacy/routes.js';
 import { registerRecordRoutes } from './modules/records/routes.js';
 import { registerRewardRoutes } from './modules/rewards/routes.js';
 import { registerSocialRoutes } from './modules/social/routes.js';
+import { registerChatRoutes } from './modules/chat/routes.js';
 import { registerUserRoutes } from './modules/users/routes.js';
 import { buildOpenApiDocument, createRegistry } from './openapi/document.js';
 import { ApiRouter } from './openapi/route.js';
@@ -40,6 +41,10 @@ export function createApp(
   app.set('trust proxy', config.TRUST_PROXY);
   app.set('query parser', 'simple');
 
+  // Signed-link file routes (DEMO_MODE storage) come first: like an S3 bucket they
+  // set their own CORS and are loaded cross-origin (images), which the API-wide
+  // CORS allow-list and helmet's same-origin resource policy would block.
+  for (const r of deps.routers ?? []) app.use(r.path, r.router);
   app.use(helmet());
   app.use(
     cors({
@@ -94,6 +99,7 @@ export function createApp(
   registerOrganizationRoutes(api, deps);
   registerMembershipRoutes(api, deps);
   registerSocialRoutes(api, deps);
+  registerChatRoutes(api, deps);
   // Isolated integration, mounted only when enabled.
   if (config.GROWTH_APOLLO_ENABLED || options.apollo) {
     registerGrowthRoutes(

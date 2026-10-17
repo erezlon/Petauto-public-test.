@@ -1,0 +1,660 @@
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
+import { api, settings, type Plan, type Sex, type Species } from '../api';
+import { useApp } from '../ctx';
+import { LOCALES, pick, type Strings } from '../i18n';
+import { Icon } from '../icons';
+import {
+  ageText,
+  Empty,
+  ErrorBox,
+  Field,
+  formatDate,
+  Initials,
+  Loading,
+  money,
+  PetAvatar,
+  PhotoButton,
+  relTime,
+  Row,
+  SectionTitle,
+  SPECIES_EMOJI,
+  useAction,
+  useLoad,
+  useObjectUrl,
+} from '../ui';
+import { Clinics, Emergency } from './Clinics';
+
+export function More() {
+  const { t, me, push, unread, logout, locale, setLocale } = useApp();
+  const [server, setServer] = useState('');
+  useEffect(() => void settings.server().then(setServer), []);
+
+  return (
+    <div className="pad">
+      {me && (
+        <button className="card profile-card" onClick={() => push({ title: t.profile, render: () => <Profile /> })}>
+          <Initials name={`${me.firstName} ${me.lastName}`} />
+          <span className="row-text">
+            <strong>
+              {me.firstName} {me.lastName}
+            </strong>
+            <span className="muted small" dir="ltr">
+              {me.email}
+            </span>
+          </span>
+          <span className={`pill ${me.emailVerified ? 'ok' : 'warn'}`}>
+            {me.emailVerified ? t.emailVerified : t.emailNotVerified}
+          </span>
+        </button>
+      )}
+
+      <div className="card list-card menu">
+        <Row icon="paw" title={t.managePets} onClick={() => push({ title: t.managePets, render: () => <MyPets /> })} />
+        <Row
+          icon="bell"
+          title={t.notifications}
+          onClick={() => push({ title: t.notifications, render: () => <Notifications /> })}
+          end={unread.notifications > 0 ? <span className="count-badge">{unread.notifications}</span> : undefined}
+        />
+        <Row icon="shield" title={t.plans} onClick={() => push({ title: t.plans, render: () => <Plans /> })} />
+        <Row
+          icon="heart"
+          title={t.sponsorTitle}
+          onClick={() => push({ title: t.sponsorTitle, render: () => <Sponsor /> })}
+        />
+        <Row icon="hospital" title={t.clinics} onClick={() => push({ title: t.clinics, render: () => <Clinics /> })} />
+        <Row
+          icon="alert"
+          title={t.emergencyTitle}
+          onClick={() => push({ title: t.emergencyTitle, render: () => <Emergency /> })}
+        />
+      </div>
+
+      <div className="card list-card menu">
+        {me && !me.emailVerified && (
+          <Row
+            icon="mail"
+            title={t.verifyEmail}
+            onClick={() => push({ title: t.verifyEmail, render: () => <Profile /> })}
+          />
+        )}
+        <Row icon="lock" title={t.privacy} onClick={() => push({ title: t.privacy, render: () => <Privacy /> })} />
+        <div className="row">
+          <span className="row-icon">
+            <Icon name="globe" />
+          </span>
+          <span className="row-text">
+            <span className="row-title">{t.language}</span>
+          </span>
+        </div>
+        <div className="chips pad-x">
+          {LOCALES.map((l) => (
+            <button
+              key={l.code}
+              className={l.code === locale ? 'chip active' : 'chip'}
+              onClick={() => setLocale(l.code)}
+            >
+              {l.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className="card list-card menu">
+        <Row icon="logout" title={t.logout} tone="danger" onClick={logout} />
+      </div>
+      <p className="muted tiny center">
+        {t.server}: <span dir="ltr">{server}</span> · {t.version} 0.2.0
+      </p>
+      <p className="muted tiny center">{t.demoNote}</p>
+    </div>
+  );
+}
+
+// ---- Profile and e-mail verification ----
+function Profile() {
+  const { t, me, reloadMe } = useApp();
+  const [form, setForm] = useState({
+    firstName: me?.firstName ?? '',
+    lastName: me?.lastName ?? '',
+    phone: me?.phone ?? '',
+  });
+  const [code, setCode] = useState('');
+  const [note, setNote] = useState<string | null>(null);
+  const save = useAction();
+  const verify = useAction();
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    const ok = await save.run(() =>
+      api.updateMe({
+        firstName: form.firstName.trim(),
+        lastName: form.lastName.trim(),
+        phone: form.phone.trim() || null,
+      }),
+    );
+    if (ok) {
+      reloadMe();
+      setNote(t.done);
+    }
+  }
+
+  return (
+    <div className="pad">
+      <form className="card form" onSubmit={submit}>
+        <div className="row2">
+          <Field label={t.firstName}>
+            <input required value={form.firstName} onChange={(e) => setForm({ ...form, firstName: e.target.value })} />
+          </Field>
+          <Field label={t.lastName}>
+            <input required value={form.lastName} onChange={(e) => setForm({ ...form, lastName: e.target.value })} />
+          </Field>
+        </div>
+        <Field label={t.phone}>
+          <input
+            type="tel"
+            dir="ltr"
+            value={form.phone}
+            onChange={(e) => setForm({ ...form, phone: e.target.value })}
+          />
+        </Field>
+        <ErrorBox error={save.error} />
+        {note && <p className="ok-text small">{note}</p>}
+        <button className="primary" disabled={save.busy}>
+          {t.save}
+        </button>
+      </form>
+
+      {me && !me.emailVerified && (
+        <>
+          <SectionTitle>{t.verifyEmail}</SectionTitle>
+          <form
+            className="card form"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void verify.run(async () => {
+                await api.verifyEmail(code.trim());
+                reloadMe();
+              });
+            }}
+          >
+            <p className="muted small">{t.verifyHint}</p>
+            <Field label={t.verifyCode}>
+              <input required dir="ltr" value={code} onChange={(e) => setCode(e.target.value)} />
+            </Field>
+            <ErrorBox error={verify.error} />
+            <button className="primary" disabled={verify.busy}>
+              {t.verify}
+            </button>
+            <button
+              type="button"
+              className="link small"
+              onClick={() => void verify.run(() => api.resendVerification()).then(() => setNote(t.resent))}
+            >
+              {t.resend}
+            </button>
+          </form>
+        </>
+      )}
+    </div>
+  );
+}
+
+// ---- Pets ----
+function MyPets() {
+  const { t, pets, push, selectPet, setTab } = useApp();
+  return (
+    <div className="pad">
+      <div className="card list-card">
+        {pets.map((p) => (
+          <Row
+            key={p.id}
+            title={
+              <span>
+                {SPECIES_EMOJI[p.species]} <span dir="auto">{p.name}</span>
+              </span>
+            }
+            subtitle={[t[p.species], p.breed, ageText(p, t)].filter(Boolean).join(' · ')}
+            onClick={() => {
+              selectPet(p.id);
+              setTab('medical');
+            }}
+          />
+        ))}
+      </div>
+      {pets.length === 0 && <Empty icon="paw" text={t.noPets} />}
+      <button className="primary" onClick={() => push({ title: t.addPet, render: () => <AddPet /> })}>
+        <Icon name="plus" size={18} /> {t.addPet}
+      </button>
+    </div>
+  );
+}
+
+const SPECIES: Species[] = ['DOG', 'CAT', 'RABBIT', 'BIRD', 'REPTILE', 'RODENT', 'OTHER'];
+const SEXES: Sex[] = ['MALE', 'FEMALE', 'UNKNOWN'];
+
+export function AddPet() {
+  const { t, reloadPets, selectPet, pop } = useApp();
+  const [form, setForm] = useState({
+    name: '',
+    species: 'DOG' as Species,
+    sex: 'UNKNOWN' as Sex,
+    breed: '',
+    dateOfBirth: '',
+    microchipNumber: '',
+    neutered: false,
+  });
+  const [photo, setPhoto] = useState<Blob | null>(null);
+  const preview = useObjectUrl(photo);
+  const action = useAction();
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    const pet = await action.run(() =>
+      api.createPet({
+        name: form.name.trim(),
+        species: form.species,
+        sex: form.sex,
+        neutered: form.neutered,
+        breed: form.breed.trim() || null,
+        dateOfBirth: form.dateOfBirth || null,
+        microchipNumber: form.microchipNumber.trim() || null,
+      }),
+    );
+    if (pet) {
+      if (photo) await action.run(() => api.setPetPhoto(pet.id, photo));
+      await reloadPets();
+      selectPet(pet.id);
+      pop();
+    }
+  }
+
+  return (
+    <div className="pad">
+      <form className="card form" onSubmit={submit}>
+        <PhotoButton onPicked={setPhoto} className="photo-pick">
+          <span className="pet-avatar xl">{preview ? <img src={preview} alt="" /> : SPECIES_EMOJI[form.species]}</span>
+          <span className="link small">
+            <Icon name="camera" size={14} /> {preview ? t.changePhoto : t.addPhoto}
+          </span>
+        </PhotoButton>
+        <Field label={t.petName}>
+          <input
+            required
+            dir="auto"
+            maxLength={50}
+            value={form.name}
+            onChange={(e) => setForm({ ...form, name: e.target.value })}
+          />
+        </Field>
+        <div className="row2">
+          <Field label={t.species}>
+            <select value={form.species} onChange={(e) => setForm({ ...form, species: e.target.value as Species })}>
+              {SPECIES.map((s) => (
+                <option key={s} value={s}>
+                  {SPECIES_EMOJI[s]} {t[s]}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <Field label={t.sex}>
+            <select value={form.sex} onChange={(e) => setForm({ ...form, sex: e.target.value as Sex })}>
+              {SEXES.map((s) => (
+                <option key={s} value={s}>
+                  {t[s]}
+                </option>
+              ))}
+            </select>
+          </Field>
+        </div>
+        <Field label={`${t.breed} (${t.optional})`}>
+          <input
+            dir="auto"
+            maxLength={80}
+            value={form.breed}
+            onChange={(e) => setForm({ ...form, breed: e.target.value })}
+          />
+        </Field>
+        <Field label={`${t.dob} (${t.optional})`}>
+          <input
+            type="date"
+            max={new Date().toISOString().slice(0, 10)}
+            value={form.dateOfBirth}
+            onChange={(e) => setForm({ ...form, dateOfBirth: e.target.value })}
+          />
+        </Field>
+        <Field label={`${t.microchip} (${t.optional})`} hint={t.microchipHint}>
+          <input
+            dir="ltr"
+            inputMode="numeric"
+            pattern="[0-9]{15}"
+            maxLength={15}
+            value={form.microchipNumber}
+            onChange={(e) => setForm({ ...form, microchipNumber: e.target.value.replace(/\D/g, '') })}
+          />
+        </Field>
+        <label className="check">
+          <input
+            type="checkbox"
+            checked={form.neutered}
+            onChange={(e) => setForm({ ...form, neutered: e.target.checked })}
+          />
+          <span>{t.neutered}</span>
+        </label>
+        <ErrorBox error={action.error} />
+        <button className="primary" disabled={action.busy}>
+          {t.save}
+        </button>
+      </form>
+    </div>
+  );
+}
+
+// ---- Plans and memberships ----
+function PlanCard({ plan, children }: { plan: Plan; children?: ReactNode }) {
+  const { t, locale } = useApp();
+  return (
+    <article className="card plan">
+      <header className="plan-head">
+        <div>
+          <h3>{pick(plan.name, locale)}</h3>
+          <p className="muted small">{pick(plan.description, locale)}</p>
+        </div>
+        <div className="plan-price">
+          <strong>{money(plan.price, locale)}</strong>
+          <span className="muted tiny">{plan.interval === 'MONTH' ? t.perMonth : t.perYear}</span>
+        </div>
+      </header>
+      <div className="chips">
+        {plan.species.map((s) => (
+          <span key={s} className="pill">
+            {SPECIES_EMOJI[s]} {t[s]}
+          </span>
+        ))}
+        {plan.insured && <span className="pill brand-soft">{t.insuredBadge}</span>}
+      </div>
+      <ul className="coverage">
+        {plan.coverage.map((c) => (
+          <li key={c.serviceCategory}>
+            <span className="cov-pct">{c.coveragePercent}%</span>
+            <span className="row-text">
+              <span>{t[c.serviceCategory as keyof Strings] ?? c.serviceCategory}</span>
+              <span className="muted tiny">
+                {[
+                  c.perVisitDeductible.amountAgorot > 0 && `${t.deductible} ${money(c.perVisitDeductible, locale)}`,
+                  c.annualCap && `${t.annualCap} ${money(c.annualCap, locale)}`,
+                  c.waitingPeriodDays > 0 && `${c.waitingPeriodDays} ${t.waitingDays}`,
+                ]
+                  .filter(Boolean)
+                  .join(' · ')}
+              </span>
+            </span>
+          </li>
+        ))}
+      </ul>
+      {plan.multiPetDiscounts.length > 0 && (
+        <p className="muted tiny">
+          {t.multiPet}:{' '}
+          {plan.multiPetDiscounts.map((d) => `${t.fromPets} ${d.fromCount}: ${d.discountPercent}%`).join(' · ')}
+        </p>
+      )}
+      {children}
+    </article>
+  );
+}
+
+export function Plans() {
+  const { t, locale, pets } = useApp();
+  const plans = useLoad(() => api.plans());
+  const mine = useLoad(() => api.myMemberships());
+  const action = useAction();
+  const [choice, setChoice] = useState<Record<string, string>>({}); // planId -> petId
+  const [quotes, setQuotes] = useState<Record<string, string>>({}); // planId -> formatted price / reason
+
+  async function quote(plan: Plan, petId: string) {
+    setChoice((c) => ({ ...c, [plan.id]: petId }));
+    if (!petId) return;
+    const q = await action.run(() => api.quote(plan.id, [petId]));
+    const line = q?.lines[0];
+    if (line)
+      setQuotes((cur) => ({
+        ...cur,
+        [plan.id]: line.eligible
+          ? `${money(line.price, locale)}${line.discountPercent ? ` (−${line.discountPercent}%)` : ''}`
+          : `${t.notEligible}${line.reason ? `: ${line.reason}` : ''}`,
+      }));
+  }
+
+  async function enroll(planId: string) {
+    const petId = choice[planId];
+    if (!petId) return;
+    const ok = await action.run(() => api.enroll(petId, planId));
+    if (ok) {
+      alert(t.enrolledNote);
+      mine.reload();
+    }
+  }
+
+  const petName = (id: string) => pets.find((p) => p.id === id)?.name ?? '';
+
+  return (
+    <div className="pad">
+      <SectionTitle>{t.myMemberships}</SectionTitle>
+      {mine.loading && <Loading />}
+      {mine.data?.length === 0 && <p className="muted pad-y">{t.noMemberships}</p>}
+      <div className="card list-card">
+        {mine.data?.map((m) => (
+          <div key={m.id} className="vaccine-row">
+            <span className="row-icon">
+              <Icon name="shield" />
+            </span>
+            <span className="row-text">
+              <span className="row-title">
+                {pick(m.plan.name, locale)} · <span dir="auto">{petName(m.petId)}</span>
+              </span>
+              <span className="row-sub">
+                {money(m.price, locale)} {m.interval === 'MONTH' ? t.perMonth : t.perYear}
+                {m.endsAt && ` · ${formatDate(m.endsAt, locale)}`}
+              </span>
+            </span>
+            <span className={`pill ${m.status === 'ACTIVE' ? 'ok' : m.status === 'PENDING' ? 'warn' : ''}`}>
+              {t[m.status]}
+            </span>
+            {(m.status === 'PENDING' || m.status === 'ACTIVE') && !m.sponsored && (
+              <button
+                className="icon-btn"
+                aria-label={t.cancelMembership}
+                onClick={() =>
+                  confirm(`${t.cancelMembership}?`) &&
+                  void action.run(async () => {
+                    await api.cancelMembership(m.id);
+                    mine.reload();
+                  })
+                }
+              >
+                <Icon name="x" size={18} />
+              </button>
+            )}
+          </div>
+        ))}
+      </div>
+
+      <SectionTitle>{t.plans}</SectionTitle>
+      {plans.loading && <Loading />}
+      <ErrorBox error={plans.error ?? action.error} onRetry={plans.reload} />
+      <ul className="list">
+        {plans.data?.map((plan) => {
+          const eligiblePets = pets.filter((p) => plan.species.includes(p.species));
+          return (
+            <li key={plan.id}>
+              <PlanCard plan={plan}>
+                {eligiblePets.length > 0 && (
+                  <div className="plan-enroll">
+                    <select value={choice[plan.id] ?? ''} onChange={(e) => void quote(plan, e.target.value)}>
+                      <option value="">{t.choosePlanFor}</option>
+                      {eligiblePets.map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {SPECIES_EMOJI[p.species]} {p.name}
+                        </option>
+                      ))}
+                    </select>
+                    {choice[plan.id] && quotes[plan.id] && <span className="small">{quotes[plan.id]}</span>}
+                    <button
+                      className="primary small"
+                      disabled={!choice[plan.id] || action.busy}
+                      onClick={() => void enroll(plan.id)}
+                    >
+                      {t.enroll}
+                    </button>
+                  </div>
+                )}
+              </PlanCard>
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
+}
+
+// ---- Sponsorship ----
+export function Sponsor() {
+  const { t, locale } = useApp();
+  const available = useLoad(() => api.sponsorable());
+  const plans = useLoad(() => api.plans());
+  const mine = useLoad(() => api.mySponsorships());
+  const action = useAction();
+
+  async function sponsor(petId: string, species: Species) {
+    const plan = plans.data?.find((p) => p.species.includes(species));
+    if (!plan) return;
+    if (!confirm(`${t.sponsor}: ${pick(plan.name, locale)} · ${money(plan.price, locale)}?`)) return;
+    const ok = await action.run(() => api.sponsor(petId, plan.id));
+    if (ok) {
+      alert(t.sponsored);
+      available.reload();
+      mine.reload();
+    }
+  }
+
+  return (
+    <div className="pad">
+      <div className="card intro-card">
+        <Icon name="heart" size={28} />
+        <p>{t.sponsorIntro}</p>
+      </div>
+      {!!mine.data?.length && (
+        <>
+          <SectionTitle>{t.sponsoring}</SectionTitle>
+          <div className="card list-card">
+            {mine.data.map((s) => (
+              <Row
+                key={s.id}
+                icon="heart"
+                title={<span dir="auto">{s.petName}</span>}
+                subtitle={`${pick(s.organization.name, locale)} · ${pick(s.membership.plan.name, locale)}`}
+                end={<span className={`pill ${s.status === 'ACTIVE' ? 'ok' : ''}`}>{s.status}</span>}
+              />
+            ))}
+          </div>
+        </>
+      )}
+      <SectionTitle>{t.sponsorTitle}</SectionTitle>
+      {available.loading && <Loading />}
+      <ErrorBox error={available.error ?? action.error} onRetry={available.reload} />
+      {available.data?.length === 0 && <Empty icon="heart" text={t.noSponsorable} />}
+      <ul className="list">
+        {available.data?.map((p) => (
+          <li key={p.petId} className="card sponsor-card">
+            <PetAvatar species={p.species} size="lg" />
+            <span className="row-text">
+              <strong dir="auto">{p.name}</strong>
+              <span className="muted small">
+                {[t[p.species], p.breed, ageText({ dateOfBirth: p.dateOfBirth, dobIsEstimate: true }, t)]
+                  .filter(Boolean)
+                  .join(' · ')}
+              </span>
+              <span className="small">{pick(p.organization.name, locale)}</span>
+            </span>
+            <button className="primary small" disabled={action.busy} onClick={() => void sponsor(p.petId, p.species)}>
+              <Icon name="heart" size={16} /> {t.sponsor}
+            </button>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+// ---- Notifications ----
+export function Notifications() {
+  const { t, locale, refreshUnread } = useApp();
+  const list = useLoad(() => api.notifications());
+  useEffect(() => {
+    if (list.data?.unreadCount) void api.readAllNotifications().then(refreshUnread, () => {});
+  }, [list.data]);
+
+  return (
+    <div className="pad">
+      {list.loading && <Loading />}
+      <ErrorBox error={list.error} onRetry={list.reload} />
+      {list.data?.items.length === 0 && <Empty icon="bell" text={t.noNotifications} />}
+      <div className="card list-card">
+        {list.data?.items.map((n) => (
+          <div key={n.id} className={n.read ? 'notif' : 'notif unread'}>
+            <span className="row-icon">
+              <Icon name={n.type.startsWith('REWARD') ? 'gift' : n.type === 'EMERGENCY_ACCESS' ? 'alert' : 'bell'} />
+            </span>
+            <span className="row-text">
+              <span className="row-title">{t[`n_${n.type}` as keyof Strings] ?? n.type}</span>
+              <span className="row-sub">{relTime(n.createdAt, locale)}</span>
+            </span>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+// ---- Privacy ----
+function Privacy() {
+  const { t, locale } = useApp();
+  const requests = useLoad(() => api.dataRequests());
+  const action = useAction();
+  return (
+    <div className="pad">
+      <div className="card intro-card">
+        <Icon name="lock" size={28} />
+        <p>{t.privacyIntro}</p>
+      </div>
+      <button
+        className="primary"
+        disabled={action.busy}
+        onClick={() =>
+          void action.run(async () => {
+            await api.requestExport();
+            alert(t.exportRequested);
+            requests.reload();
+          })
+        }
+      >
+        <Icon name="download" size={18} /> {t.exportData}
+      </button>
+      <ErrorBox error={action.error} />
+      <div className="card list-card">
+        {requests.data
+          ?.filter((r) => r.type === 'EXPORT')
+          .map((r) => (
+            <Row
+              key={r.id}
+              icon="file"
+              title={formatDate(r.createdAt, locale)}
+              subtitle={r.status}
+              {...(r.downloadUrl ? { onClick: () => window.open(r.downloadUrl!, '_blank') } : {})}
+              end={r.downloadUrl ? <span className="pill brand">{t.downloadExport}</span> : undefined}
+            />
+          ))}
+      </div>
+    </div>
+  );
+}

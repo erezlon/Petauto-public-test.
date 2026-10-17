@@ -1,0 +1,379 @@
+import { useState } from 'react';
+import { api, type Pet, type Vaccination, type Visit } from '../api';
+import { useApp } from '../ctx';
+import { pick } from '../i18n';
+import { Icon } from '../icons';
+import {
+  ageText,
+  Empty,
+  ErrorBox,
+  formatDate,
+  formatDateTime,
+  Loading,
+  PetAvatar,
+  PhotoButton,
+  SectionTitle,
+  Segmented,
+  useAction,
+  useLoad,
+} from '../ui';
+import { AddPet } from './More';
+
+type Section = 'visits' | 'vaccines' | 'sharing';
+const SOON_DAYS = 30;
+
+/** Latest dose per vaccine, with its next due date when that is overdue or within 30 days. */
+export function dueVaccines(list: Vaccination[]) {
+  const latest = new Map<string, Vaccination>();
+  for (const v of list) {
+    const key = v.vaccineName.he;
+    const cur = latest.get(key);
+    if (!cur || cur.administeredAt < v.administeredAt) latest.set(key, v);
+  }
+  const now = Date.now();
+  return [...latest.values()]
+    .filter((v): v is Vaccination & { nextDueAt: string } => !!v.nextDueAt)
+    .map((v) => {
+      const days = (new Date(v.nextDueAt).getTime() - now) / 86_400_000;
+      return {
+        name: v.vaccineName.he,
+        nextDueAt: v.nextDueAt,
+        state: days < 0 ? 'overdue' : days <= SOON_DAYS ? 'soon' : 'ok',
+      };
+    })
+    .filter((v) => v.state !== 'ok');
+}
+
+export function Medical() {
+  const { t, pets, pet, selectPet, push } = useApp();
+  const [section, setSection] = useState<Section>('visits');
+
+  if (!pet)
+    return (
+      <div className="pad">
+        <Empty icon="paw" text={t.noPets} />
+        <button className="primary" onClick={() => push({ title: t.addPet, render: () => <AddPet /> })}>
+          {t.addPet}
+        </button>
+      </div>
+    );
+
+  return (
+    <div className="pad">
+      {pets.length > 1 && (
+        <div className="chips scroll-x">
+          {pets.map((p) => (
+            <button key={p.id} className={p.id === pet.id ? 'chip active' : 'chip'} onClick={() => selectPet(p.id)}>
+              <span dir="auto">{p.name}</span>
+            </button>
+          ))}
+        </div>
+      )}
+      <PetSummary pet={pet} />
+      <Segmented
+        value={section}
+        onChange={setSection}
+        options={[
+          { value: 'visits', label: t.visits },
+          { value: 'vaccines', label: t.vaccinations },
+          { value: 'sharing', label: t.sharing },
+        ]}
+      />
+      {section === 'visits' && <VisitsPanel pet={pet} />}
+      {section === 'vaccines' && <VaccinesPanel pet={pet} />}
+      {section === 'sharing' && <SharingPanel pet={pet} />}
+    </div>
+  );
+}
+
+function PetSummary({ pet }: { pet: Pet }) {
+  const { t, reloadPets } = useApp();
+  const action = useAction();
+  const facts = [t[pet.species], t[pet.sex], pet.breed, ageText(pet, t)].filter(Boolean).join(' · ');
+  const upload = (photo: Blob) =>
+    void action.run(async () => {
+      await api.setPetPhoto(pet.id, photo);
+      await reloadPets();
+    });
+  return (
+    <div className="card pet-summary">
+      <div className="avatar-edit">
+        <PetAvatar species={pet.species} photoUrl={pet.photoUrl} size="xl" />
+        <PhotoButton onPicked={upload} className="avatar-cam">
+          <Icon name="camera" size={16} />
+          <span className="sr-only">{pet.photoUrl ? t.changePhoto : t.addPhoto}</span>
+        </PhotoButton>
+      </div>
+      <div className="row-text">
+        <h2 dir="auto">{pet.name}</h2>
+        <p className="muted">{facts}</p>
+        {pet.microchipNumber && (
+          <p className="muted small">
+            {t.microchip}: <span dir="ltr">{pet.microchipNumber}</span>
+          </p>
+        )}
+        {action.busy ? (
+          <span className="small muted">{t.uploading}</span>
+        ) : pet.photoUrl ? (
+          <button
+            className="link small danger-text"
+            onClick={() =>
+              void action.run(async () => {
+                await api.removePetPhoto(pet.id);
+                await reloadPets();
+              })
+            }
+          >
+            {t.removePhoto}
+          </button>
+        ) : (
+          <PhotoButton onPicked={upload} className="link small">
+            <Icon name="camera" size={14} /> {t.addPhoto}
+          </PhotoButton>
+        )}
+        <ErrorBox error={action.error} />
+      </div>
+    </div>
+  );
+}
+
+function VisitsPanel({ pet }: { pet: Pet }) {
+  const { t } = useApp();
+  const visits = useLoad(() => api.visits(pet.id), [pet.id]);
+  if (visits.loading) return <Loading />;
+  return (
+    <>
+      <ErrorBox error={visits.error} onRetry={visits.reload} />
+      {visits.data?.length === 0 && <Empty icon="file" text={t.noVisits} />}
+      <ol className="timeline">
+        {visits.data?.map((v) => (
+          <li key={v.id}>
+            <VisitCard visit={v} />
+          </li>
+        ))}
+      </ol>
+    </>
+  );
+}
+
+function VisitCard({ visit: v }: { visit: Visit }) {
+  const { t, locale } = useApp();
+  const rows: [string, string | null][] = [
+    [t.reason, v.reason],
+    [t.diagnosis, v.diagnosis],
+    [t.treatment, v.treatment],
+    [t.notes, v.notes],
+    [t.weight, v.weightGrams ? `${(v.weightGrams / 1000).toLocaleString(locale)} ${t.kg}` : null],
+  ];
+  return (
+    <article className={v.status === 'FINAL' ? 'card visit' : 'card visit superseded'}>
+      <header className="visit-head">
+        <strong>{formatDate(v.visitedAt, locale)}</strong>
+        {v.status === 'AMENDED' && <span className="pill">{t.amended}</span>}
+        {v.status === 'ENTERED_IN_ERROR' && <span className="pill warn">{t.enteredInError}</span>}
+      </header>
+      <p className="muted small">
+        <Icon name="hospital" size={14} /> {pick(v.clinic.name, locale)} · {t.vet}: {v.vet.firstName} {v.vet.lastName}
+      </p>
+      {!v.contentAvailable ? (
+        <p className="muted">{t.recordUnavailable}</p>
+      ) : (
+        <dl className="facts">
+          {rows
+            .filter(([, val]) => val)
+            .map(([k, val]) => (
+              <div key={k} className="fact">
+                <dt>{k}</dt>
+                <dd dir="auto">{val}</dd>
+              </div>
+            ))}
+        </dl>
+      )}
+      {v.vaccinations.length > 0 && (
+        <div className="vaccines">
+          {v.vaccinations.map((x) => (
+            <span key={x.id} className="pill ok">
+              <Icon name="syringe" size={14} /> {pick(x.vaccineName, locale)}
+            </span>
+          ))}
+        </div>
+      )}
+    </article>
+  );
+}
+
+export function VaccinesPanel({ pet }: { pet: Pet }) {
+  const { t, locale } = useApp();
+  const list = useLoad(() => api.vaccinations(pet.id), [pet.id]);
+  if (list.loading) return <Loading />;
+  const due = new Map(dueVaccines(list.data ?? []).map((d) => [d.name, d.state]));
+  return (
+    <>
+      <ErrorBox error={list.error} onRetry={list.reload} />
+      {list.data?.length === 0 && <Empty icon="syringe" text={t.noVaccines} />}
+      <div className="card list-card">
+        {list.data?.map((v) => {
+          const state = v.nextDueAt ? (due.get(v.vaccineName.he) ?? 'ok') : null;
+          return (
+            <div key={v.id} className="vaccine-row">
+              <span className="row-icon">
+                <Icon name="syringe" />
+              </span>
+              <span className="row-text">
+                <span className="row-title">{pick(v.vaccineName, locale)}</span>
+                <span className="row-sub">
+                  {t.givenOn}: {formatDate(v.administeredAt, locale)}
+                  {v.nextDueAt && ` · ${t.nextDue}: ${formatDate(v.nextDueAt, locale)}`}
+                </span>
+              </span>
+              {state && (
+                <span className={`pill ${state === 'overdue' ? 'danger' : state === 'soon' ? 'warn' : 'ok'}`}>
+                  {state === 'overdue' ? t.overdue : state === 'soon' ? t.dueSoon : t.upToDate}
+                </span>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    </>
+  );
+}
+
+function SharingPanel({ pet }: { pet: Pet }) {
+  const { t, locale, reloadPets } = useApp();
+  const grants = useLoad(() => api.grants(pet.id), [pet.id]);
+  const log = useLoad(() => api.accessLog(pet.id), [pet.id]);
+  const action = useAction();
+  const [query, setQuery] = useState('');
+  const results = useLoad(
+    () => (query.trim().length >= 2 ? api.searchClinics(query.trim()) : Promise.resolve([])),
+    [query],
+  );
+
+  const active = grants.data?.filter((g) => g.status === 'ACTIVE') ?? [];
+  const grantedIds = new Set(active.map((g) => g.clinic.id));
+
+  return (
+    <>
+      <div className="card toggle-card">
+        <div>
+          <strong>{t.emergencyAccessLabel}</strong>
+          <p className="muted small">{t.emergencyAccessHint}</p>
+        </div>
+        <label className="switch">
+          <input
+            type="checkbox"
+            checked={pet.emergencyAccessAllowed}
+            disabled={action.busy}
+            onChange={(e) =>
+              void action.run(async () => {
+                await api.updatePet(pet.id, { emergencyAccessAllowed: e.target.checked });
+                await reloadPets();
+              })
+            }
+          />
+          <span />
+        </label>
+      </div>
+      <ErrorBox error={action.error} />
+
+      <SectionTitle>{t.sharedWith}</SectionTitle>
+      {grants.loading && <Loading />}
+      <ErrorBox error={grants.error} onRetry={grants.reload} />
+      {!grants.loading && active.length === 0 && <p className="muted pad-y">{t.noShares}</p>}
+      <div className="card list-card">
+        {active.map((g) => (
+          <div key={g.id} className="vaccine-row">
+            <span className="row-icon">
+              <Icon name={g.kind === 'EMERGENCY' ? 'alert' : 'hospital'} />
+            </span>
+            <span className="row-text">
+              <span className="row-title">{pick(g.clinic.name, locale)}</span>
+              <span className="row-sub">
+                {g.kind === 'EMERGENCY' ? t.emergencyGrant : formatDate(g.createdAt, locale)}
+              </span>
+            </span>
+            {g.kind === 'OWNER' && (
+              <button
+                className="pill danger"
+                disabled={action.busy}
+                onClick={() =>
+                  void action.run(async () => {
+                    await api.revokeGrant(pet.id, g.id);
+                    grants.reload();
+                    log.reload();
+                  })
+                }
+              >
+                {t.revoke}
+              </button>
+            )}
+          </div>
+        ))}
+      </div>
+
+      <SectionTitle>{t.shareWithClinic}</SectionTitle>
+      <div className="search-box">
+        <Icon name="search" size={18} />
+        <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t.searchClinic} dir="auto" />
+      </div>
+      {query.trim().length >= 2 && (
+        <div className="card list-card">
+          {results.loading && <Loading />}
+          {results.data?.map((c) => (
+            <div key={c.id} className="vaccine-row">
+              <span className="row-text">
+                <span className="row-title" dir={c.display.name.dir}>
+                  {c.display.name.value}
+                </span>
+                <span className="row-sub">{c.display.city.value}</span>
+              </span>
+              {grantedIds.has(c.id) ? (
+                <span className="pill ok">
+                  <Icon name="check" size={14} />
+                </span>
+              ) : (
+                <button
+                  className="pill brand"
+                  disabled={action.busy}
+                  onClick={() =>
+                    void action.run(async () => {
+                      await api.grant(pet.id, c.id);
+                      setQuery('');
+                      grants.reload();
+                    })
+                  }
+                >
+                  {t.grantAccess}
+                </button>
+              )}
+            </div>
+          ))}
+          {results.data?.length === 0 && <p className="muted pad">{t.noClinics}</p>}
+        </div>
+      )}
+
+      <SectionTitle>
+        <Icon name="eye" size={18} /> {t.accessLog}
+      </SectionTitle>
+      {log.loading && <Loading />}
+      {log.data?.length === 0 && <p className="muted pad-y">{t.noAccessLog}</p>}
+      <div className="card list-card">
+        {log.data?.slice(0, 20).map((e, i) => (
+          <div key={i} className="log-row">
+            <span className="row-text">
+              <span className="row-title">
+                {e.actor?.role === 'OWNER' ? t.you : (e.actor?.name ?? e.actor?.role)}
+                {e.clinic && <span className="muted"> · {pick(e.clinic.name, locale)}</span>}
+              </span>
+              <span className="row-sub">
+                {e.action} · {formatDateTime(e.at, locale)}
+              </span>
+            </span>
+            {e.outcome === 'DENIED' && <span className="pill danger">{t.denied}</span>}
+          </div>
+        ))}
+      </div>
+    </>
+  );
+}
