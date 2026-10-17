@@ -79,6 +79,10 @@ model User {
   chatsAsA        Conversation[]      @relation("ConversationUserA")
   chatsAsB        Conversation[]      @relation("ConversationUserB")
   messagesSent    Message[]           @relation("MessageSender")
+  groupsJoined    ChatGroupMember[]
+  groupMessages   ChatGroupMessage[]
+  storeOrders     StoreOrder[]
+  aiChats         AiConversation[]
 }
 
 model RefreshToken {
@@ -121,6 +125,7 @@ enum ConsentType {
   PRIVACY_POLICY
   MEDICAL_DATA_PROCESSING
   MARKETING
+  AI_ASSISTANT // sending a pet's profile and medical record to the AI provider
 }
 
 // Append-only consent ledger: latest row per (user, type) is the current state.
@@ -191,19 +196,24 @@ model Pet {
   dobIsEstimate          Boolean       @default(false)
   microchipNumber        String?       @unique // ISO 11784/11785, 15 digits
   photoKey               String? // S3 object key; served via signed URL only
+  // Owner's answers for the AI assistant: activity, home, diet, notes. Not medical data.
+  lifestyle              Json?
   // Owner may opt the pet out of vets' emergency (break-glass) access.
   emergencyAccessAllowed Boolean       @default(true)
   createdAt              DateTime      @default(now()) @db.Timestamptz
   updatedAt              DateTime      @updatedAt @db.Timestamptz
   deletedAt              DateTime?     @db.Timestamptz
 
-  dataKey      PetDataKey?
-  accessGrants PetAccessGrant[]
-  visits       Visit[]
-  vaccinations Vaccination[]
-  lostReports  LostPetReport[]
-  memberships  Membership[]
-  sponsorships Sponsorship[]
+  dataKey       PetDataKey?
+  accessGrants  PetAccessGrant[]
+  visits        Visit[]
+  vaccinations  Vaccination[]
+  lostReports   LostPetReport[]
+  aiChats       AiConversation[]
+  weights       PetWeight[]
+  careReminders CareReminder[]
+  memberships   Membership[]
+  sponsorships  Sponsorship[]
 
   @@index([ownerId])
   @@index([organizationId])
@@ -1004,4 +1014,229 @@ model StoredObject {
   sizeBytes   Int
   body        Bytes
   createdAt   DateTime @default(now()) @db.Timestamptz
+}
+
+// ---------------------------------------------------------------------------
+// Group chats: community groups and dog-park chats
+// ---------------------------------------------------------------------------
+
+enum GroupKind {
+  COMMUNITY // created by users, open to everyone
+  DOG_PARK // one per dog park, found by distance
+}
+
+model ChatGroup {
+  id            String    @id @db.Uuid
+  kind          GroupKind
+  name          String
+  description   String?
+  citySlug      String?
+  lat           Float? // dog parks
+  lng           Float?
+  createdById   String?   @db.Uuid
+  lastMessageAt DateTime? @db.Timestamptz
+  createdAt     DateTime  @default(now()) @db.Timestamptz
+
+  members  ChatGroupMember[]
+  messages ChatGroupMessage[]
+
+  @@index([kind, lastMessageAt(sort: Desc)])
+}
+
+model ChatGroupMember {
+  groupId    String    @db.Uuid
+  group      ChatGroup @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  userId     String    @db.Uuid
+  user       User      @relation(fields: [userId], references: [id])
+  joinedAt   DateTime  @default(now()) @db.Timestamptz
+  lastReadAt DateTime? @db.Timestamptz
+
+  @@id([groupId, userId])
+  @@index([userId])
+}
+
+model ChatGroupMessage {
+  id        String    @id @db.Uuid
+  groupId   String    @db.Uuid
+  group     ChatGroup @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  senderId  String    @db.Uuid
+  sender    User      @relation(fields: [senderId], references: [id])
+  body      String
+  createdAt DateTime  @default(now()) @db.Timestamptz
+  deletedAt DateTime? @db.Timestamptz
+
+  @@index([groupId, id])
+  @@index([senderId])
+}
+
+// ---------------------------------------------------------------------------
+// Store
+// ---------------------------------------------------------------------------
+
+enum ProductCategory {
+  FOOD
+  TREATS
+  TOYS
+  HEALTH
+  GROOMING
+  ACCESSORIES
+  BEDS
+}
+
+/// Prices include VAT, in agorot.
+model Product {
+  id          String          @id @db.Uuid
+  sku         String          @unique
+  name        Json // LocalizedText
+  description Json // LocalizedText
+  category    ProductCategory
+  species     Species[] // empty = suits every pet
+  priceAgorot Int
+  stock       Int             @default(0)
+  active      Boolean         @default(true)
+  createdAt   DateTime        @default(now()) @db.Timestamptz
+
+  orderItems StoreOrderItem[]
+
+  @@index([category])
+}
+
+enum StoreOrderStatus {
+  PENDING_PAYMENT
+  PAID
+  CANCELLED
+}
+
+model StoreOrder {
+  id             String           @id @db.Uuid
+  userId         String           @db.Uuid
+  user           User             @relation(fields: [userId], references: [id])
+  status         StoreOrderStatus @default(PENDING_PAYMENT)
+  subtotalAgorot Int
+  shippingAgorot Int
+  totalAgorot    Int
+  vatAgorot      Int // included in the total
+  shipping       Json // name, phone, street, city, notes
+  paymentId      String?
+  createdAt      DateTime         @default(now()) @db.Timestamptz
+  paidAt         DateTime?        @db.Timestamptz
+
+  items StoreOrderItem[]
+
+  @@index([userId, createdAt(sort: Desc)])
+}
+
+model StoreOrderItem {
+  id              String     @id @db.Uuid
+  orderId         String     @db.Uuid
+  order           StoreOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  productId       String     @db.Uuid
+  product         Product    @relation(fields: [productId], references: [id])
+  name            Json // snapshot at purchase
+  unitPriceAgorot Int
+  quantity        Int
+
+  @@index([orderId])
+}
+
+// ---------------------------------------------------------------------------
+// Trainers directory
+// ---------------------------------------------------------------------------
+
+model Trainer {
+  id              String   @id @db.Uuid
+  name            String
+  citySlug        String
+  lat             Float
+  lng             Float
+  phone           String
+  email           String?
+  specialties     String[] // codes: PUPPY, OBEDIENCE, BEHAVIOR, AGILITY, REACTIVITY, CATS
+  bio             Json? // LocalizedText
+  priceFromAgorot Int?
+  homeVisits      Boolean  @default(false)
+  createdAt       DateTime @default(now()) @db.Timestamptz
+
+  @@index([citySlug])
+}
+
+// ---------------------------------------------------------------------------
+// AI assistant (opt-in; see consent AI_ASSISTANT)
+// ---------------------------------------------------------------------------
+
+/// One conversation per pet and owner. Message text is encrypted with the
+/// pet's data key (it discusses the medical record), so crypto-shredding the
+/// pet also erases its AI history.
+model AiConversation {
+  id        String   @id @db.Uuid
+  petId     String   @db.Uuid
+  pet       Pet      @relation(fields: [petId], references: [id])
+  userId    String   @db.Uuid
+  user      User     @relation(fields: [userId], references: [id])
+  createdAt DateTime @default(now()) @db.Timestamptz
+  updatedAt DateTime @updatedAt @db.Timestamptz
+
+  messages AiMessage[]
+
+  @@unique([petId, userId])
+}
+
+enum AiRole {
+  USER
+  ASSISTANT
+}
+
+model AiMessage {
+  id             String         @id @db.Uuid
+  conversationId String         @db.Uuid
+  conversation   AiConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  role           AiRole
+  kind           String         @default("chat") // chat | insights
+  contentEnc     Bytes
+  createdAt      DateTime       @default(now()) @db.Timestamptz
+
+  @@index([conversationId, id])
+}
+
+// ---------------------------------------------------------------------------
+// Owner care log: weight entries and recurring care reminders
+// ---------------------------------------------------------------------------
+
+/// Weights the owner records at home (visit weights stay on the visit).
+model PetWeight {
+  id         String   @id @db.Uuid
+  petId      String   @db.Uuid
+  pet        Pet      @relation(fields: [petId], references: [id], onDelete: Cascade)
+  grams      Int
+  measuredAt DateTime @db.Date
+  createdAt  DateTime @default(now()) @db.Timestamptz
+
+  @@index([petId, measuredAt])
+}
+
+enum CareKind {
+  MEDICATION
+  FLEA_TICK
+  DEWORMING
+  GROOMING
+  NAILS
+  DENTAL
+  OTHER
+}
+
+/// A recurring (or one-off, everyDays = null) care task with its next due date.
+model CareReminder {
+  id         String    @id @db.Uuid
+  petId      String    @db.Uuid
+  pet        Pet       @relation(fields: [petId], references: [id], onDelete: Cascade)
+  kind       CareKind
+  title      String
+  notes      String?
+  everyDays  Int?
+  nextDueAt  DateTime  @db.Date
+  lastDoneAt DateTime? @db.Date
+  active     Boolean   @default(true)
+  createdAt  DateTime  @default(now()) @db.Timestamptz
+
+  @@index([petId, nextDueAt])
 }

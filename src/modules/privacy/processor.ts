@@ -19,7 +19,7 @@ export async function buildExport(deps: Pick<Deps, 'db' | 'cipher' | 'mailer' | 
     include: {
       consents: { orderBy: { createdAt: 'asc' } },
       vetProfile: true,
-      pets: { orderBy: { createdAt: 'asc' } },
+      pets: { orderBy: { createdAt: 'asc' }, include: { weights: true, careReminders: true } },
       dataRequests: { orderBy: { createdAt: 'asc' } },
       clinicRoles: { orderBy: { createdAt: 'asc' } },
       notifications: { orderBy: { createdAt: 'asc' } },
@@ -31,6 +31,10 @@ export async function buildExport(deps: Pick<Deps, 'db' | 'cipher' | 'mailer' | 
       posts: { where: { deletedAt: null }, orderBy: { createdAt: 'asc' } },
       comments: { where: { deletedAt: null }, orderBy: { createdAt: 'asc' } },
       messagesSent: { where: { deletedAt: null }, orderBy: { createdAt: 'asc' } },
+      groupMessages: { where: { deletedAt: null }, orderBy: { createdAt: 'asc' } },
+      groupsJoined: { include: { group: { select: { name: true, kind: true } } } },
+      storeOrders: { include: { items: true }, orderBy: { createdAt: 'asc' } },
+      aiChats: { include: { messages: { orderBy: { id: 'asc' } } } },
     },
   });
   const petIds = user.pets.map((p) => p.id);
@@ -98,6 +102,17 @@ export async function buildExport(deps: Pick<Deps, 'db' | 'cipher' | 'mailer' | 
       dobIsEstimate: p.dobIsEstimate,
       microchipNumber: p.microchipNumber,
       hasPhoto: p.photoKey !== null,
+      lifestyle: p.lifestyle,
+      weights: p.weights.map((w) => ({ grams: w.grams, measuredAt: w.measuredAt })),
+      careReminders: p.careReminders.map(({ kind, title, notes, everyDays, nextDueAt, lastDoneAt, active }) => ({
+        kind,
+        title,
+        notes,
+        everyDays,
+        nextDueAt,
+        lastDoneAt,
+        active,
+      })),
       createdAt: p.createdAt,
       deletedAt: p.deletedAt,
     })),
@@ -110,6 +125,37 @@ export async function buildExport(deps: Pick<Deps, 'db' | 'cipher' | 'mailer' | 
       body,
       createdAt,
     })),
+    groups: user.groupsJoined.map((m) => ({
+      groupId: m.groupId,
+      name: m.group.name,
+      kind: m.group.kind,
+      joinedAt: m.joinedAt,
+    })),
+    groupMessages: user.groupMessages.map(({ id, groupId, body, createdAt }) => ({ id, groupId, body, createdAt })),
+    storeOrders: user.storeOrders.map((o) => ({
+      id: o.id,
+      status: o.status,
+      totalAgorot: o.totalAgorot,
+      shipping: o.shipping,
+      items: o.items.map((i) => ({ name: i.name, unitPriceAgorot: i.unitPriceAgorot, quantity: i.quantity })),
+      createdAt: o.createdAt,
+      paidAt: o.paidAt,
+    })),
+    aiAssistant: await Promise.all(
+      user.aiChats.map(async (c) => ({
+        petId: c.petId,
+        messages: await Promise.all(
+          c.messages.map(async (m) => ({
+            role: m.role,
+            kind: m.kind,
+            content: await deps.cipher
+              .decrypt({ petId: c.petId, field: 'AiMessage.content', recordId: m.id }, m.contentEnc)
+              .catch(() => null), // the pet's key was shredded
+            createdAt: m.createdAt,
+          })),
+        ),
+      })),
+    ),
     memberships: user.membershipsPaid.map((m) => ({
       petId: m.petId,
       plan: m.plan.code,
@@ -223,6 +269,20 @@ export async function eraseUser(
     db.comment.updateMany({ where: { authorId: userId, deletedAt: null }, data: { deletedAt: new Date(), body: '' } }),
     // Private messages they sent are scrubbed the same way.
     db.message.updateMany({ where: { senderId: userId, deletedAt: null }, data: { deletedAt: new Date(), body: '' } }),
+    // Group messages too, and they leave every group.
+    db.chatGroupMessage.updateMany({
+      where: { senderId: userId, deletedAt: null },
+      data: { deletedAt: new Date(), body: '' },
+    }),
+    db.chatGroupMember.deleteMany({ where: { userId } }),
+    // AI conversations are deleted outright.
+    db.aiConversation.deleteMany({ where: { userId } }),
+    // The home care log goes with the pets.
+    db.petWeight.deleteMany({ where: { pet: { ownerId: userId } } }),
+    db.careReminder.deleteMany({ where: { pet: { ownerId: userId } } }),
+    // Store orders keep amounts (tax records) but lose the address; unpaid ones are cancelled.
+    db.storeOrder.updateMany({ where: { userId, status: 'PENDING_PAYMENT' }, data: { status: 'CANCELLED' } }),
+    db.storeOrder.updateMany({ where: { userId }, data: { shipping: { erased: true } } }),
   ]);
   await db.$transaction([
     db.refreshToken.deleteMany({ where: { userId } }),

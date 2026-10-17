@@ -86,7 +86,11 @@ export function createUsersService({ db, config }: Deps) {
       }));
     },
 
-    async recordConsent(userId: string, type: 'MEDICAL_DATA_PROCESSING' | 'MARKETING', granted: boolean) {
+    async recordConsent(
+      userId: string,
+      type: 'MEDICAL_DATA_PROCESSING' | 'MARKETING' | 'AI_ASSISTANT',
+      granted: boolean,
+    ) {
       const row = await db.consent.create({
         data: {
           id: newId(),

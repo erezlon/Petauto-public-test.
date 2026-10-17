@@ -42,7 +42,13 @@ export const UpdateMeBody = z
     description: 'E-mail changes are not supported in the MVP.',
   });
 
-export const ConsentTypeSchema = z.enum(['TERMS_OF_SERVICE', 'PRIVACY_POLICY', 'MEDICAL_DATA_PROCESSING', 'MARKETING']);
+export const ConsentTypeSchema = z.enum([
+  'TERMS_OF_SERVICE',
+  'PRIVACY_POLICY',
+  'MEDICAL_DATA_PROCESSING',
+  'MARKETING',
+  'AI_ASSISTANT',
+]);
 
 export const ConsentSchema = z
   .object({
@@ -55,7 +61,7 @@ export const ConsentSchema = z
 
 export const ConsentUpdateBody = z
   .object({
-    type: z.enum(['MEDICAL_DATA_PROCESSING', 'MARKETING']),
+    type: z.enum(['MEDICAL_DATA_PROCESSING', 'MARKETING', 'AI_ASSISTANT']),
     granted: z.boolean(),
   })
   .meta({

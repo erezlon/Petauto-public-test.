@@ -61,6 +61,11 @@ const EnvSchema = z
     // A finder who never sets up payouts: the owner is refunded this long after the release was due.
     REWARD_UNCLAIMED_REFUND_DAYS: z.coerce.number().int().min(1).max(365).default(60),
 
+    // AI assistant (owner opt-in). Off unless a key is set.
+    ANTHROPIC_API_KEY: z.string().optional(),
+    AI_MODEL: z.string().default('claude-opus-5-5'),
+    AI_DAILY_MESSAGES_PER_USER: z.coerce.number().int().positive().default(60),
+
     // Growth: Apollo.io company enrichment for clinic outreach (isolated module).
     GROWTH_APOLLO_ENABLED: bool.default(false),
     APOLLO_API_KEY: z.string().optional(),

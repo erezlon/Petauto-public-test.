@@ -73,6 +73,26 @@ const messages = {
     en: 'An external service is unavailable',
     ar: 'خدمة خارجية غير متاحة حاليًا',
   },
+  ai_unavailable: {
+    he: 'העוזר החכם עדיין לא הופעל בשרת הזה',
+    en: 'The AI assistant is not switched on for this server yet',
+    ar: 'المساعد الذكي غير مفعّل على هذا الخادم بعد',
+  },
+  ai_consent_required: {
+    he: 'כדי להשתמש בעוזר החכם יש לאשר שליחת פרטי החיה והתיק הרפואי לספק הבינה המלאכותית',
+    en: "To use the assistant, allow sending your pet's profile and medical record to the AI provider",
+    ar: 'لاستخدام المساعد، اسمح بإرسال ملف حيوانك وسجله الطبي إلى مزوّد الذكاء الاصطناعي',
+  },
+  ai_declined: {
+    he: 'העוזר לא יכול לעזור בבקשה הזו. במקרה של ספק, פנו לווטרינר.',
+    en: "The assistant can't help with that request. If in doubt, contact a vet.",
+    ar: 'لا يستطيع المساعد المساعدة في هذا الطلب. عند الشك، تواصل مع طبيب بيطري.',
+  },
+  out_of_stock: {
+    he: 'אחד המוצרים אזל מהמלאי',
+    en: 'One of the products is out of stock',
+    ar: 'أحد المنتجات نفد من المخزون',
+  },
   internal_error: {
     he: 'אירעה שגיאה פנימית',
     en: 'Something went wrong',
