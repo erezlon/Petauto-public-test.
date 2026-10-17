@@ -123,6 +123,13 @@ Some things to try:
 
 Live keys are refused in `DEMO_MODE`.
 
+**AI pet assistant (paid per use).** The assistant is off until you add an
+Anthropic API key. In Render → Environment, add `ANTHROPIC_API_KEY=sk-ant-…`
+(from console.anthropic.com). Optional: `AI_MODEL` (default `claude-opus-5-5`)
+and `AI_DAILY_MESSAGES_PER_USER` (default 60). Each insight or answer is a paid
+API call, so set a spending limit in the Anthropic console. Without the key the
+app shows "not switched on for this server yet".
+
 **Keep it awake.** A free uptime monitor (for example UptimeRobot) can call
 `/healthz` every 10 minutes. That avoids the cold start, but uses Render's 750
 free hours a month: enough for one always-on service.

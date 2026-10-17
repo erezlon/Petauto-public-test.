@@ -19,28 +19,28 @@ const PARKS = [
     city: 'tel-aviv-yafo',
     lat: 32.0985,
     lng: 34.8085,
-    d: 'Yarkon Park, next to the Rowing Club',
+    d: 'פארק הירקון, ליד מועדון החתירה',
   },
   {
     name: 'גינת כלבים מאיר דיזנגוף',
     city: 'tel-aviv-yafo',
     lat: 32.0776,
     lng: 34.7739,
-    d: 'Meir Park, King George St.',
+    d: 'גן מאיר, רחוב המלך ג׳ורג׳',
   },
-  { name: 'גינת כלבים נמל תל אביב', city: 'tel-aviv-yafo', lat: 32.1, lng: 34.7745, d: 'North of the port promenade' },
-  { name: 'גינת כלבים גן סאקר', city: 'jerusalem', lat: 31.7845, lng: 35.2075, d: 'Sacher Park, Jerusalem' },
-  { name: 'גינת כלבים המושבה הגרמנית', city: 'jerusalem', lat: 31.7638, lng: 35.2188, d: 'Emek Refaim, Jerusalem' },
-  { name: 'גינת כלבים גן הזיכרון חיפה', city: 'haifa', lat: 32.8166, lng: 34.9935, d: 'Carmel, Haifa' },
-  { name: 'גינת כלבים פארק הכט', city: 'haifa', lat: 32.8285, lng: 35.0255, d: 'Hecht Park, Haifa bay' },
+  { name: 'גינת כלבים נמל תל אביב', city: 'tel-aviv-yafo', lat: 32.1, lng: 34.7745, d: 'צפונית לטיילת הנמל' },
+  { name: 'גינת כלבים גן סאקר', city: 'jerusalem', lat: 31.7845, lng: 35.2075, d: 'גן סאקר, ירושלים' },
+  { name: 'גינת כלבים המושבה הגרמנית', city: 'jerusalem', lat: 31.7638, lng: 35.2188, d: 'עמק רפאים, ירושלים' },
+  { name: 'גינת כלבים גן הזיכרון חיפה', city: 'haifa', lat: 32.8166, lng: 34.9935, d: 'הכרמל, חיפה' },
+  { name: 'גינת כלבים פארק הכט', city: 'haifa', lat: 32.8285, lng: 35.0255, d: 'פארק הכט, מפרץ חיפה' },
 ];
 
 const COMMUNITIES = [
-  { name: 'גולדנים בישראל', description: 'Golden retriever owners: tips, meetups and photos' },
-  { name: 'חתולי דירה', description: 'Indoor cats: enrichment, food and litter talk' },
+  { name: 'גולדנים בישראל', description: 'בעלי גולדן רטריבר: טיפים, מפגשים ותמונות' },
+  { name: 'חתולי דירה', description: 'חתולי בית: העשרה, מזון וארגז חול' },
   { name: 'Adopted & loved', description: 'For everyone who adopted from a shelter or rescue' },
-  { name: 'גורים ראשונים', description: 'First puppy? Ask anything about training, sleep and vaccines' },
-  { name: 'هواة الطيور', description: 'Bird keepers: parrots, budgies and canaries' },
+  { name: 'גורים ראשונים', description: 'גור ראשון? שאלו הכול על אילוף, שינה וחיסונים' },
+  { name: 'هواة الطيور', description: 'لمحبي الببغاوات والبادجي والكناري' },
 ];
 
 type P = {
@@ -383,6 +383,36 @@ const PRODUCTS: P[] = [
   },
 ];
 
+const AR_DESCRIPTIONS: Record<string, string> = {
+  'FD-DOG-ADULT-12': 'دجاج وأرز، بدون ألوان صناعية',
+  'FD-DOG-PUPPY-3': 'للجراء حتى عمر سنة، حبيبات صغيرة',
+  'FD-CAT-ADULT-4': 'بالسلمون، لفرو صحي',
+  'FD-CAT-WET-12': 'نكهات متنوعة بالصلصة',
+  'FD-RAB-HAY-1': 'للأرانب والقوارض',
+  'FD-BIRD-SEED-1': 'مع فواكه مجففة',
+  'TR-DOG-DENTAL': 'تساعد على تقليل الجير',
+  'TR-DOG-TRAIN': 'طرية وبحجم لقمة',
+  'TR-CAT-CREAMY': 'تونة، بدون حبوب',
+  'TY-DOG-ROPE': 'قطن مجدول، 40 سم',
+  'TY-DOG-BALL': 'تطفو على الماء وآمنة للمضغ',
+  'TY-DOG-PUZZLE': 'تبطئ الأكل وتشغله',
+  'TY-CAT-WAND': 'مع جرس',
+  'TY-CAT-SCRATCH': 'سيزال طبيعي',
+  'HL-FLEA-DOG': '3 أمبولات، 10–25 كغ. استشر الطبيب البيطري أولًا',
+  'HL-FLEA-CAT': '3 أمبولات. استشر الطبيب البيطري أولًا',
+  'HL-JOINT': 'جلوكوزامين وكوندرويتين، 60 قرصًا',
+  'GR-SHAMPOO': 'بالشوفان، بدون عطر',
+  'GR-BRUSH': 'للكلاب والقطط',
+  'GR-NAILS': 'مع حاجز أمان',
+  'AC-HARNESS': 'عاكس للضوء، مقاسات S–XL',
+  'AC-LEASH': 'نايلون مجدول، مقبض مبطن',
+  'AC-TAG': 'فولاذ مقاوم للصدأ، حفر مجاني',
+  'AC-CARRIER': 'معتمدة للطيران، حتى 8 كغ',
+  'AC-LITTER': 'قليل الغبار',
+  'BD-DOG-M': 'إسفنج ذكي، غطاء قابل للغسل',
+  'BD-CAT-CAVE': 'لباد صوف ناعم',
+};
+
 const TRAINERS = [
   {
     name: 'Dana Shamir',
@@ -450,14 +480,15 @@ const TRAINERS = [
 export async function seedExtras({ db }: Pick<Deps, 'db'>, p: People) {
   let products = 0;
   for (const x of PRODUCTS) {
+    const description = { he: x.dHe, en: x.dEn, ar: AR_DESCRIPTIONS[x.sku] ?? x.dEn };
     const r = await db.product.upsert({
       where: { sku: x.sku },
-      update: {},
+      update: { description },
       create: {
         id: newId(),
         sku: x.sku,
         name: { he: x.he, en: x.en, ar: x.ar },
-        description: { he: x.dHe, en: x.dEn },
+        description,
         category: x.cat,
         species: x.species,
         priceAgorot: x.price,

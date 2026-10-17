@@ -75,6 +75,112 @@ export interface Visit {
   contentAvailable: boolean;
   vaccinations: Vaccination[];
 }
+export interface ChatGroup {
+  id: string;
+  kind: 'COMMUNITY' | 'DOG_PARK';
+  name: string;
+  description: string | null;
+  citySlug: string | null;
+  location: { lat: number; lng: number } | null;
+  distanceKm: number | null;
+  memberCount: number;
+  joined: boolean;
+  unreadCount: number;
+  lastMessageAt: string | null;
+}
+export interface GroupMessage {
+  id: string;
+  body: string;
+  deleted: boolean;
+  dir: 'rtl' | 'ltr';
+  mine: boolean;
+  author: { id: string; displayName: string };
+  createdAt: string;
+}
+export type ProductCategory = 'FOOD' | 'TREATS' | 'TOYS' | 'HEALTH' | 'GROOMING' | 'ACCESSORIES' | 'BEDS';
+export interface Product {
+  id: string;
+  sku: string;
+  name: string;
+  description: string;
+  dir: 'rtl' | 'ltr';
+  category: ProductCategory;
+  species: Species[];
+  price: Money;
+  inStock: boolean;
+  stock: number;
+}
+export interface Shipping {
+  name: string;
+  phone: string;
+  street: string;
+  city: string;
+  notes?: string;
+}
+export interface StoreOrder {
+  id: string;
+  status: 'PENDING_PAYMENT' | 'PAID' | 'CANCELLED';
+  items: { productId: string; name: string; unitPrice: Money; quantity: number }[];
+  subtotal: Money;
+  shippingFee: Money;
+  total: Money;
+  vatIncluded: Money;
+  shipping: Shipping;
+  createdAt: string;
+  paidAt: string | null;
+}
+export interface Trainer {
+  id: string;
+  name: string;
+  citySlug: string;
+  distanceKm: number;
+  phone: string;
+  email: string | null;
+  specialties: string[];
+  bio: string | null;
+  priceFrom: Money | null;
+  homeVisits: boolean;
+}
+export interface Insights {
+  summary: string;
+  breedNotes: string[];
+  healthWatch: { title: string; detail: string; urgency: 'routine' | 'soon' | 'urgent' }[];
+  lifestyleTips: string[];
+  nextSteps: { title: string; when: string }[];
+}
+export interface AiMessage {
+  id: string;
+  role: 'USER' | 'ASSISTANT';
+  kind: 'chat' | 'insights';
+  text: string;
+  insights: Insights | null;
+  createdAt: string;
+}
+export interface Lifestyle {
+  activity?: 'LOW' | 'MODERATE' | 'HIGH';
+  home?: 'APARTMENT' | 'HOUSE' | 'HOUSE_WITH_YARD' | 'FARM';
+  diet?: 'DRY' | 'WET' | 'MIXED' | 'RAW' | 'HOMEMADE';
+  walksPerDay?: number;
+  hoursAlonePerDay?: number;
+  livesWith?: ('CHILDREN' | 'DOGS' | 'CATS' | 'OTHER_PETS')[];
+  notes?: string;
+}
+export interface Weight {
+  id: string;
+  kg: number;
+  measuredAt: string;
+}
+export type CareKind = 'MEDICATION' | 'FLEA_TICK' | 'DEWORMING' | 'GROOMING' | 'NAILS' | 'DENTAL' | 'OTHER';
+export interface CareReminder {
+  id: string;
+  kind: CareKind;
+  title: string;
+  notes: string | null;
+  everyDays: number | null;
+  nextDueAt: string;
+  lastDoneAt: string | null;
+  overdue: boolean;
+}
 export interface NearbyClinic {
   id: string;
   display: { name: DisplayText; address: DisplayText; city: DisplayText };
@@ -474,4 +580,61 @@ export const api = {
   markRead: (id: string) => request<void>('POST', `/v1/conversations/${id}/read`),
   setBlocked: (id: string, blocked: boolean) =>
     request<Conversation>('POST', `/v1/conversations/${id}/${blocked ? 'block' : 'unblock'}`),
+
+  // Groups and dog parks
+  groups: (q: { kind?: 'COMMUNITY' | 'DOG_PARK'; q?: string; lat?: number; lng?: number; radiusKm?: number } = {}) =>
+    items(request<{ items: ChatGroup[] }>('GET', `/v1/groups${qs(q)}`)),
+  myGroups: () => request<{ items: ChatGroup[]; unreadTotal: number }>('GET', '/v1/me/groups'),
+  group: (id: string) => request<ChatGroup>('GET', `/v1/groups/${id}`),
+  createGroup: (name: string, description?: string) =>
+    request<ChatGroup>('POST', '/v1/groups', { name, ...(description ? { description } : {}) }),
+  joinGroup: (id: string) => request<ChatGroup>('POST', `/v1/groups/${id}/join`),
+  leaveGroup: (id: string) => request<void>('POST', `/v1/groups/${id}/leave`),
+  groupMessages: (id: string, after?: string) =>
+    request<{ items: GroupMessage[]; hasMore: boolean }>('GET', `/v1/groups/${id}/messages${qs({ after, limit: 50 })}`),
+  sendToGroup: (id: string, body: string) => request<GroupMessage>('POST', `/v1/groups/${id}/messages`, { body }),
+  readGroup: (id: string) => request<void>('POST', `/v1/groups/${id}/read`),
+  deleteGroupMessage: (id: string, messageId: string) =>
+    request<void>('DELETE', `/v1/groups/${id}/messages/${messageId}`),
+
+  // Store
+  products: (q: { species?: Species; category?: ProductCategory; q?: string } = {}) =>
+    request<{ items: Product[]; freeShippingFrom: Money; shippingFee: Money; testMode: boolean }>(
+      'GET',
+      `/v1/store/products${qs(q)}`,
+    ),
+  placeOrder: (lines: { productId: string; quantity: number }[], shipping: Shipping) =>
+    request<{ order: StoreOrder; clientSecret: string; testMode: boolean }>('POST', '/v1/store/orders', {
+      items: lines,
+      shipping,
+    }),
+  testPay: (id: string) => request<StoreOrder>('POST', `/v1/store/orders/${id}/test-pay`),
+  cancelOrder: (id: string) => request<StoreOrder>('POST', `/v1/store/orders/${id}/cancel`),
+  myOrders: () => items(request<{ items: StoreOrder[] }>('GET', '/v1/me/orders')),
+
+  // Trainers
+  trainersNear: (lat: number, lng: number, specialty?: string) =>
+    items(request<{ items: Trainer[] }>('GET', `/v1/trainers/near${qs({ lat, lng, radiusKm: 60, specialty })}`)),
+
+  // AI assistant
+  assistant: (petId: string) =>
+    request<{ available: boolean; consented: boolean; messages: AiMessage[] }>('GET', `/v1/pets/${petId}/assistant`),
+  insights: (petId: string) => request<AiMessage>('POST', `/v1/pets/${petId}/assistant/insights`),
+  ask: (petId: string, text: string) =>
+    request<{ question: AiMessage; answer: AiMessage }>('POST', `/v1/pets/${petId}/assistant/messages`, { text }),
+  clearAssistant: (petId: string) => request<void>('DELETE', `/v1/pets/${petId}/assistant`),
+  consents: () => items(request<{ items: { type: string; granted: boolean }[] }>('GET', '/v1/me/consents')),
+  setAiConsent: (granted: boolean) => request<unknown>('POST', '/v1/me/consents', { type: 'AI_ASSISTANT', granted }),
+  lifestyle: (petId: string) => request<Lifestyle>('GET', `/v1/pets/${petId}/lifestyle`),
+  setLifestyle: (petId: string, l: Lifestyle) => request<Lifestyle>('PUT', `/v1/pets/${petId}/lifestyle`, l),
+
+  // Care log
+  weights: (petId: string) => items(request<{ items: Weight[] }>('GET', `/v1/pets/${petId}/weights`)),
+  addWeight: (petId: string, kg: number) => request<Weight>('POST', `/v1/pets/${petId}/weights`, { kg }),
+  deleteWeight: (petId: string, id: string) => request<void>('DELETE', `/v1/pets/${petId}/weights/${id}`),
+  care: (petId: string) => items(request<{ items: CareReminder[] }>('GET', `/v1/pets/${petId}/care`)),
+  addCare: (petId: string, c: { kind: CareKind; title: string; everyDays?: number; nextDueAt: string }) =>
+    request<CareReminder>('POST', `/v1/pets/${petId}/care`, c),
+  careDone: (petId: string, id: string) => request<CareReminder | null>('POST', `/v1/pets/${petId}/care/${id}/done`),
+  deleteCare: (petId: string, id: string) => request<void>('DELETE', `/v1/pets/${petId}/care/${id}`),
 };

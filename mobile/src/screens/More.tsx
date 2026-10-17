@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { api, settings, type Plan, type Sex, type Species } from '../api';
 import { useApp } from '../ctx';
-import { LOCALES, pick, type Strings } from '../i18n';
+import { LOCALES, pick, type Strings, type TextKey } from '../i18n';
 import { Icon } from '../icons';
 import {
   ageText,
@@ -17,12 +17,14 @@ import {
   relTime,
   Row,
   SectionTitle,
-  SPECIES_EMOJI,
   useAction,
   useLoad,
   useObjectUrl,
 } from '../ui';
+import { PetArt } from '../petArt';
 import { Clinics, Emergency } from './Clinics';
+import { Orders } from './Store';
+import { Trainers } from './Trainers';
 
 export function More() {
   const { t, me, push, unread, logout, locale, setLocale } = useApp();
@@ -55,6 +57,12 @@ export function More() {
           title={t.notifications}
           onClick={() => push({ title: t.notifications, render: () => <Notifications /> })}
           end={unread.notifications > 0 ? <span className="count-badge">{unread.notifications}</span> : undefined}
+        />
+        <Row icon="bag" title={t.myOrders} onClick={() => push({ title: t.myOrders, render: () => <Orders /> })} />
+        <Row
+          icon="whistle"
+          title={t.trainers}
+          onClick={() => push({ title: t.trainers, render: () => <Trainers /> })}
         />
         <Row icon="shield" title={t.plans} onClick={() => push({ title: t.plans, render: () => <Plans /> })} />
         <Row
@@ -209,11 +217,8 @@ function MyPets() {
         {pets.map((p) => (
           <Row
             key={p.id}
-            title={
-              <span>
-                {SPECIES_EMOJI[p.species]} <span dir="auto">{p.name}</span>
-              </span>
-            }
+            lead={<PetAvatar species={p.species} photoUrl={p.photoUrl} size="sm" />}
+            title={<span dir="auto">{p.name}</span>}
             subtitle={[t[p.species], p.breed, ageText(p, t)].filter(Boolean).join(' · ')}
             onClick={() => {
               selectPet(p.id);
@@ -248,8 +253,11 @@ export function AddPet() {
   const preview = useObjectUrl(photo);
   const action = useAction();
 
+  const [photoMissing, setPhotoMissing] = useState(false);
+
   async function submit(e: FormEvent) {
     e.preventDefault();
+    if (!photo) return setPhotoMissing(true);
     const pet = await action.run(() =>
       api.createPet({
         name: form.name.trim(),
@@ -272,10 +280,21 @@ export function AddPet() {
   return (
     <div className="pad">
       <form className="card form" onSubmit={submit}>
-        <PhotoButton onPicked={setPhoto} className="photo-pick">
-          <span className="pet-avatar xl">{preview ? <img src={preview} alt="" /> : SPECIES_EMOJI[form.species]}</span>
+        <PhotoButton
+          onPicked={(p) => {
+            setPhoto(p);
+            setPhotoMissing(false);
+          }}
+          className={photoMissing ? 'photo-pick missing' : 'photo-pick'}
+        >
+          <span className="pet-avatar xl">
+            {preview ? <img src={preview} alt="" /> : <PetArt species={form.species} />}
+          </span>
           <span className="link small">
             <Icon name="camera" size={14} /> {preview ? t.changePhoto : t.addPhoto}
+          </span>
+          <span className={photoMissing ? 'small danger-text center' : 'muted tiny center'}>
+            {photoMissing ? t.photoRequired : t.photoHint}
           </span>
         </PhotoButton>
         <Field label={t.petName}>
@@ -292,7 +311,7 @@ export function AddPet() {
             <select value={form.species} onChange={(e) => setForm({ ...form, species: e.target.value as Species })}>
               {SPECIES.map((s) => (
                 <option key={s} value={s}>
-                  {SPECIES_EMOJI[s]} {t[s]}
+                  {t[s]}
                 </option>
               ))}
             </select>
@@ -368,7 +387,7 @@ function PlanCard({ plan, children }: { plan: Plan; children?: ReactNode }) {
       <div className="chips">
         {plan.species.map((s) => (
           <span key={s} className="pill">
-            {SPECIES_EMOJI[s]} {t[s]}
+            {t[s]}
           </span>
         ))}
         {plan.insured && <span className="pill brand-soft">{t.insuredBadge}</span>}
@@ -378,7 +397,7 @@ function PlanCard({ plan, children }: { plan: Plan; children?: ReactNode }) {
           <li key={c.serviceCategory}>
             <span className="cov-pct">{c.coveragePercent}%</span>
             <span className="row-text">
-              <span>{t[c.serviceCategory as keyof Strings] ?? c.serviceCategory}</span>
+              <span>{t[c.serviceCategory as TextKey] ?? c.serviceCategory}</span>
               <span className="muted tiny">
                 {[
                   c.perVisitDeductible.amountAgorot > 0 && `${t.deductible} ${money(c.perVisitDeductible, locale)}`,
@@ -494,7 +513,7 @@ export function Plans() {
                       <option value="">{t.choosePlanFor}</option>
                       {eligiblePets.map((p) => (
                         <option key={p.id} value={p.id}>
-                          {SPECIES_EMOJI[p.species]} {p.name}
+                          {p.name}
                         </option>
                       ))}
                     </select>
@@ -606,7 +625,7 @@ export function Notifications() {
               <Icon name={n.type.startsWith('REWARD') ? 'gift' : n.type === 'EMERGENCY_ACCESS' ? 'alert' : 'bell'} />
             </span>
             <span className="row-text">
-              <span className="row-title">{t[`n_${n.type}` as keyof Strings] ?? n.type}</span>
+              <span className="row-title">{t[`n_${n.type}` as TextKey] ?? n.type}</span>
               <span className="row-sub">{relTime(n.createdAt, locale)}</span>
             </span>
           </div>
@@ -620,6 +639,9 @@ export function Notifications() {
 function Privacy() {
   const { t, locale } = useApp();
   const requests = useLoad(() => api.dataRequests());
+  const aiConsent = useLoad(() =>
+    api.consents().then((c) => c.find((x) => x.type === 'AI_ASSISTANT')?.granted === true),
+  );
   const action = useAction();
   return (
     <div className="pad">
@@ -641,6 +663,29 @@ function Privacy() {
         <Icon name="download" size={18} /> {t.exportData}
       </button>
       <ErrorBox error={action.error} />
+      <div className="card list-card">
+        <Row
+          icon="sparkle"
+          title={aiConsent.data ? t.aiConsentOn : t.aiConsentOff}
+          subtitle={t.assistantDisclaimer}
+          end={
+            aiConsent.data !== undefined && (
+              <button
+                className={aiConsent.data ? 'btn small ghost' : 'btn small primary'}
+                disabled={action.busy}
+                onClick={() =>
+                  void action.run(async () => {
+                    await api.setAiConsent(!aiConsent.data);
+                    aiConsent.reload();
+                  })
+                }
+              >
+                {aiConsent.data ? t.withdraw : t.allow}
+              </button>
+            )
+          }
+        />
+      </div>
       <div className="card list-card">
         {requests.data
           ?.filter((r) => r.type === 'EXPORT')

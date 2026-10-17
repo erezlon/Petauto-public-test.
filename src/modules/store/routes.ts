@@ -71,7 +71,12 @@ export function registerStoreRoutes(api: ApiRouter, deps: Deps) {
       q: z.string().trim().min(1).max(60).optional(),
     }),
     status: 200,
-    response: z.object({ items: z.array(ProductSchema), freeShippingFrom: Money, shippingFee: Money }),
+    response: z.object({
+      items: z.array(ProductSchema),
+      freeShippingFrom: Money,
+      shippingFee: Money,
+      testMode: z.boolean().meta({ description: 'Payments are simulated (demo server)' }),
+    }),
     handler: ({ query, req }) => store.products(query, req.ctx.locale),
   });
 

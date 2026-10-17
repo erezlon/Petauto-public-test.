@@ -2,7 +2,7 @@ import { createContext, useContext, type ReactNode } from 'react';
 import type { Me, Pet } from './api';
 import { STRINGS, type Locale, type Strings } from './i18n';
 
-export type Tab = 'home' | 'medical' | 'community' | 'lost' | 'more';
+export type Tab = 'home' | 'medical' | 'store' | 'community' | 'more';
 
 /** A full-screen page pushed over the tabs (with a back button). */
 export interface Page {
@@ -20,7 +20,7 @@ export interface AppState {
   pet: Pet | null; // the selected pet ("family member")
   selectPet: (id: string) => void;
   reloadPets: () => Promise<void>;
-  unread: { messages: number; notifications: number };
+  unread: { messages: number; groups: number; notifications: number };
   refreshUnread: () => void;
   tab: Tab;
   setTab: (t: Tab) => void;

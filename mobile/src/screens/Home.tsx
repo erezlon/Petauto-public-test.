@@ -1,12 +1,34 @@
+import type { ReactNode } from 'react';
 import { api, type Membership } from '../api';
 import { useApp } from '../ctx';
 import { pick } from '../i18n';
 import { Icon, type IconName } from '../icons';
-import { formatDate, memberNo, PetAvatar, relTime, SectionTitle, useLoad } from '../ui';
-import { ChatList } from './Community';
+import { LogoMark } from '../Logo';
+import {
+  ErrorBox,
+  formatDate,
+  memberNo,
+  PetAvatar,
+  PhotoButton,
+  relTime,
+  SectionTitle,
+  useAction,
+  useLoad,
+} from '../ui';
+import { fmt } from '../i18nExtra';
+import { Assistant } from './Assistant';
+import { Care } from './Care';
+import { ChatList, openCommunity } from './Community';
+import { Trainers } from './Trainers';
 import { Clinics, Emergency } from './Clinics';
 import { dueVaccines, VaccinesPanel } from './Medical';
 import { AddPet, Notifications, Plans, Sponsor } from './More';
+
+/** Time-of-day greeting, in the user's language. */
+function greeting(t: { goodMorning: string; goodAfternoon: string; goodEvening: string }) {
+  const h = new Date().getHours();
+  return h < 12 ? t.goodMorning : h < 17 ? t.goodAfternoon : t.goodEvening;
+}
 
 export function Home() {
   const app = useApp();
@@ -19,20 +41,46 @@ export function Home() {
     );
     return lists.flatMap(({ pet: p, due }) => due.map((d) => ({ ...d, pet: p })));
   }, [pets.map((p) => p.id).join()]);
+  // Care tasks due within a week (or overdue), across all pets.
+  const care = useLoad(async () => {
+    const soon = new Date(Date.now() + 7 * 86_400_000).toISOString().slice(0, 10);
+    const lists = await Promise.all(pets.map(async (p) => ({ pet: p, items: await api.care(p.id).catch(() => []) })));
+    return lists.flatMap(({ pet: p, items }) =>
+      items.filter((c) => c.nextDueAt <= soon).map((c) => ({ ...c, pet: p })),
+    );
+  }, [pets.map((p) => p.id).join()]);
   const posts = useLoad(() => api.feed().then((r) => r.items.slice(0, 2)));
+  const careDone = useAction();
+  const markCareDone = (petId: string, id: string) =>
+    void careDone.run(() => api.careDone(petId, id)).then(care.reload);
+
+  const photo = useAction();
+  const uploadPhoto = (blob: Blob) =>
+    pet &&
+    void photo.run(async () => {
+      await api.setPetPhoto(pet.id, blob);
+      await app.reloadPets();
+    });
 
   const membership: Membership | undefined = memberships.data?.find(
     (m) => m.petId === pet?.id && (m.status === 'ACTIVE' || m.status === 'PENDING'),
   );
 
+  const forPet = (title: string, render: (p: NonNullable<typeof pet>) => ReactNode) => () =>
+    pet
+      ? push({ title: `${title} · ${pet.name}`, render: () => render(pet) })
+      : push({ title: t.addPet, render: () => <AddPet /> });
+
   const actions: { icon: IconName; label: string; onClick: () => void; tone?: string }[] = [
     { icon: 'file', label: t.actMedical, onClick: () => setTab('medical') },
+    { icon: 'syringe', label: t.actVaccines, onClick: forPet(t.vaccinations, (p) => <VaccinesPanel pet={p} />) },
     {
-      icon: 'syringe',
-      label: t.actVaccines,
-      onClick: () =>
-        pet && push({ title: `${t.vaccinations} · ${pet.name}`, render: () => <VaccinesPanel pet={pet} /> }),
+      icon: 'sparkle',
+      label: t.actAssistant,
+      tone: 'accent',
+      onClick: forPet(t.assistant, (p) => <Assistant pet={p} />),
     },
+    { icon: 'scale', label: t.actCare, onClick: forPet(t.care, (p) => <Care pet={p} />) },
     { icon: 'hospital', label: t.actClinics, onClick: () => push({ title: t.clinics, render: () => <Clinics /> }) },
     {
       icon: 'alert',
@@ -40,8 +88,10 @@ export function Home() {
       tone: 'danger',
       onClick: () => push({ title: t.emergencyTitle, render: () => <Emergency /> }),
     },
-    { icon: 'search', label: t.actLost, onClick: () => setTab('lost') },
-    { icon: 'chat', label: t.actChat, onClick: () => push({ title: t.messages, render: () => <ChatList /> }) },
+    { icon: 'search', label: t.actLost, onClick: () => openCommunity(app, 'lost') },
+    { icon: 'paw', label: t.actGroups, onClick: () => openCommunity(app, 'groups') },
+    { icon: 'whistle', label: t.actTrainers, onClick: () => push({ title: t.trainers, render: () => <Trainers /> }) },
+    { icon: 'bag', label: t.actStore, onClick: () => setTab('store') },
     { icon: 'shield', label: t.actPlans, onClick: () => push({ title: t.plans, render: () => <Plans /> }) },
     { icon: 'heart', label: t.actSponsor, onClick: () => push({ title: t.sponsorTitle, render: () => <Sponsor /> }) },
   ];
@@ -52,8 +102,8 @@ export function Home() {
         <div className="hero-top">
           <div>
             <p className="hero-hello">
-              {t.hello}
-              {me ? `, ${me.firstName}` : ''} 👋
+              {greeting(t)}
+              {me ? `, ${me.firstName}` : ''}
             </p>
             <p className="hero-sub">{t.tagline}</p>
           </div>
@@ -104,12 +154,18 @@ export function Home() {
           <div className="member-card">
             <div className="member-card-top">
               <span className="member-brand">
-                <Icon name="paw" size={18} /> PetAuto
+                <LogoMark size={22} tile={false} /> PetAuto
               </span>
               <span className="member-label">{t.memberCard}</span>
             </div>
             <div className="member-main">
-              <PetAvatar species={pet.species} photoUrl={pet.photoUrl} size="lg" />
+              <span className="avatar-edit">
+                <PetAvatar species={pet.species} photoUrl={pet.photoUrl} size="lg" />
+                <PhotoButton onPicked={uploadPhoto} className="avatar-cam">
+                  <Icon name="camera" size={14} />
+                  <span className="sr-only">{pet.photoUrl ? t.changePhoto : t.addPhoto}</span>
+                </PhotoButton>
+              </span>
               <div>
                 <p className="member-name" dir="auto">
                   {pet.name}
@@ -151,6 +207,40 @@ export function Home() {
             </div>
           </div>
         )}
+        {pet && !pet.photoUrl && (
+          <div className="card photo-prompt">
+            <PetAvatar species={pet.species} size="md" />
+            <div className="row-text">
+              <strong>
+                {t.addPhotoOf} <span dir="auto">{pet.name}</span>
+              </strong>
+              <span className="muted small">{t.addPhotoWhy}</span>
+              <ErrorBox error={photo.error} />
+            </div>
+            <PhotoButton onPicked={uploadPhoto} className="primary small">
+              <Icon name="camera" size={16} /> {photo.busy ? t.uploading : t.addPhoto}
+            </PhotoButton>
+          </div>
+        )}
+        {pet && (
+          <button
+            className="card ai-card"
+            onClick={forPet(t.assistant, (p) => (
+              <Assistant pet={p} />
+            ))}
+          >
+            <span className="ai-card-ico">
+              <Icon name="sparkle" size={22} />
+            </span>
+            <span className="row-text">
+              <strong>{fmt(t.askAboutPet, { name: pet.name })}</strong>
+              <span className="muted small">
+                {t.thingsToKnow} · {t.lifestyleTips}
+              </span>
+            </span>
+            <Icon name="chevron" size={18} className="chev flip-rtl" />
+          </button>
+        )}
         {pets.length === 0 && (
           <button className="card add-first" onClick={() => push({ title: t.addPet, render: () => <AddPet /> })}>
             <Icon name="plus" /> {t.noPets}
@@ -186,6 +276,21 @@ export function Home() {
               </span>
             </div>
           ))}
+          {care.data?.map((c) => (
+            <div key={c.id} className="reminder">
+              <span className={`reminder-dot ${c.overdue ? 'overdue' : 'soon'}`} />
+              <button
+                className="reminder-text link-like"
+                onClick={() => push({ title: `${t.care} · ${c.pet.name}`, render: () => <Care pet={c.pet} /> })}
+              >
+                <strong dir="auto">{fmt(t.careDue, { title: c.title, name: c.pet.name })}</strong>
+                <span className="muted small"> {formatDate(c.nextDueAt, locale)}</span>
+              </button>
+              <button className="pill ok-btn" disabled={careDone.busy} onClick={() => markCareDone(c.pet.id, c.id)}>
+                <Icon name="check" size={14} /> {t.markDone}
+              </button>
+            </div>
+          ))}
           {unread.messages > 0 && (
             <button className="reminder" onClick={() => push({ title: t.messages, render: () => <ChatList /> })}>
               <Icon name="chat" size={18} />
@@ -205,7 +310,7 @@ export function Home() {
               </span>
             </button>
           )}
-          {reminders.data?.length === 0 && !unread.messages && !unread.notifications && (
+          {reminders.data?.length === 0 && !care.data?.length && !unread.messages && !unread.notifications && (
             <p className="muted center pad">{t.noReminders}</p>
           )}
         </div>

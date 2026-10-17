@@ -1,5 +1,6 @@
 # Render Blueprint for the free test deployment. See docs/free-test-deploy.md.
-# Render asks for the two `sync: false` values when you create the Blueprint.
+# Render asks for the `sync: false` values when you create the Blueprint
+# (ANTHROPIC_API_KEY is optional; leave it empty to keep the AI assistant off).
 services:
   - type: web
     name: petauto-demo
@@ -18,5 +19,7 @@ services:
         generateValue: true
       - key: TRUST_PROXY
         value: '1'
+      - key: ANTHROPIC_API_KEY # optional: turns on the AI pet assistant (paid per use); leave empty to keep it off
+        sync: false
       - key: AUTH_RATE_LIMIT_MAX
         value: '100'

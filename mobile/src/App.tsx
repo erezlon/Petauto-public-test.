@@ -8,15 +8,15 @@ import { ErrorBoundary } from './ui';
 import { AuthScreen } from './screens/Auth';
 import { Community } from './screens/Community';
 import { Home } from './screens/Home';
-import { Lost } from './screens/Lost';
 import { Medical } from './screens/Medical';
 import { More } from './screens/More';
+import { Store } from './screens/Store';
 
 const TABS: { id: Tab; icon: IconName }[] = [
   { id: 'home', icon: 'home' },
   { id: 'medical', icon: 'file' },
+  { id: 'store', icon: 'bag' },
   { id: 'community', icon: 'users' },
-  { id: 'lost', icon: 'search' },
   { id: 'more', icon: 'menu' },
 ];
 const UNREAD_POLL_MS = 30_000;
@@ -28,7 +28,7 @@ export function App() {
   const [me, setMe] = useState<Me | null>(null);
   const [pets, setPets] = useState<Pet[]>([]);
   const [petId, setPetId] = useState<string | null>(null);
-  const [unread, setUnread] = useState({ messages: 0, notifications: 0 });
+  const [unread, setUnread] = useState({ messages: 0, groups: 0, notifications: 0 });
   const [tab, setTabState] = useState<Tab>('home');
   const [stack, setStack] = useState<Page[]>([]);
   const scrollRef = useRef<HTMLElement>(null);
@@ -56,9 +56,10 @@ export function App() {
   }, []);
 
   const refreshUnread = useCallback(() => {
-    void Promise.allSettled([api.conversations(), api.notifications()]).then(([c, n]) =>
+    void Promise.allSettled([api.conversations(), api.notifications(), api.myGroups()]).then(([c, n, g]) =>
       setUnread({
         messages: c.status === 'fulfilled' ? c.value.unreadTotal : 0,
+        groups: g.status === 'fulfilled' ? g.value.unreadTotal : 0,
         notifications: n.status === 'fulfilled' ? n.value.unreadCount : 0,
       }),
     );
@@ -135,8 +136,8 @@ export function App() {
   const tabLabel: Record<Tab, string> = {
     home: t.tabHome,
     medical: t.tabMedical,
+    store: t.tabStore,
     community: t.tabCommunity,
-    lost: t.tabLost,
     more: t.tabMore,
   };
 
@@ -168,13 +169,14 @@ export function App() {
               {tab === 'home' && <Home />}
               {tab === 'medical' && <Medical />}
               {tab === 'community' && <Community />}
-              {tab === 'lost' && <Lost />}
+              {tab === 'store' && <Store />}
               {tab === 'more' && <More />}
             </ErrorBoundary>
           </main>
           <nav className="tabbar">
             {TABS.map(({ id, icon }) => {
-              const badge = id === 'community' ? unread.messages : id === 'more' ? unread.notifications : 0;
+              const badge =
+                id === 'community' ? unread.messages + unread.groups : id === 'more' ? unread.notifications : 0;
               return (
                 <button key={id} className={tab === id ? 'tab active' : 'tab'} onClick={() => state.setTab(id)}>
                   <span className="tab-icon">

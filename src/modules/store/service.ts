@@ -113,7 +113,12 @@ export function createStoreService({ db, payments, logger }: Pick<Deps, 'db' | '
           (p) => !needle || Object.values(p.name as LocalizedText).some((n) => n?.toLocaleLowerCase().includes(needle)),
         )
         .map((p) => productDto(p, locale));
-      return { items, freeShippingFrom: ils(FREE_SHIPPING_FROM_AGOROT), shippingFee: ils(SHIPPING_AGOROT) };
+      return {
+        items,
+        freeShippingFrom: ils(FREE_SHIPPING_FROM_AGOROT),
+        shippingFee: ils(SHIPPING_AGOROT),
+        testMode: payments.name === 'fake',
+      };
     },
 
     async product(id: string, locale: Locale) {

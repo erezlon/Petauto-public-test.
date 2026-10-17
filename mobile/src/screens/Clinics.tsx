@@ -2,7 +2,7 @@ import { Geolocation } from '@capacitor/geolocation';
 import { useState } from 'react';
 import { api, type NearbyClinic } from '../api';
 import { useApp } from '../ctx';
-import type { Strings } from '../i18n';
+import type { Strings, TextKey } from '../i18n';
 import { Icon } from '../icons';
 import { Empty, ErrorBox, Loading } from '../ui';
 
@@ -48,7 +48,7 @@ export function PlacePicker({ value, onPick }: { value: Place['key'] | null; onP
         </button>
         {CITIES.map((c) => (
           <button key={c.key} className={value === c.key ? 'chip active' : 'chip'} onClick={() => onPick(c)}>
-            {t[c.key as keyof Strings]}
+            {t[c.key as TextKey]}
           </button>
         ))}
       </div>

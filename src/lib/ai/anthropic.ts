@@ -26,8 +26,8 @@ ${JSON.stringify({ pet: ctx.pet, lifestyle: ctx.lifestyle, visits: ctx.visits, v
  * Claude via the Anthropic SDK. One request per call; refusals fall back
  * server-side ("default" fallbacks), and a final refusal raises AiDeclinedError.
  */
-export function createAnthropicAssistant(opts: { apiKey: string; model: string }): AiAssistant {
-  const client = new Anthropic({ apiKey: opts.apiKey, timeout: 120_000 });
+export function createAnthropicAssistant(opts: { apiKey: string; model: string; fetch?: typeof fetch }): AiAssistant {
+  const client = new Anthropic({ apiKey: opts.apiKey, timeout: 120_000, ...(opts.fetch ? { fetch: opts.fetch } : {}) });
   const system = (ctx: PetContext): Anthropic.Beta.BetaTextBlockParam[] => [
     { type: 'text', text: INSTRUCTIONS, cache_control: { type: 'ephemeral' } },
     { type: 'text', text: contextText(ctx) },
