@@ -1,15 +1,16 @@
 {
   "name": "petauto-mobile",
   "private": true,
-  "version": "0.2.1",
+  "version": "0.2.2",
   "type": "module",
   "description": "PetAuto Android app (Capacitor + React) for pet owners; talks to the PetAuto API.",
   "scripts": {
     "dev": "vite",
-    "build": "tsc --noEmit && vite build",
+    "build": "npm run check:effects && tsc --noEmit && vite build",
     "typecheck": "tsc --noEmit",
     "android:sync": "npm run build && cap sync android",
-    "android:apk": "npm run android:sync && cd android && ./gradlew assembleDebug"
+    "android:apk": "npm run android:sync && cd android && ./gradlew assembleDebug",
+    "check:effects": "! grep -rnE 'useEffect\\(\\(\\) => [^{]' src | grep -v '=> void '"
   },
   "dependencies": {
     "@capacitor/android": "8.5.3",

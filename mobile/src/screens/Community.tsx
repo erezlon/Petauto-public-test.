@@ -370,7 +370,9 @@ function ChatScreen({ id }: { id: string }) {
     };
   }, [id]);
 
-  useEffect(() => endRef.current?.scrollIntoView({ block: 'end' }), [messages?.length]);
+  useEffect(() => {
+    endRef.current?.scrollIntoView({ block: 'end' }); // returns a Promise on newer WebViews
+  }, [messages?.length]);
 
   async function submit(e: FormEvent) {
     e.preventDefault();

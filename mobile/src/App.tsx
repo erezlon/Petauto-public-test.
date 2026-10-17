@@ -86,7 +86,11 @@ export function App() {
     return () => void h.then((x) => x.remove());
   }, []);
 
-  useEffect(() => scrollRef.current?.scrollTo(0, 0), [tab, stack.length]);
+  // Block body on purpose: newer Android WebViews return a Promise from scrollTo,
+  // and an effect must return nothing or a cleanup function.
+  useEffect(() => {
+    scrollRef.current?.scrollTo(0, 0);
+  }, [tab, stack.length]);
 
   const state: AppState = {
     locale,

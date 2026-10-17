@@ -149,7 +149,9 @@ export function PetAvatar({
   size?: 'sm' | 'md' | 'lg' | 'xl';
 }) {
   const [broken, setBroken] = useState(false);
-  useEffect(() => setBroken(false), [photoUrl]);
+  useEffect(() => {
+    setBroken(false);
+  }, [photoUrl]);
   return (
     <span className={`pet-avatar ${size}`}>
       {photoUrl && !broken ? <img src={photoUrl} alt="" onError={() => setBroken(true)} /> : SPECIES_EMOJI[species]}
