@@ -349,7 +349,15 @@ export class ErrorBoundary extends Component<{ children: ReactNode; resetKey: un
     if (this.state.error)
       return (
         <div className="pad">
-          <div className="error">{String(this.state.error)}</div>
+          <div className="error" dir="ltr">
+            <strong>{String(this.state.error)}</strong>
+            <pre className="tiny">
+              {(this.state.error instanceof Error ? (this.state.error.stack ?? '') : '')
+                .split('\n')
+                .slice(1, 5)
+                .join('\n')}
+            </pre>
+          </div>
         </div>
       );
     return this.props.children;

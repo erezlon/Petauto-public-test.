@@ -104,7 +104,7 @@ export function More() {
         <Row icon="logout" title={t.logout} tone="danger" onClick={logout} />
       </div>
       <p className="muted tiny center">
-        {t.server}: <span dir="ltr">{server}</span> · {t.version} 0.2.0
+        {t.server}: <span dir="ltr">{server}</span> · {t.version} {__APP_VERSION__}
       </p>
       <p className="muted tiny center">{t.demoNote}</p>
     </div>
