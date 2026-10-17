@@ -32,9 +32,13 @@ if (url.searchParams.get('sslmode') === 'require') {
 const adminEmail = env.SEED_ADMIN_EMAIL ?? 'admin@petauto.local';
 const client = new pg.Client({ connectionString: env.DATABASE_URL });
 await client.connect();
+// Every seed step is idempotent; run it when the admin or the community demo
+// content (added later) is missing, so existing demo databases catch up.
 let seeded;
 try {
-  seeded = (await client.query('SELECT 1 FROM "User" WHERE email = $1', [adminEmail])).rowCount > 0;
+  const admin = await client.query('SELECT 1 FROM "User" WHERE email = $1', [adminEmail]);
+  const posts = await client.query('SELECT 1 FROM "Post" LIMIT 1');
+  seeded = admin.rowCount > 0 && posts.rowCount > 0;
 } finally {
   await client.end();
 }

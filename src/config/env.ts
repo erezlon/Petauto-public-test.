@@ -81,6 +81,10 @@ const EnvSchema = z
     // Test data only.
     DEMO_MODE: bool.default(false),
     DEMO_SECRET: z.string().optional(),
+    // Public address of this API, for links it hands out (DEMO_MODE file storage).
+    // Render sets RENDER_EXTERNAL_URL automatically.
+    PUBLIC_API_URL: z.url().optional(),
+    RENDER_EXTERNAL_URL: z.url().optional(),
     DEMO_JOBS_INTERVAL_MIN: z.coerce.number().int().min(0).default(5), // 0 disables in-process jobs
   })
   .superRefine((env, ctx) => {

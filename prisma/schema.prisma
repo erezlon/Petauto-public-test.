@@ -76,6 +76,9 @@ model User {
   sponsorships    Sponsorship[]
   posts           Post[]              @relation("PostAuthor")
   comments        Comment[]           @relation("CommentAuthor")
+  chatsAsA        Conversation[]      @relation("ConversationUserA")
+  chatsAsB        Conversation[]      @relation("ConversationUserB")
+  messagesSent    Message[]           @relation("MessageSender")
 }
 
 model RefreshToken {
@@ -545,8 +548,9 @@ model LostPetReport {
   createdAt        DateTime                              @default(now()) @db.Timestamptz
   updatedAt        DateTime                              @updatedAt @db.Timestamptz
 
-  reward Reward?
-  claims FinderClaim[]
+  reward        Reward?
+  claims        FinderClaim[]
+  conversations Conversation[]
 
   @@index([lastSeenLocation], type: Gist)
   @@index([status, expiresAt])
@@ -941,4 +945,63 @@ model ClinicLead {
   clinicId   String?    @db.Uuid // soft link once converted; no FK by design
   createdAt  DateTime   @default(now()) @db.Timestamptz
   updatedAt  DateTime   @updatedAt @db.Timestamptz
+}
+
+// ---------------------------------------------------------------------------
+// Private messages between pet owners
+// ---------------------------------------------------------------------------
+
+/// One-to-one chat. Exactly one conversation per pair of users: userAId is the
+/// smaller id (CHECK constraint in the migration). Not medical data: plain text,
+/// like posts; scrubbed on erasure.
+model Conversation {
+  id              String         @id @db.Uuid
+  userAId         String         @db.Uuid
+  userA           User           @relation("ConversationUserA", fields: [userAId], references: [id])
+  userBId         String         @db.Uuid
+  userB           User           @relation("ConversationUserB", fields: [userBId], references: [id])
+  userALastReadAt DateTime?      @db.Timestamptz
+  userBLastReadAt DateTime?      @db.Timestamptz
+  blockedByA      Boolean        @default(false)
+  blockedByB      Boolean        @default(false)
+  // The lost-pet report the chat started from, if any ("message the owner").
+  lostReportId    String?        @db.Uuid
+  lostReport      LostPetReport? @relation(fields: [lostReportId], references: [id], onDelete: SetNull)
+  lastMessageAt   DateTime?      @db.Timestamptz
+  createdAt       DateTime       @default(now()) @db.Timestamptz
+
+  messages Message[]
+
+  @@unique([userAId, userBId])
+  @@index([userAId, lastMessageAt(sort: Desc)])
+  @@index([userBId, lastMessageAt(sort: Desc)])
+}
+
+model Message {
+  id             String       @id @db.Uuid
+  conversationId String       @db.Uuid
+  conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  senderId       String       @db.Uuid
+  sender         User         @relation("MessageSender", fields: [senderId], references: [id])
+  body           String
+  createdAt      DateTime     @default(now()) @db.Timestamptz
+  deletedAt      DateTime?    @db.Timestamptz
+
+  @@index([conversationId, id])
+  @@index([senderId])
+}
+
+// ---------------------------------------------------------------------------
+// DEMO_MODE file storage
+// ---------------------------------------------------------------------------
+
+/// Object storage inside Postgres, used only by the free test deployment
+/// (DEMO_MODE without S3): pet photos, attachments, data exports. Production
+/// stores objects in S3 and never writes this table.
+model StoredObject {
+  key         String   @id
+  contentType String
+  sizeBytes   Int
+  body        Bytes
+  createdAt   DateTime @default(now()) @db.Timestamptz
 }

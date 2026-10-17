@@ -1,0 +1,477 @@
+import { Preferences } from '@capacitor/preferences';
+import type { Locale } from './i18n';
+
+export const DEFAULT_SERVER = 'https://petauto-demo-khpu.onrender.com';
+
+// ---- API types (subset of openapi/openapi.json) ----
+export type Species = 'DOG' | 'CAT' | 'RABBIT' | 'BIRD' | 'REPTILE' | 'RODENT' | 'OTHER';
+export type Sex = 'MALE' | 'FEMALE' | 'UNKNOWN';
+export interface LocalizedText {
+  he: string;
+  en?: string;
+  ar?: string;
+}
+export interface DisplayText {
+  value: string;
+  dir: 'rtl' | 'ltr';
+}
+export interface Money {
+  amountAgorot: number;
+  currency: 'ILS';
+}
+export interface TokenPair {
+  accessToken: string;
+  refreshToken: string;
+}
+export interface Me {
+  id: string;
+  email: string;
+  emailVerified: boolean;
+  firstName: string;
+  lastName: string;
+  phone: string | null;
+  locale: Locale;
+}
+export interface Pet {
+  id: string;
+  name: string;
+  species: Species;
+  breed: string | null;
+  sex: Sex;
+  neutered: boolean | null;
+  dateOfBirth: string | null;
+  dobIsEstimate: boolean;
+  microchipNumber: string | null;
+  emergencyAccessAllowed: boolean;
+  photoUrl: string | null; // short-lived signed link (5 minutes)
+  createdAt: string;
+}
+export interface NewPet {
+  name: string;
+  species: Species;
+  sex: Sex;
+  breed?: string | null;
+  neutered?: boolean | null;
+  dateOfBirth?: string | null;
+  microchipNumber?: string | null;
+}
+export interface Vaccination {
+  id: string;
+  vaccineName: LocalizedText;
+  administeredAt: string;
+  nextDueAt: string | null;
+}
+export interface Visit {
+  id: string;
+  clinic: { name: LocalizedText };
+  vet: { firstName: string; lastName: string };
+  visitedAt: string;
+  status: 'FINAL' | 'AMENDED' | 'ENTERED_IN_ERROR';
+  reason: string | null;
+  diagnosis: string | null;
+  treatment: string | null;
+  notes: string | null;
+  weightGrams: number | null;
+  contentAvailable: boolean;
+  vaccinations: Vaccination[];
+}
+export interface NearbyClinic {
+  id: string;
+  display: { name: DisplayText; address: DisplayText; city: DisplayText };
+  phone: string;
+  is24h: boolean;
+  openNow: boolean;
+  distanceMeters: number;
+}
+export interface ClinicHit {
+  id: string;
+  display: { name: DisplayText; address: DisplayText; city: DisplayText };
+  phone: string;
+  is24h: boolean;
+  openNow: boolean;
+}
+export interface AccessGrant {
+  id: string;
+  kind: 'OWNER' | 'EMERGENCY';
+  clinic: { id: string; name: LocalizedText };
+  canWrite: boolean;
+  status: 'ACTIVE' | 'EXPIRED' | 'REVOKED';
+  expiresAt: string | null;
+  createdAt: string;
+}
+export interface AccessLogEntry {
+  at: string;
+  action: string;
+  outcome: 'ALLOWED' | 'DENIED';
+  resourceType: string;
+  actor: { role: string; name: string | null } | null;
+  clinic: { id: string; name: LocalizedText } | null;
+}
+export interface Notification {
+  id: string;
+  type: string;
+  data: Record<string, unknown>;
+  read: boolean;
+  createdAt: string;
+}
+export interface Coverage {
+  serviceCategory: string;
+  coveragePercent: number;
+  perVisitDeductible: Money;
+  annualCap: Money | null; // null: no cap
+  waitingPeriodDays: number;
+}
+export interface Plan {
+  id: string;
+  code: string;
+  name: LocalizedText;
+  description: LocalizedText;
+  price: Money;
+  interval: 'MONTH' | 'YEAR';
+  species: Species[];
+  insured: boolean;
+  coverage: Coverage[];
+  multiPetDiscounts: { fromCount: number; discountPercent: number }[];
+}
+export interface Membership {
+  id: string;
+  petId: string;
+  plan: { id: string; code: string; name: LocalizedText };
+  sponsored: boolean;
+  status: 'PENDING' | 'ACTIVE' | 'LAPSED' | 'CANCELLED';
+  price: Money;
+  discountPercent: number;
+  interval: 'MONTH' | 'YEAR';
+  startsAt: string | null;
+  endsAt: string | null;
+}
+export interface Quote {
+  lines: {
+    petId: string;
+    eligible: boolean;
+    reason: string | null;
+    discountPercent: number;
+    basePrice: Money;
+    price: Money;
+  }[];
+  total: Money;
+}
+export interface SponsorablePet {
+  petId: string;
+  name: string;
+  species: Species;
+  breed: string | null;
+  sex: string;
+  dateOfBirth: string | null;
+  organization: { id: string; name: LocalizedText; citySlug: string | null };
+}
+export interface Sponsorship {
+  id: string;
+  petId: string;
+  petName: string;
+  organization: { id: string; name: LocalizedText };
+  status: 'ACTIVE' | 'ENDED' | 'ADOPTED';
+  membership: Membership;
+  startedAt: string;
+}
+export interface LostReport {
+  id: string;
+  status: 'OPEN' | 'FOUND' | 'CLOSED' | 'EXPIRED';
+  pet: { name: string; species: Species; breed: string | null; sex: string; photoUrl: string | null };
+  lastSeenAt: string;
+  approximateLocation: { lat: number; lng: number };
+  description: string | null;
+  reward: Money;
+  expiresAt: string;
+  createdAt: string;
+  distanceMeters?: number;
+  petId?: string;
+  claimsCount?: number;
+}
+export interface Claim {
+  id: string;
+  reportId: string;
+  status: 'SUBMITTED' | 'ACCEPTED' | 'REJECTED' | 'WITHDRAWN';
+  message: string | null;
+  finder: { firstName: string; contactPhone: string | null };
+  createdAt: string;
+}
+export interface Post {
+  id: string;
+  author: { id: string; displayName: string };
+  body: string;
+  dir: 'rtl' | 'ltr';
+  pet: { id: string; name: string; species: Species } | null;
+  commentCount: number;
+  mine: boolean;
+  createdAt: string;
+}
+export interface Comment {
+  id: string;
+  author: { id: string; displayName: string };
+  body: string;
+  dir: 'rtl' | 'ltr';
+  mine: boolean;
+  createdAt: string;
+}
+export interface ChatMessage {
+  id: string;
+  body: string;
+  deleted: boolean;
+  dir: 'rtl' | 'ltr';
+  mine: boolean;
+  createdAt: string;
+}
+export interface Conversation {
+  id: string;
+  other: { id: string; displayName: string; active: boolean };
+  lostReport: { id: string; petName: string } | null;
+  lastMessage: ChatMessage | null;
+  unreadCount: number;
+  blockedByMe: boolean;
+  canSend: boolean;
+}
+export type ReportReason = 'SPAM' | 'ABUSE' | 'ANIMAL_CRUELTY' | 'MISINFORMATION' | 'OTHER';
+
+/** RFC 9457 problem from the API, already localized by the server. */
+export class ApiError extends Error {
+  constructor(
+    readonly status: number,
+    message: string,
+    readonly fieldErrors: { path: string; message: string }[] = [],
+  ) {
+    super(message);
+  }
+}
+
+// ---- Session (persisted on the device) ----
+const KEYS = { server: 'server', tokens: 'tokens', locale: 'locale', pet: 'selectedPet' };
+
+async function get(key: string) {
+  return (await Preferences.get({ key })).value;
+}
+
+export const settings = {
+  server: async () => (await get(KEYS.server)) ?? DEFAULT_SERVER,
+  setServer: (url: string) => Preferences.set({ key: KEYS.server, value: url.trim().replace(/\/+$/, '') }),
+  locale: async () => ((await get(KEYS.locale)) as Locale | null) ?? 'he',
+  setLocale: (l: Locale) => Preferences.set({ key: KEYS.locale, value: l }),
+  selectedPet: () => get(KEYS.pet),
+  setSelectedPet: (id: string) => Preferences.set({ key: KEYS.pet, value: id }),
+};
+
+let tokens: TokenPair | null = null;
+let onLoggedOut: () => void = () => {};
+
+export async function loadSession(onLogout: () => void): Promise<boolean> {
+  onLoggedOut = onLogout;
+  const raw = await get(KEYS.tokens);
+  tokens = raw ? (JSON.parse(raw) as TokenPair) : null;
+  return tokens !== null;
+}
+
+async function saveTokens(t: TokenPair | null) {
+  tokens = t;
+  if (t) await Preferences.set({ key: KEYS.tokens, value: JSON.stringify(t) });
+  else await Preferences.remove({ key: KEYS.tokens });
+}
+
+// ---- HTTP ----
+let currentLocale: Locale = 'he';
+export const setRequestLocale = (l: Locale) => (currentLocale = l);
+
+async function request<T>(method: string, path: string, body?: unknown, auth = true, retried = false): Promise<T> {
+  const headers: Record<string, string> = { Accept: 'application/json', 'Accept-Language': currentLocale };
+  if (body !== undefined) headers['Content-Type'] = 'application/json';
+  if (auth && tokens) headers.Authorization = `Bearer ${tokens.accessToken}`;
+  let res: Response;
+  try {
+    res = await fetch(`${await settings.server()}${path}`, {
+      method,
+      headers,
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+  } catch {
+    throw new ApiError(0, 'network');
+  }
+  if (res.status === 401 && auth && tokens && !retried) {
+    if (await refresh()) return request<T>(method, path, body, auth, true);
+    await saveTokens(null);
+    onLoggedOut();
+  }
+  if (res.status === 204) return undefined as T;
+  const text = await res.text();
+  const data = text ? JSON.parse(text) : undefined;
+  if (!res.ok) {
+    const p = (data ?? {}) as { title?: string; detail?: string; errors?: { path: string; message: string }[] };
+    throw new ApiError(res.status, p.detail ?? p.title ?? `HTTP ${res.status}`, p.errors ?? []);
+  }
+  return data as T;
+}
+
+let refreshing: Promise<boolean> | null = null;
+function refresh(): Promise<boolean> {
+  // One refresh at a time: the refresh token rotates, so parallel 401s share it.
+  refreshing ??= (async () => {
+    try {
+      if (!tokens) return false;
+      const t = await request<TokenPair>('POST', '/v1/auth/refresh', { refreshToken: tokens.refreshToken }, false);
+      await saveTokens(t);
+      return true;
+    } catch {
+      return false;
+    } finally {
+      refreshing = null;
+    }
+  })();
+  return refreshing;
+}
+
+const items = <T>(p: Promise<{ items: T[] }>) => p.then((r) => r.items);
+const qs = (params: Record<string, string | number | undefined>) => {
+  const s = Object.entries(params)
+    .filter(([, v]) => v !== undefined && v !== '')
+    .map(([k, v]) => `${k}=${encodeURIComponent(String(v))}`)
+    .join('&');
+  return s ? `?${s}` : '';
+};
+
+// ---- Endpoints ----
+export const api = {
+  // Account
+  async login(email: string, password: string) {
+    await saveTokens(await request<TokenPair>('POST', '/v1/auth/login', { email, password }, false));
+  },
+  async register(input: { email: string; password: string; firstName: string; lastName: string; phone?: string }) {
+    const res = await request<{ tokens: TokenPair }>(
+      'POST',
+      '/v1/auth/register',
+      { ...input, locale: currentLocale, acceptTerms: true, acceptPrivacyPolicy: true },
+      false,
+    );
+    await saveTokens(res.tokens);
+  },
+  async logout() {
+    if (tokens)
+      await request('POST', '/v1/auth/logout', { refreshToken: tokens.refreshToken }, true, true).catch(() => {});
+    await saveTokens(null);
+  },
+  me: () => request<Me>('GET', '/v1/me'),
+  updateMe: (patch: Partial<Pick<Me, 'firstName' | 'lastName' | 'phone' | 'locale'>>) =>
+    request<Me>('PATCH', '/v1/me', patch),
+  verifyEmail: (token: string) => request<void>('POST', '/v1/auth/verify-email', { token }, false),
+  resendVerification: () => request<unknown>('POST', '/v1/auth/resend-verification'),
+  requestExport: () => request<{ status: string }>('POST', '/v1/me/data-export'),
+  dataRequests: () =>
+    items(
+      request<{ items: { id: string; type: string; status: string; createdAt: string; downloadUrl: string | null }[] }>(
+        'GET',
+        '/v1/me/data-requests',
+      ),
+    ),
+
+  // Pets and medical records
+  pets: () => items(request<{ items: Pet[] }>('GET', '/v1/pets')),
+  createPet: (p: NewPet) => request<Pet>('POST', '/v1/pets', p),
+  updatePet: (id: string, patch: Partial<NewPet & { emergencyAccessAllowed: boolean }>) =>
+    request<Pet>('PATCH', `/v1/pets/${id}`, patch),
+  /** Uploads a (resized) JPEG to the signed link the API hands out, then attaches it. */
+  async setPetPhoto(petId: string, photo: Blob) {
+    const slot = await request<{ key: string; upload: { url: string } }>('POST', `/v1/pets/${petId}/photo/upload-url`, {
+      contentType: 'image/jpeg',
+      sizeBytes: photo.size,
+    });
+    // The WebView's own fetch, not Capacitor's native HTTP bridge: binary bodies go
+    // through unchanged, and the storage link allows any origin (like a bucket's CORS).
+    const webFetch = (window as { CapacitorWebFetch?: typeof fetch }).CapacitorWebFetch ?? fetch;
+    const res = await webFetch(slot.upload.url, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'image/jpeg' },
+      body: photo,
+    });
+    if (!res.ok) throw new ApiError(res.status, `Upload failed (${res.status})`);
+    return request<Pet>('PUT', `/v1/pets/${petId}/photo`, { key: slot.key });
+  },
+  removePetPhoto: (petId: string) => request<void>('DELETE', `/v1/pets/${petId}/photo`),
+  visits: (petId: string) => items(request<{ items: Visit[] }>('GET', `/v1/pets/${petId}/visits`)),
+  vaccinations: (petId: string) => items(request<{ items: Vaccination[] }>('GET', `/v1/pets/${petId}/vaccinations`)),
+  grants: (petId: string) => items(request<{ items: AccessGrant[] }>('GET', `/v1/pets/${petId}/access-grants`)),
+  grant: (petId: string, clinicId: string) =>
+    request<AccessGrant>('POST', `/v1/pets/${petId}/access-grants`, { clinicId, canWrite: true }),
+  revokeGrant: (petId: string, grantId: string) =>
+    request<void>('DELETE', `/v1/pets/${petId}/access-grants/${grantId}`),
+  accessLog: (petId: string) =>
+    items(request<{ items: AccessLogEntry[] }>('GET', `/v1/pets/${petId}/access-log?limit=50`)),
+
+  // Clinics
+  clinicsNear: (lat: number, lng: number, opts: { radiusKm?: number; openNow?: boolean } = {}) =>
+    items(
+      request<{ items: NearbyClinic[] }>(
+        'GET',
+        `/v1/clinics/near${qs({ lat, lng, radiusKm: opts.radiusKm ?? 15, openNow: opts.openNow ? 'true' : undefined })}`,
+        undefined,
+        false,
+      ),
+    ),
+  searchClinics: (q: string) =>
+    items(request<{ items: ClinicHit[] }>('GET', `/v1/clinics${qs({ q, limit: 20 })}`, undefined, false)),
+
+  // Notifications
+  notifications: () => request<{ items: Notification[]; unreadCount: number }>('GET', '/v1/me/notifications?limit=50'),
+  readAllNotifications: () => request<void>('POST', '/v1/me/notifications/read-all'),
+
+  // Membership and sponsorship
+  plans: (species?: Species) => items(request<{ items: Plan[] }>('GET', `/v1/membership/plans${qs({ species })}`)),
+  quote: (planId: string, petIds: string[]) => request<Quote>('POST', '/v1/membership/quote', { planId, petIds }),
+  enroll: (petId: string, planId: string) => request<Membership>('POST', `/v1/pets/${petId}/memberships`, { planId }),
+  myMemberships: () => items(request<{ items: Membership[] }>('GET', '/v1/me/memberships')),
+  cancelMembership: (id: string) => request<Membership>('POST', `/v1/memberships/${id}/cancel`),
+  sponsorable: () => items(request<{ items: SponsorablePet[] }>('GET', '/v1/sponsorships/available?limit=50')),
+  sponsor: (petId: string, planId: string) =>
+    request<Sponsorship>('POST', `/v1/pets/${petId}/sponsorships`, { planId }),
+  mySponsorships: () => items(request<{ items: Sponsorship[] }>('GET', '/v1/me/sponsorships')),
+
+  // Lost and found
+  lostNear: (lat: number, lng: number, radiusKm = 25) =>
+    items(request<{ items: LostReport[] }>('GET', `/v1/lost-reports/near${qs({ lat, lng, radiusKm, limit: 50 })}`)),
+  myLostReports: () => items(request<{ items: LostReport[] }>('GET', '/v1/me/lost-reports')),
+  reportLost: (input: {
+    petId: string;
+    lastSeenAt: string;
+    location: { lat: number; lng: number };
+    description?: string;
+  }) => request<{ report: LostReport }>('POST', '/v1/lost-reports', input).then((r) => r.report),
+  closeLostReport: (id: string) => request<LostReport>('POST', `/v1/lost-reports/${id}/cancel`),
+  claimFound: (id: string, message: string, contactPhone?: string) =>
+    request<Claim>('POST', `/v1/lost-reports/${id}/claims`, { message, ...(contactPhone ? { contactPhone } : {}) }),
+  claims: (reportId: string) => items(request<{ items: Claim[] }>('GET', `/v1/lost-reports/${reportId}/claims`)),
+  acceptClaim: (reportId: string, claimId: string) =>
+    request<unknown>('POST', `/v1/lost-reports/${reportId}/claims/${claimId}/accept`),
+  rejectClaim: (reportId: string, claimId: string) =>
+    request<unknown>('POST', `/v1/lost-reports/${reportId}/claims/${claimId}/reject`),
+
+  // Community
+  feed: (cursor?: string) =>
+    request<{ items: Post[]; nextCursor: string | null }>('GET', `/v1/feed${qs({ cursor, limit: 20 })}`),
+  createPost: (body: string, petId?: string) =>
+    request<Post>('POST', '/v1/posts', { body, lang: currentLocale, ...(petId ? { petId } : {}) }),
+  deletePost: (id: string) => request<void>('DELETE', `/v1/posts/${id}`),
+  reportPost: (id: string, reason: ReportReason) => request<void>('POST', `/v1/posts/${id}/report`, { reason }),
+  comments: (postId: string) => items(request<{ items: Comment[] }>('GET', `/v1/posts/${postId}/comments?limit=50`)),
+  comment: (postId: string, body: string) => request<Comment>('POST', `/v1/posts/${postId}/comments`, { body }),
+
+  // Chat
+  conversations: () => request<{ items: Conversation[]; unreadTotal: number }>('GET', '/v1/conversations'),
+  openConversation: (target: { userId: string } | { lostReportId: string }) =>
+    request<Conversation>('POST', '/v1/conversations', target),
+  conversation: (id: string) => request<Conversation>('GET', `/v1/conversations/${id}`),
+  messages: (id: string, after?: string) =>
+    request<{ items: ChatMessage[]; hasMore: boolean }>(
+      'GET',
+      `/v1/conversations/${id}/messages${qs({ after, limit: 100 })}`,
+    ),
+  send: (id: string, body: string) => request<ChatMessage>('POST', `/v1/conversations/${id}/messages`, { body }),
+  markRead: (id: string) => request<void>('POST', `/v1/conversations/${id}/read`),
+  setBlocked: (id: string, blocked: boolean) =>
+    request<Conversation>('POST', `/v1/conversations/${id}/${blocked ? 'block' : 'unblock'}`),
+};

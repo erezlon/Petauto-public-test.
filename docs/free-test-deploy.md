@@ -21,7 +21,7 @@ roughly $60–100 a month.
 | Login tokens                             | RS256 key pair                         | HS256, key derived from `DEMO_SECRET`                                |
 | E-mail                                   | Amazon SES                             | Written to the Render log (verification and reset links included)    |
 | Payments (lost-pet rewards, memberships) | Stripe test mode                       | Simulated; Stripe test keys optional                                 |
-| Photo and file uploads                   | S3                                     | Off, unless you add Cloudflare R2 (optional, below)                  |
+| Photo and file uploads                   | S3                                     | Stored in the Neon database behind signed, expiring links (or R2)    |
 | Scheduled jobs                           | EventBridge                            | Run inside the API every 5 minutes while it is awake                 |
 | Database role                            | Least-privilege `petauto_app`          | The Neon owner role                                                  |
 | Audit log                                | Hash chain, anchored to S3 Object Lock | Hash chain, not anchored                                             |
@@ -101,7 +101,7 @@ Some things to try:
 
 ## Optional extras
 
-**Photo and file uploads (Cloudflare R2, 10 GB free, needs a card on file).**
+**Bigger file storage (Cloudflare R2, 10 GB free, needs a card on file).** Without it, pet photos, attachments and data exports are kept in the Neon database (0.5 GB on the free plan; the app shrinks photos to about 100–200 KB). To move them to R2:
 
 1. Create an R2 bucket.
 2. Create an API token with _Object Read & Write_ on that bucket.
@@ -141,10 +141,11 @@ free hours a month: enough for one always-on service.
 
 ## Troubleshooting
 
-| Symptom                                                           | Cause and fix                                                                                                    |
-| ----------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| Deploy fails with `DATABASE_URL is not set` or a connection error | Check the Neon string in Render → Environment; it must start with `postgresql://` and contain `sslmode=require`. |
-| Deploy fails with `DEMO_MODE needs DEMO_SECRET`                   | The generated value is missing; add `DEMO_SECRET` with **Generate**.                                             |
-| `Set SEED_ADMIN_PASSWORD (10+ chars)` in the log                  | The password is shorter than 10 characters; change it and redeploy.                                              |
-| First request is slow or times out                                | The service was asleep; wait a minute and retry.                                                                 |
-| `401` on every call                                               | The token expired after 15 minutes; log in again and re-authorize.                                               |
+| Symptom                                                                                         | Cause and fix                                                                                                                                                                                                                                                                                                                                               |
+| ----------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Log shows `dist/src/server.js` and `DATABASE_URL: Invalid input`, then "no open ports detected" | The service was created by hand and builds the production `Dockerfile` instead of the demo one. In Render → Settings, set **Dockerfile Path** to `./Dockerfile.demo`; in Environment, add `DATABASE_URL`, `SEED_ADMIN_PASSWORD`, `DEMO_SECRET` (**Generate**), `TRUST_PROXY=1` and `AUTH_RATE_LIMIT_MAX=100` (as in `render.yaml`); then **Manual Deploy**. |
+| Deploy fails with `DATABASE_URL is not set` or a connection error                               | Check the Neon string in Render → Environment; it must start with `postgresql://` and contain `sslmode=require`.                                                                                                                                                                                                                                            |
+| Deploy fails with `DEMO_MODE needs DEMO_SECRET`                                                 | The generated value is missing; add `DEMO_SECRET` with **Generate**.                                                                                                                                                                                                                                                                                        |
+| `Set SEED_ADMIN_PASSWORD (10+ chars)` in the log                                                | The password is shorter than 10 characters; change it and redeploy.                                                                                                                                                                                                                                                                                         |
+| First request is slow or times out                                                              | The service was asleep; wait a minute and retry.                                                                                                                                                                                                                                                                                                            |
+| `401` on every call                                                                             | The token expired after 15 minutes; log in again and re-authorize.                                                                                                                                                                                                                                                                                          |

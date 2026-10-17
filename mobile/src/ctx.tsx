@@ -1,0 +1,42 @@
+import { createContext, useContext, type ReactNode } from 'react';
+import type { Me, Pet } from './api';
+import { STRINGS, type Locale, type Strings } from './i18n';
+
+export type Tab = 'home' | 'medical' | 'community' | 'lost' | 'more';
+
+/** A full-screen page pushed over the tabs (with a back button). */
+export interface Page {
+  title: string;
+  render: () => ReactNode;
+}
+
+export interface AppState {
+  locale: Locale;
+  t: Strings;
+  setLocale: (l: Locale) => void;
+  me: Me | null;
+  reloadMe: () => void;
+  pets: Pet[];
+  pet: Pet | null; // the selected pet ("family member")
+  selectPet: (id: string) => void;
+  reloadPets: () => Promise<void>;
+  unread: { messages: number; notifications: number };
+  refreshUnread: () => void;
+  tab: Tab;
+  setTab: (t: Tab) => void;
+  push: (p: Page) => void;
+  pop: () => void;
+  logout: () => void;
+}
+
+export const AppCtx = createContext<AppState>({
+  locale: 'he',
+  t: STRINGS.he,
+} as AppState);
+
+export const useApp = () => useContext(AppCtx);
+/** Language only; also works before login. */
+export const useI18n = () => {
+  const { locale, t, setLocale } = useContext(AppCtx);
+  return { locale, t, setLocale };
+};

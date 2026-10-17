@@ -30,6 +30,7 @@ export async function buildExport(deps: Pick<Deps, 'db' | 'cipher' | 'mailer' | 
       orgRoles: { orderBy: { createdAt: 'asc' } },
       posts: { where: { deletedAt: null }, orderBy: { createdAt: 'asc' } },
       comments: { where: { deletedAt: null }, orderBy: { createdAt: 'asc' } },
+      messagesSent: { where: { deletedAt: null }, orderBy: { createdAt: 'asc' } },
     },
   });
   const petIds = user.pets.map((p) => p.id);
@@ -103,6 +104,12 @@ export async function buildExport(deps: Pick<Deps, 'db' | 'cipher' | 'mailer' | 
     medicalRecords,
     posts: user.posts.map(({ id, body, lang, createdAt }) => ({ id, body, lang, createdAt })),
     comments: user.comments.map(({ id, postId, body, createdAt }) => ({ id, postId, body, createdAt })),
+    messagesSent: user.messagesSent.map(({ id, conversationId, body, createdAt }) => ({
+      id,
+      conversationId,
+      body,
+      createdAt,
+    })),
     memberships: user.membershipsPaid.map((m) => ({
       petId: m.petId,
       plan: m.plan.code,
@@ -214,6 +221,8 @@ export async function eraseUser(
     // The user's posts and comments are removed (text scrubbed).
     db.post.updateMany({ where: { authorId: userId, deletedAt: null }, data: { deletedAt: new Date(), body: '' } }),
     db.comment.updateMany({ where: { authorId: userId, deletedAt: null }, data: { deletedAt: new Date(), body: '' } }),
+    // Private messages they sent are scrubbed the same way.
+    db.message.updateMany({ where: { senderId: userId, deletedAt: null }, data: { deletedAt: new Date(), body: '' } }),
   ]);
   await db.$transaction([
     db.refreshToken.deleteMany({ where: { userId } }),

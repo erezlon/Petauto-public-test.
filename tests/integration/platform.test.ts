@@ -179,6 +179,14 @@ describe('OpenAPI', () => {
       'POST /v1/comments/{commentId}/report',
       'GET /v1/admin/moderation',
       'POST /v1/admin/moderation/resolve',
+      'GET /v1/conversations',
+      'POST /v1/conversations',
+      'GET /v1/conversations/{conversationId}',
+      'GET /v1/conversations/{conversationId}/messages',
+      'POST /v1/conversations/{conversationId}/messages',
+      'POST /v1/conversations/{conversationId}/read',
+      'POST /v1/conversations/{conversationId}/block',
+      'POST /v1/conversations/{conversationId}/unblock',
     ];
     expect(documented.sort()).toEqual(expected.sort());
     // The isolated growth integration is not mounted unless enabled.

@@ -22,6 +22,8 @@ export interface Deps {
   payments: PaymentsProvider;
   /** Shared rate-limit counters (Redis); absent = per-process memory. */
   rateLimitStore?: RateLimitStoreFactory;
+  /** Extra Express routes some implementations need (DEMO_MODE file storage). */
+  routers?: { path: string; router: import('express').Router }[];
   /** Closed on shutdown. */
   closeables?: { close(): Promise<unknown> }[];
 }

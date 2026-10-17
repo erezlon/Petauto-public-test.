@@ -12,7 +12,8 @@ import { createSesMailer } from './lib/mail/ses.js';
 import { createFakePaymentsProvider } from './lib/payments/fake.js';
 import { createStripePaymentsProvider } from './lib/payments/stripe.js';
 import { createRedisRateLimitStore } from './lib/rate-limit.js';
-import { createMemoryStorage, createS3Storage } from './lib/storage/storage.js';
+import { createDbStorage } from './lib/storage/db-storage.js';
+import { createS3Storage } from './lib/storage/storage.js';
 
 /** DEMO_MODE: independent 32-byte keys derived from the one DEMO_SECRET. */
 const demoKey = (secret: string, purpose: string) =>
@@ -48,9 +49,19 @@ export async function createDeps(config: Config = loadConfig()): Promise<Deps> {
             : Buffer.from(config.LOCAL_KMS_MASTER_KEY!, 'base64'),
         );
   let storage: Deps['storage'];
+  let routers: Deps['routers'];
   if (demoSecret && !config.S3_ENDPOINT) {
-    logger.warn('DEMO_MODE without S3_ENDPOINT: file uploads are disabled');
-    storage = createMemoryStorage();
+    // Free hosting has no object store: keep files in Postgres behind signed links.
+    const publicBaseUrl = config.PUBLIC_API_URL ?? config.RENDER_EXTERNAL_URL ?? `http://localhost:${config.PORT}`;
+    const dbStorage = createDbStorage({
+      db,
+      publicBaseUrl,
+      signingKey: demoKey(demoSecret, 'blobs'),
+      maxUploadBytes: 25 * 1024 * 1024, // the attachment limit
+    });
+    logger.warn({ publicBaseUrl }, 'DEMO_MODE without S3_ENDPOINT: files are stored in the database');
+    storage = dbStorage;
+    routers = [{ path: '/v1/blobs', router: dbStorage.router }];
   } else {
     storage = createS3Storage({
       bucket: config.S3_BUCKET,
@@ -74,6 +85,7 @@ export async function createDeps(config: Config = loadConfig()): Promise<Deps> {
           })
         : createFakePaymentsProvider(),
     storage,
+    ...(routers ? { routers } : {}),
     mailer:
       config.MAIL_PROVIDER === 'ses'
         ? createSesMailer({

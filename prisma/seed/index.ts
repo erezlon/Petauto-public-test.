@@ -1,7 +1,7 @@
 // Development and DEMO_MODE seed. Refuses to run in real production.
-// A platform admin, a demo owner with several pets, the service catalog,
+// A platform admin, demo owners with pets, the service catalog,
 // fictional clinics in Jerusalem, Tel Aviv-Yafo and Haifa, a demo vet and one
-// encrypted visit record.
+// encrypted visit record, plus community content (posts, a lost dog, a chat).
 import { createDeps } from '../../src/bootstrap.js';
 import { loadConfig } from '../../src/config/env.js';
 import { createPasswordHasher } from '../../src/lib/auth/passwords.js';
@@ -9,6 +9,7 @@ import { newId } from '../../src/lib/ids.js';
 import { seedDirectory } from './directory.js';
 import { seedMembership } from './membership.js';
 import { seedRecords } from './records.js';
+import { seedSocial } from './social.js';
 
 const config = loadConfig();
 if (config.NODE_ENV === 'production' && !config.DEMO_MODE) throw new Error('Refusing to seed a production database');
@@ -92,6 +93,12 @@ try {
     lastName: 'גולן',
   });
   console.log('membership', await seedMembership(deps, shelterAdmin.id));
+  const avi = await upsertUser('avi.cohen@example.co.il', adminPassword, {
+    firstName: 'אבי',
+    lastName: 'כהן',
+    phoneE164: '+972521234567',
+  });
+  console.log('social', await seedSocial(deps, { owner, vet, shelterAdmin, avi }));
   console.log('seed complete');
 } finally {
   await db.$disconnect();
