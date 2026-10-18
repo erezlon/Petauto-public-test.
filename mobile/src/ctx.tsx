@@ -1,8 +1,8 @@
 import { createContext, useContext, type ReactNode } from 'react';
-import type { Me, Pet } from './api';
+import type { AppConfig, Me, MyClinic, Pet } from './api';
 import { STRINGS, type Locale, type Strings } from './i18n';
 
-export type Tab = 'home' | 'medical' | 'store' | 'community' | 'more';
+export type Tab = 'home' | 'medical' | 'store' | 'clinic' | 'community' | 'more';
 
 /** A full-screen page pushed over the tabs (with a back button). */
 export interface Page {
@@ -27,6 +27,10 @@ export interface AppState {
   push: (p: Page) => void;
   pop: () => void;
   logout: () => void;
+  /** What this server offers; every feature on until the server says otherwise. */
+  config: AppConfig;
+  /** Clinics where the user works as a vet or clinic admin. */
+  clinics: MyClinic[];
 }
 
 export const AppCtx = createContext<AppState>({

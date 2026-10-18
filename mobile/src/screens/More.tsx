@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
-import { api, settings, type Plan, type Sex, type Species } from '../api';
+import { api, ApiError, settings, type Plan, type Sex, type Species } from '../api';
 import { useApp } from '../ctx';
 import { LOCALES, pick, type Strings, type TextKey } from '../i18n';
 import { Icon } from '../icons';
@@ -27,7 +27,8 @@ import { Orders } from './Store';
 import { Trainers } from './Trainers';
 
 export function More() {
-  const { t, me, push, unread, logout, locale, setLocale } = useApp();
+  const { t, me, push, unread, logout, locale, setLocale, config, clinics } = useApp();
+  const on = config.features;
   const [server, setServer] = useState('');
   useEffect(() => void settings.server().then(setServer), []);
 
@@ -58,18 +59,24 @@ export function More() {
           onClick={() => push({ title: t.notifications, render: () => <Notifications /> })}
           end={unread.notifications > 0 ? <span className="count-badge">{unread.notifications}</span> : undefined}
         />
-        <Row icon="bag" title={t.myOrders} onClick={() => push({ title: t.myOrders, render: () => <Orders /> })} />
+        {on.store && (
+          <Row icon="bag" title={t.myOrders} onClick={() => push({ title: t.myOrders, render: () => <Orders /> })} />
+        )}
         <Row
           icon="whistle"
           title={t.trainers}
           onClick={() => push({ title: t.trainers, render: () => <Trainers /> })}
         />
-        <Row icon="shield" title={t.plans} onClick={() => push({ title: t.plans, render: () => <Plans /> })} />
-        <Row
-          icon="heart"
-          title={t.sponsorTitle}
-          onClick={() => push({ title: t.sponsorTitle, render: () => <Sponsor /> })}
-        />
+        {on.plans && (
+          <>
+            <Row icon="shield" title={t.plans} onClick={() => push({ title: t.plans, render: () => <Plans /> })} />
+            <Row
+              icon="heart"
+              title={t.sponsorTitle}
+              onClick={() => push({ title: t.sponsorTitle, render: () => <Sponsor /> })}
+            />
+          </>
+        )}
         <Row icon="hospital" title={t.clinics} onClick={() => push({ title: t.clinics, render: () => <Clinics /> })} />
         <Row
           icon="alert"
@@ -85,6 +92,9 @@ export function More() {
             title={t.verifyEmail}
             onClick={() => push({ title: t.verifyEmail, render: () => <Profile /> })}
           />
+        )}
+        {config.pilot && clinics.length === 0 && (
+          <Row icon="hospital" title={t.imAVet} onClick={() => push({ title: t.imAVet, render: () => <VetApply /> })} />
         )}
         <Row icon="lock" title={t.privacy} onClick={() => push({ title: t.privacy, render: () => <Privacy /> })} />
         <div className="row">
@@ -112,7 +122,8 @@ export function More() {
         <Row icon="logout" title={t.logout} tone="danger" onClick={logout} />
       </div>
       <p className="muted tiny center">
-        {t.server}: <span dir="ltr">{server}</span> · {t.version} {__APP_VERSION__}
+        {config.pilot && <span className="pill brand-soft">{t.pilotBadge}</span>} {t.server}:{' '}
+        <span dir="ltr">{server}</span> · {t.version} {__APP_VERSION__}
       </p>
       <p className="muted tiny center">{t.demoNote}</p>
     </div>
@@ -637,7 +648,7 @@ export function Notifications() {
 
 // ---- Privacy ----
 function Privacy() {
-  const { t, locale } = useApp();
+  const { t, locale, config } = useApp();
   const requests = useLoad(() => api.dataRequests());
   const aiConsent = useLoad(() =>
     api.consents().then((c) => c.find((x) => x.type === 'AI_ASSISTANT')?.granted === true),
@@ -663,29 +674,31 @@ function Privacy() {
         <Icon name="download" size={18} /> {t.exportData}
       </button>
       <ErrorBox error={action.error} />
-      <div className="card list-card">
-        <Row
-          icon="sparkle"
-          title={aiConsent.data ? t.aiConsentOn : t.aiConsentOff}
-          subtitle={t.assistantDisclaimer}
-          end={
-            aiConsent.data !== undefined && (
-              <button
-                className={aiConsent.data ? 'btn small ghost' : 'btn small primary'}
-                disabled={action.busy}
-                onClick={() =>
-                  void action.run(async () => {
-                    await api.setAiConsent(!aiConsent.data);
-                    aiConsent.reload();
-                  })
-                }
-              >
-                {aiConsent.data ? t.withdraw : t.allow}
-              </button>
-            )
-          }
-        />
-      </div>
+      {config.features.ai && (
+        <div className="card list-card">
+          <Row
+            icon="sparkle"
+            title={aiConsent.data ? t.aiConsentOn : t.aiConsentOff}
+            subtitle={t.assistantDisclaimer}
+            end={
+              aiConsent.data !== undefined && (
+                <button
+                  className={aiConsent.data ? 'btn small ghost' : 'btn small primary'}
+                  disabled={action.busy}
+                  onClick={() =>
+                    void action.run(async () => {
+                      await api.setAiConsent(!aiConsent.data);
+                      aiConsent.reload();
+                    })
+                  }
+                >
+                  {aiConsent.data ? t.withdraw : t.allow}
+                </button>
+              )
+            }
+          />
+        </div>
+      )}
       <div className="card list-card">
         {requests.data
           ?.filter((r) => r.type === 'EXPORT')
@@ -701,5 +714,45 @@ function Privacy() {
           ))}
       </div>
     </div>
+  );
+}
+
+function VetApply() {
+  const { t } = useApp();
+  const [licence, setLicence] = useState('');
+  const [done, setDone] = useState(false);
+  const action = useAction();
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    const ok = await action.run(() =>
+      api.applyAsVet(licence.trim()).then(
+        () => true,
+        // 409: an application already exists, which is just as good.
+        (e: unknown) => {
+          if (e instanceof ApiError && e.status === 409) return true;
+          throw e;
+        },
+      ),
+    );
+    if (ok) setDone(true);
+  }
+  if (done) return <Empty icon="check" text={t.vetApplied} />;
+  return (
+    <form className="pad form" onSubmit={submit}>
+      <p className="muted small">{t.vetApplyIntro}</p>
+      <Field label={t.licenceNumber}>
+        <input
+          dir="ltr"
+          required
+          pattern="[0-9A-Za-z-]{2,20}"
+          value={licence}
+          onChange={(e) => setLicence(e.target.value)}
+        />
+      </Field>
+      <ErrorBox error={action.error} />
+      <button className="btn primary block" disabled={action.busy || licence.trim().length < 2}>
+        {t.send}
+      </button>
+    </form>
   );
 }

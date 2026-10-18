@@ -47,7 +47,7 @@ export function dueVaccines(list: Vaccination[]) {
 }
 
 export function Medical() {
-  const { t, pets, pet, selectPet, push } = useApp();
+  const { t, pets, pet, selectPet, push, config } = useApp();
   const [section, setSection] = useState<Section>('visits');
 
   if (!pet)
@@ -72,13 +72,15 @@ export function Medical() {
         </div>
       )}
       <PetSummary pet={pet} />
-      <div className="quick-pair">
-        <button
-          className="card quick"
-          onClick={() => push({ title: `${t.assistant} · ${pet.name}`, render: () => <Assistant pet={pet} /> })}
-        >
-          <Icon name="sparkle" size={20} /> {t.assistantShort}
-        </button>
+      <div className={config.features.ai ? 'quick-pair' : ''}>
+        {config.features.ai && (
+          <button
+            className="card quick"
+            onClick={() => push({ title: `${t.assistant} · ${pet.name}`, render: () => <Assistant pet={pet} /> })}
+          >
+            <Icon name="sparkle" size={20} /> {t.assistantShort}
+          </button>
+        )}
         <button
           className="card quick"
           onClick={() => push({ title: `${t.care} · ${pet.name}`, render: () => <Care pet={pet} /> })}
@@ -172,7 +174,7 @@ function VisitsPanel({ pet }: { pet: Pet }) {
   );
 }
 
-function VisitCard({ visit: v }: { visit: Visit }) {
+export function VisitCard({ visit: v }: { visit: Visit }) {
   const { t, locale } = useApp();
   const rows: [string, string | null][] = [
     [t.reason, v.reason],

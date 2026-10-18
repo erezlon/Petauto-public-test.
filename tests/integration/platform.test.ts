@@ -211,6 +211,7 @@ describe('OpenAPI', () => {
       'POST /v1/store/orders/{orderId}/test-pay',
       'POST /v1/store/orders/{orderId}/cancel',
       'GET /v1/trainers/near',
+      'GET /v1/app-config',
       'GET /v1/pets/{petId}/weights',
       'POST /v1/pets/{petId}/weights',
       'DELETE /v1/pets/{petId}/weights/{weightId}',
@@ -227,5 +228,12 @@ describe('OpenAPI', () => {
     expect(res.body.paths['/v1/auth/login'].post.security).toBeUndefined();
     // Optional auth: anonymous or bearer.
     expect(res.body.paths['/v1/clinics/{clinicId}'].get.security).toEqual([{}, { bearerAuth: [] }]);
+  });
+});
+
+describe('app config', () => {
+  it('offers every feature outside the pilot', async () => {
+    const res = await request(h.app).get('/v1/app-config').expect(200);
+    expect(res.body).toEqual({ pilot: false, features: { store: true, plans: true, ai: false } });
   });
 });

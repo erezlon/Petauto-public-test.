@@ -91,6 +91,10 @@ const EnvSchema = z
     PUBLIC_API_URL: z.url().optional(),
     RENDER_EXTERNAL_URL: z.url().optional(),
     DEMO_JOBS_INTERVAL_MIN: z.coerce.number().int().min(0).default(5), // 0 disables in-process jobs
+    // Clinic pilot: only the health file and what supports it. The shop, plans
+    // and sponsoring, and the AI assistant are switched off (their endpoints are
+    // not mounted) and the app hides them. See docs/pilot.md.
+    PILOT_MODE: bool.default(false),
   })
   .superRefine((env, ctx) => {
     if (env.DEMO_MODE) {
