@@ -19,6 +19,11 @@ import { registerRecordRoutes } from './modules/records/routes.js';
 import { registerRewardRoutes } from './modules/rewards/routes.js';
 import { registerSocialRoutes } from './modules/social/routes.js';
 import { registerChatRoutes } from './modules/chat/routes.js';
+import { registerAiRoutes } from './modules/ai/routes.js';
+import { registerGroupRoutes } from './modules/groups/routes.js';
+import { registerStoreRoutes } from './modules/store/routes.js';
+import { registerTrainerRoutes } from './modules/trainers/routes.js';
+import { registerCareRoutes } from './modules/care/routes.js';
 import { registerUserRoutes } from './modules/users/routes.js';
 import { buildOpenApiDocument, createRegistry } from './openapi/document.js';
 import { ApiRouter } from './openapi/route.js';
@@ -100,6 +105,11 @@ export function createApp(
   registerMembershipRoutes(api, deps);
   registerSocialRoutes(api, deps);
   registerChatRoutes(api, deps);
+  registerAiRoutes(api, deps);
+  registerGroupRoutes(api, deps);
+  registerStoreRoutes(api, deps);
+  registerTrainerRoutes(api, deps);
+  registerCareRoutes(api, deps);
   // Isolated integration, mounted only when enabled.
   if (config.GROWTH_APOLLO_ENABLED || options.apollo) {
     registerGrowthRoutes(

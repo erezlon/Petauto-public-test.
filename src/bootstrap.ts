@@ -12,6 +12,7 @@ import { createSesMailer } from './lib/mail/ses.js';
 import { createFakePaymentsProvider } from './lib/payments/fake.js';
 import { createStripePaymentsProvider } from './lib/payments/stripe.js';
 import { createRedisRateLimitStore } from './lib/rate-limit.js';
+import { createAnthropicAssistant } from './lib/ai/anthropic.js';
 import { createDbStorage } from './lib/storage/db-storage.js';
 import { createS3Storage } from './lib/storage/storage.js';
 
@@ -86,6 +87,9 @@ export async function createDeps(config: Config = loadConfig()): Promise<Deps> {
         : createFakePaymentsProvider(),
     storage,
     ...(routers ? { routers } : {}),
+    ...(config.ANTHROPIC_API_KEY
+      ? { ai: createAnthropicAssistant({ apiKey: config.ANTHROPIC_API_KEY, model: config.AI_MODEL }) }
+      : {}),
     mailer:
       config.MAIL_PROVIDER === 'ses'
         ? createSesMailer({

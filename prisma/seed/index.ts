@@ -10,6 +10,7 @@ import { seedDirectory } from './directory.js';
 import { seedMembership } from './membership.js';
 import { seedRecords } from './records.js';
 import { seedSocial } from './social.js';
+import { seedExtras } from './extras.js';
 
 const config = loadConfig();
 if (config.NODE_ENV === 'production' && !config.DEMO_MODE) throw new Error('Refusing to seed a production database');
@@ -99,6 +100,7 @@ try {
     phoneE164: '+972521234567',
   });
   console.log('social', await seedSocial(deps, { owner, vet, shelterAdmin, avi }));
+  console.log('extras', await seedExtras(deps, { owner, vet, avi, shelterAdmin }));
   console.log('seed complete');
 } finally {
   await db.$disconnect();

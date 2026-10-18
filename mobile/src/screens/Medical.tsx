@@ -17,6 +17,8 @@ import {
   useAction,
   useLoad,
 } from '../ui';
+import { Assistant } from './Assistant';
+import { Care } from './Care';
 import { AddPet } from './More';
 
 type Section = 'visits' | 'vaccines' | 'sharing';
@@ -70,6 +72,20 @@ export function Medical() {
         </div>
       )}
       <PetSummary pet={pet} />
+      <div className="quick-pair">
+        <button
+          className="card quick"
+          onClick={() => push({ title: `${t.assistant} · ${pet.name}`, render: () => <Assistant pet={pet} /> })}
+        >
+          <Icon name="sparkle" size={20} /> {t.assistantShort}
+        </button>
+        <button
+          className="card quick"
+          onClick={() => push({ title: `${t.care} · ${pet.name}`, render: () => <Care pet={pet} /> })}
+        >
+          <Icon name="scale" size={20} /> {t.care}
+        </button>
+      </div>
       <Segmented
         value={section}
         onChange={setSection}

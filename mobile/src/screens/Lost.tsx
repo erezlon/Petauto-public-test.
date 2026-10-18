@@ -19,20 +19,32 @@ import { openChat } from './Community';
 
 type Section = 'nearby' | 'mine' | 'report';
 
-export function Lost() {
+/** Lost pets. Inside Community it sits under the section tabs, so it uses chips instead of a second tab row. */
+export function Lost({ embedded = false }: { embedded?: boolean }) {
   const { t } = useApp();
   const [section, setSection] = useState<Section>('nearby');
+  const options: { value: Section; label: string }[] = [
+    { value: 'nearby', label: t.nearby },
+    { value: 'mine', label: t.myReports },
+    { value: 'report', label: t.reportLost },
+  ];
   return (
-    <div className="pad">
-      <Segmented
-        value={section}
-        onChange={setSection}
-        options={[
-          { value: 'nearby', label: t.nearby },
-          { value: 'mine', label: t.myReports },
-          { value: 'report', label: t.reportLost },
-        ]}
-      />
+    <div className={embedded ? '' : 'pad'}>
+      {embedded ? (
+        <div className="chips">
+          {options.map((o) => (
+            <button
+              key={o.value}
+              className={section === o.value ? 'chip active' : 'chip'}
+              onClick={() => setSection(o.value)}
+            >
+              {o.value === 'report' && <Icon name="plus" size={16} />} {o.label}
+            </button>
+          ))}
+        </div>
+      ) : (
+        <Segmented value={section} onChange={setSection} options={options} />
+      )}
       {section === 'nearby' && <Nearby />}
       {section === 'mine' && <MyReports />}
       {section === 'report' && <ReportForm onDone={() => setSection('mine')} />}

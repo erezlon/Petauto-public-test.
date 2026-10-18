@@ -11,27 +11,44 @@ default that's the free test server at `https://petauto-demo-khpu.onrender.com`
   - a greeting, with message and notification icons;
   - a switcher between your pets, like switching family members;
   - a digital member card (photo, member number, chip, plan);
-  - a grid of services;
-  - reminders for vaccines that are due or overdue;
+  - a card to ask the AI assistant about the selected pet;
+  - a grid of services: medical file, vaccinations, AI assistant, care & weight, find a vet, emergency, lost pets, groups & parks, trainers, shop, plans, sponsoring;
+  - reminders: vaccines and care tasks that are due or overdue (care tasks can be marked done right there);
   - the latest posts from the community.
 - **Medical file** (per pet):
+  - shortcuts to the AI assistant and to care & weight;
   - **Visits**, as a timeline: diagnosis, treatment, weight and vaccines.
   - **Vaccinations**, with due and overdue status.
   - **Privacy & sharing:** turn emergency access on or off, give a clinic access or revoke it, and see who viewed the file.
+- **Shop:**
+  - filter by pet (dog, cat, rabbit, bird, rodent, reptile) and by category (food, treats, toys, health, grooming, accessories, beds), or search;
+  - a cart with free shipping from ₪199, checkout with a delivery address, and **test payments** (no card is charged on the test server);
+  - your orders, with cancelling an unpaid order.
 - **Community:**
   - **Feed:** post (optionally tagging a pet), comment, report a post, or delete your own.
-  - **Messages:** private one-to-one chat with other owners. Start one from a post or a lost-pet report; you can block the other person.
-- **Lost pets:**
-  - **Nearby:** lost pets near you, with "I found this pet" and "Message the owner".
-  - **My reports:** your reports, finders' reports on them (accept or reject), and closing a report.
-  - **Report lost:** a form for reporting a missing pet.
+  - **Groups:** dog-park chats near you (or in Jerusalem, Tel Aviv-Yafo or Haifa), community groups you can search, join, leave or start.
+  - **Lost:** lost pets nearby ("I found this pet", "Message the owner"), your reports and finders' reports, and reporting a missing pet.
+  - **Messages:** private one-to-one chat with other owners; you can block the other person.
 - **More:**
   - your profile and pets;
+  - your shop orders and trainers nearby;
   - plans and coverage, with a price quote for your pet, and joining a plan;
   - sponsoring a shelter pet;
   - notifications;
   - clinics, and an emergency list of clinics open now;
-  - e-mail verification, a copy of your data, language, and log out.
+  - privacy: a copy of your data and the AI assistant consent; e-mail verification, language, and log out.
+
+**AI pet assistant** (per pet, opt-in):
+
+- asks for consent first, because it sends the pet's profile, lifestyle answers and medical record to Anthropic;
+- **Things to know:** a summary, breed notes, health points to watch (routine / soon / see a vet), lifestyle tips and next steps;
+- **Lifestyle:** activity level, home, diet, walks, hours alone, who the pet lives with;
+- a chat for questions about care and lifestyle. Answers are general guidance, not a diagnosis;
+- needs `ANTHROPIC_API_KEY` on the server (see [free-test-deploy.md](free-test-deploy.md)); without it the screen says it isn't switched on.
+
+**Care & weight** (per pet): recurring reminders (flea & tick, deworming, medication, grooming, nails, teeth) with "Done" moving them to the next date, and a weight log with a small chart.
+
+**Trainers:** trainers near you, filtered by specialty, with a call button.
 
 **Also:**
 
@@ -39,6 +56,7 @@ default that's the free test server at `https://petauto-demo-khpu.onrender.com`
 - **Languages:** Hebrew, English and Arabic, with right-to-left layout for Hebrew and Arabic.
 - **Phone back button:** it moves back through the app's screens.
 - **Logins:** they survive app restarts.
+- **Older phones:** Android 7 and later (Chrome 64+ WebView); the build includes fallbacks for older WebViews.
 
 **Not in this version:**
 

@@ -1,19 +1,23 @@
 # PetAuto MVP: status, decisions and go-live checklist
 
-All six scope items are built. **269 tests pass** (unit and integration against Postgres 16 + PostGIS 3.4). The OpenAPI 3.1 spec covers every endpoint and is generated from the same schemas that validate requests. Per-phase details are in `phase-1-summary.md` through `phase-6-summary.md`.
+All six scope items are built, plus owner chat, groups, a pet shop, an AI assistant, trainers and a care log. **306 tests** (one needs Redis) (unit and integration against Postgres 16 + PostGIS 3.4). The OpenAPI 3.1 spec covers every endpoint and is generated from the same schemas that validate requests. Per-phase details are in `phase-1-summary.md` through `phase-6-summary.md`.
 
 ## What exists
 
-| Scope item                  | Status                            | Notes                                                                                                             |
-| --------------------------- | --------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
-| 1. Accounts and pets        | Built                             | E-mail and password auth, roles, pets (any number per owner, or held by a verified organization)                  |
-| 2. Vet directory            | Built                             | PostGIS radius search; Israeli-time "open now" including holidays; Hebrew, English and Arabic                     |
-| 3. Medical records          | Built                             | Per-pet KMS envelope encryption; owner grants; emergency access; append-only records and audit log (hash-chained) |
-| 4. Lost-pet rewards         | Built, **test mode only**         | Held funds, 48h cool-off, disputes, refunds, expiry; Stripe Connect behind a swappable provider                   |
-| 5. Membership and insurance | Built, **no billing, no insurer** | Plans, coverage rules, multi-pet pricing, sponsorship of homeless pets, insurer interface                         |
-| 6. Social                   | Built (minimal)                   | Feed, comments, reporting and moderation                                                                          |
-| Apollo (isolated)           | Built, off by default             | Company enrichment only                                                                                           |
-| Privacy (cross-cutting)     | Built                             | Export and erasure cover every module                                                                             |
+| Scope item                  | Status                               | Notes                                                                                                             |
+| --------------------------- | ------------------------------------ | ----------------------------------------------------------------------------------------------------------------- |
+| 1. Accounts and pets        | Built                                | E-mail and password auth, roles, pets (any number per owner, or held by a verified organization)                  |
+| 2. Vet directory            | Built                                | PostGIS radius search; Israeli-time "open now" including holidays; Hebrew, English and Arabic                     |
+| 3. Medical records          | Built                                | Per-pet KMS envelope encryption; owner grants; emergency access; append-only records and audit log (hash-chained) |
+| 4. Lost-pet rewards         | Built, **test mode only**            | Held funds, 48h cool-off, disputes, refunds, expiry; Stripe Connect behind a swappable provider                   |
+| 5. Membership and insurance | Built, **no billing, no insurer**    | Plans, coverage rules, multi-pet pricing, sponsorship of homeless pets, insurer interface                         |
+| 6. Social                   | Built (minimal)                      | Feed, comments, reporting and moderation                                                                          |
+| Owner chat and groups       | Built                                | One-to-one messages; community groups and one chat per dog park (by distance)                                     |
+| Pet shop                    | Built, **test payments only**        | Products by pet and category, cart, orders with shipping and VAT, stock reserved on order                         |
+| AI pet assistant            | Built, **needs `ANTHROPIC_API_KEY`** | Opt-in; "things to know" from breed, lifestyle and record, plus a chat; encrypted and audited                     |
+| Trainers and care log       | Built                                | Trainer directory by distance; home weight log; recurring care reminders                                          |
+| Apollo (isolated)           | Built, off by default                | Company enrichment only                                                                                           |
+| Privacy (cross-cutting)     | Built                                | Export and erasure cover every module                                                                             |
 
 ## Decision log
 
@@ -56,19 +60,21 @@ Decisions I made under "do what you think is best" and "recommended options". Ea
 
 ## Regulatory flags: what is still open
 
-| #   | Flag                                                       | Status                                                                                                              |
-| --- | ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
-| F1  | Stripe availability in Israel (platform and recipients)    | **Open: go-live blocker for rewards.** Provider is swappable; live keys refused without `ALLOW_LIVE_PAYMENTS`.      |
-| F2  | Holding reward funds may need a payment-services licence   | **Open: legal opinion needed.** Funds are held at most 90 days.                                                     |
-| F3  | Erasure vs. veterinary record retention                    | **Open.** `ERASURE_RECORDS_MODE` default `retain`.                                                                  |
-| F4  | Insurance licensing / "membership" as insurance            | **Open.** No underwriting, claims or billing; coverage estimates are labelled illustrative.                         |
-| F5  | Lost property law, reward terms of service, tax on rewards | **Open.** Terms of service needed.                                                                                  |
-| F6  | Vet licence verification                                   | Manual admin review. Is a registry available?                                                                       |
-| F7  | Apollo enrichment and anti-spam law                        | Mitigated: company data only, no outreach automation, opt-outs final.                                               |
-| F8  | Data residency                                             | Designed for `il-central-1`; infrastructure not built.                                                              |
-| F9  | Rabies reporting to authorities                            | Recorded, not reported.                                                                                             |
-| F10 | Private messages: moderation and retention                 | Users can block, but messages can't be reported to moderators yet; retention period undecided (kept until erasure). |
-| New | Section 46 tax receipts for donations                      | Avoided: a sponsorship is a membership purchase, not a donation (Q-S2).                                             |
+| #   | Flag                                                         | Status                                                                                                                                                                                                                                                                            |
+| --- | ------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| F1  | Stripe availability in Israel (platform and recipients)      | **Open: go-live blocker for rewards.** Provider is swappable; live keys refused without `ALLOW_LIVE_PAYMENTS`.                                                                                                                                                                    |
+| F2  | Holding reward funds may need a payment-services licence     | **Open: legal opinion needed.** Funds are held at most 90 days.                                                                                                                                                                                                                   |
+| F3  | Erasure vs. veterinary record retention                      | **Open.** `ERASURE_RECORDS_MODE` default `retain`.                                                                                                                                                                                                                                |
+| F4  | Insurance licensing / "membership" as insurance              | **Open.** No underwriting, claims or billing; coverage estimates are labelled illustrative.                                                                                                                                                                                       |
+| F5  | Lost property law, reward terms of service, tax on rewards   | **Open.** Terms of service needed.                                                                                                                                                                                                                                                |
+| F6  | Vet licence verification                                     | Manual admin review. Is a registry available?                                                                                                                                                                                                                                     |
+| F7  | Apollo enrichment and anti-spam law                          | Mitigated: company data only, no outreach automation, opt-outs final.                                                                                                                                                                                                             |
+| F8  | Data residency                                               | Designed for `il-central-1`; infrastructure not built.                                                                                                                                                                                                                            |
+| F9  | Rabies reporting to authorities                              | Recorded, not reported.                                                                                                                                                                                                                                                           |
+| F10 | Private messages: moderation and retention                   | Users can block, but messages can't be reported to moderators yet; retention period undecided (kept until erasure).                                                                                                                                                               |
+| F11 | Pet shop: consumer protection, VAT invoices, returns         | **Open.** Prices include 18% VAT; no tax invoice, cancellation policy (14-day right) or courier yet. Payments are test-only. Erasure keeps order amounts but removes the address; retention period undecided.                                                                     |
+| F12 | AI assistant: medical data sent to a third party (Anthropic) | **Open: legal review.** Separate opt-in consent (`AI_ASSISTANT`), withdrawable; each use audited as an export. Needs a DPA and a cross-border transfer basis; answers are labelled "not a diagnosis". API usage costs money per message (capped by `AI_DAILY_MESSAGES_PER_USER`). |
+| New | Section 46 tax receipts for donations                        | Avoided: a sponsorship is a membership purchase, not a donation (Q-S2).                                                                                                                                                                                                           |
 
 ## Go-live checklist (engineering)
 

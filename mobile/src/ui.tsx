@@ -3,6 +3,7 @@ import { ApiError, type Money, type Species } from './api';
 import { useI18n } from './ctx';
 import { Icon, type IconName } from './icons';
 import { intlLocale, type Locale, type Strings } from './i18n';
+import { PetArt } from './petArt';
 
 export function errorText(err: unknown, t: Strings): string {
   if (err instanceof ApiError) {
@@ -128,16 +129,6 @@ export const money = (m: Money, locale: Locale) =>
     maximumFractionDigits: m.amountAgorot % 100 ? 2 : 0,
   }).format(m.amountAgorot / 100);
 
-export const SPECIES_EMOJI: Record<Species, string> = {
-  DOG: '🐕',
-  CAT: '🐈',
-  RABBIT: '🐇',
-  BIRD: '🐦',
-  REPTILE: '🦎',
-  RODENT: '🐹',
-  OTHER: '🐾',
-};
-
 /** The pet's photo, or its species emoji when there is none (or the link expired). */
 export function PetAvatar({
   species,
@@ -146,13 +137,19 @@ export function PetAvatar({
 }: {
   species: Species;
   photoUrl?: string | null;
-  size?: 'sm' | 'md' | 'lg' | 'xl';
+  size?: 'xs' | 'sm' | 'md' | 'lg' | 'xl';
 }) {
   const [broken, setBroken] = useState(false);
-  useEffect(() => setBroken(false), [photoUrl]);
+  useEffect(() => {
+    setBroken(false);
+  }, [photoUrl]);
   return (
     <span className={`pet-avatar ${size}`}>
-      {photoUrl && !broken ? <img src={photoUrl} alt="" onError={() => setBroken(true)} /> : SPECIES_EMOJI[species]}
+      {photoUrl && !broken ? (
+        <img src={photoUrl} alt="" onError={() => setBroken(true)} />
+      ) : (
+        <PetArt species={species} />
+      )}
     </span>
   );
 }
@@ -257,6 +254,7 @@ export function Empty({ icon, text }: { icon: IconName; text: string }) {
 /** A tappable row for menus and lists. */
 export function Row({
   icon,
+  lead,
   title,
   subtitle,
   onClick,
@@ -264,6 +262,7 @@ export function Row({
   tone,
 }: {
   icon?: IconName;
+  lead?: ReactNode;
   title: ReactNode;
   subtitle?: ReactNode;
   onClick?: () => void;
@@ -273,6 +272,7 @@ export function Row({
   const Tag = onClick ? 'button' : 'div';
   return (
     <Tag className={`row${tone ? ` ${tone}` : ''}`} onClick={onClick}>
+      {lead}
       {icon && (
         <span className="row-icon">
           <Icon name={icon} />
@@ -349,7 +349,15 @@ export class ErrorBoundary extends Component<{ children: ReactNode; resetKey: un
     if (this.state.error)
       return (
         <div className="pad">
-          <div className="error">{String(this.state.error)}</div>
+          <div className="error" dir="ltr">
+            <strong>{String(this.state.error)}</strong>
+            <pre className="tiny">
+              {(this.state.error instanceof Error ? (this.state.error.stack ?? '') : '')
+                .split('\n')
+                .slice(1, 5)
+                .join('\n')}
+            </pre>
+          </div>
         </div>
       );
     return this.props.children;

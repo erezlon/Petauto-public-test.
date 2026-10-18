@@ -2,6 +2,8 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { api, type ChatMessage, type Conversation, type Post, type ReportReason } from '../api';
 import { useApp, type AppState } from '../ctx';
 import { Icon } from '../icons';
+import { Groups } from './Groups';
+import { Lost } from './Lost';
 import {
   Empty,
   ErrorBox,
@@ -12,7 +14,7 @@ import {
   relTime,
   Segmented,
   Sheet,
-  SPECIES_EMOJI,
+  PetAvatar,
   useAction,
   useLoad,
 } from '../ui';
@@ -30,9 +32,21 @@ export async function openChat(app: AppState, target: { userId: string } | { los
   }
 }
 
+export type CommunitySection = 'feed' | 'groups' | 'lost' | 'messages';
+// Remembered while the app runs, so Home shortcuts can open a section.
+let lastSection: CommunitySection = 'feed';
+export const openCommunity = (app: AppState, section: CommunitySection) => {
+  lastSection = section;
+  app.setTab('community');
+};
+
 export function Community() {
   const { t, unread } = useApp();
-  const [section, setSection] = useState<'feed' | 'messages'>('feed');
+  const [section, setSectionState] = useState<CommunitySection>(lastSection);
+  const setSection = (s: CommunitySection) => {
+    lastSection = s;
+    setSectionState(s);
+  };
   return (
     <div className="pad">
       <Segmented
@@ -40,10 +54,15 @@ export function Community() {
         onChange={setSection}
         options={[
           { value: 'feed', label: t.feed },
+          { value: 'groups', label: t.groups, badge: unread.groups },
+          { value: 'lost', label: t.lost },
           { value: 'messages', label: t.messages, badge: unread.messages },
         ]}
       />
-      {section === 'feed' ? <Feed /> : <ChatList embedded />}
+      {section === 'feed' && <Feed />}
+      {section === 'groups' && <Groups />}
+      {section === 'lost' && <Lost embedded />}
+      {section === 'messages' && <ChatList embedded />}
     </div>
   );
 }
@@ -126,11 +145,11 @@ function Composer({ onPosted }: { onPosted: (p: Post) => void }) {
           {pets.length > 0 && (
             <select value={petId} onChange={(e) => setPetId(e.target.value)} aria-label={t.tagPet}>
               <option value="">
-                🏷 {t.tagPet}: {t.noTag}
+                {t.tagPet}: {t.noTag}
               </option>
               {pets.map((p) => (
                 <option key={p.id} value={p.id}>
-                  {SPECIES_EMOJI[p.species]} {p.name}
+                  {p.name}
                 </option>
               ))}
             </select>
@@ -182,8 +201,9 @@ function PostCard({ post: p, onRemoved }: { post: Post; onRemoved: () => void })
         </button>
       </header>
       {p.pet && (
-        <span className="pill brand-soft">
-          {SPECIES_EMOJI[p.pet.species]} <span dir="auto">{p.pet.name}</span>
+        <span className="pet-tag">
+          <PetAvatar species={p.pet.species} size="xs" />
+          <span dir="auto">{p.pet.name}</span>
         </span>
       )}
       <p className="post-body" dir={p.dir}>
@@ -314,7 +334,7 @@ export function ChatList({ embedded = false }: { embedded?: boolean }) {
               </span>
               {c.lostReport && (
                 <span className="tiny lost-ctx">
-                  🔎 {t.aboutLost}: <span dir="auto">{c.lostReport.petName}</span>
+                  <Icon name="search" size={12} /> {t.aboutLost}: <span dir="auto">{c.lostReport.petName}</span>
                 </span>
               )}
               <span className={c.unreadCount ? 'chat-preview unread' : 'chat-preview'} dir="auto">
@@ -370,7 +390,9 @@ function ChatScreen({ id }: { id: string }) {
     };
   }, [id]);
 
-  useEffect(() => endRef.current?.scrollIntoView({ block: 'end' }), [messages?.length]);
+  useEffect(() => {
+    endRef.current?.scrollIntoView({ block: 'end' }); // returns a Promise on newer WebViews
+  }, [messages?.length]);
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -396,7 +418,7 @@ function ChatScreen({ id }: { id: string }) {
         <div className="chat-info">
           {c.lostReport ? (
             <span className="small">
-              🔎 {t.aboutLost}: <strong dir="auto">{c.lostReport.petName}</strong>
+              <Icon name="search" size={14} /> {t.aboutLost}: <strong dir="auto">{c.lostReport.petName}</strong>
             </span>
           ) : (
             <span />

@@ -1,3 +1,5 @@
+import { extraAr, extraEn, extraHe } from './i18nExtra';
+
 export type Locale = 'he' | 'en' | 'ar';
 
 export const LOCALES: { code: Locale; label: string }[] = [
@@ -44,12 +46,19 @@ const en = {
   required: 'Required',
   // Tabs
   tabHome: 'Home',
-  tabMedical: 'Medical file',
+  tabMedical: 'Medical',
   tabCommunity: 'Community',
   tabLost: 'Lost pets',
   tabMore: 'More',
   // Home
   hello: 'Hello',
+  goodMorning: 'Good morning',
+  goodAfternoon: 'Good afternoon',
+  goodEvening: 'Good evening',
+  photoRequired: 'Add a photo of your pet to continue.',
+  photoHint: 'A clear photo of the face works best. It appears on the member card.',
+  addPhotoOf: 'Add a photo of',
+  addPhotoWhy: 'It goes on the member card, and helps people recognise your pet if it is ever lost.',
   myPets: 'My pets',
   addPet: 'Add a pet',
   noPets: 'No pets yet. Add your first one.',
@@ -68,7 +77,7 @@ const en = {
   actPlans: 'Plans & coverage',
   actSponsor: 'Sponsor a pet',
   reminders: 'Reminders',
-  noReminders: 'All up to date 🎉',
+  noReminders: "You're all caught up.",
   vaccineDue: 'due',
   overdue: 'Overdue',
   dueSoon: 'Due soon',
@@ -181,7 +190,7 @@ const en = {
   claimMessage: 'Where and when did you see the pet?',
   contactPhone: 'Your phone (optional)',
   claimSent: 'Sent! The owner will be in touch.',
-  noLostNearby: 'No lost pets reported near here. 🙏',
+  noLostNearby: 'No lost pets reported in this area.',
   choosePet: 'Which pet is lost?',
   whenLastSeen: 'When was it last seen?',
   whereLastSeen: 'Where was it last seen?',
@@ -256,7 +265,7 @@ const en = {
   n_REWARD_PAYOUT_SETUP_NEEDED: 'Set up payouts to receive your reward',
   n_REWARD_PAYOUT_EXPIRED: 'An unclaimed reward was returned',
   n_SPONSORSHIP_STARTED: 'A sponsorship started',
-  n_PET_ADOPTED: 'A pet you sponsor was adopted! 🎉',
+  n_PET_ADOPTED: 'A pet you sponsor has been adopted',
   // More / account
   more: 'More',
   profile: 'Personal details',
@@ -288,9 +297,12 @@ const en = {
   MALE: 'Male',
   FEMALE: 'Female',
   UNKNOWN: 'Unknown',
+  ...extraEn,
 };
 
 export type Strings = typeof en;
+/** Keys whose value is plain text (not a nested table). */
+export type TextKey = { [K in keyof Strings]: Strings[K] extends string ? K : never }[keyof Strings];
 
 const he: Strings = {
   appName: 'PetAuto',
@@ -328,6 +340,13 @@ const he: Strings = {
   tabLost: 'אבדות',
   tabMore: 'עוד',
   hello: 'שלום',
+  goodMorning: 'בוקר טוב',
+  goodAfternoon: 'צהריים טובים',
+  goodEvening: 'ערב טוב',
+  photoRequired: 'כדי להמשיך, הוסיפו תמונה של חיית המחמד.',
+  photoHint: 'עדיף תמונה ברורה של הפנים. היא תופיע בכרטיס החבר.',
+  addPhotoOf: 'הוסיפו תמונה של',
+  addPhotoWhy: 'התמונה מופיעה בכרטיס החבר ועוזרת לזהות את החיה אם תלך לאיבוד.',
   myPets: 'חיות המחמד שלי',
   addPet: 'הוספת חיית מחמד',
   noPets: 'עוד אין חיות מחמד. הוסיפו את הראשונה.',
@@ -346,7 +365,7 @@ const he: Strings = {
   actPlans: 'מסלולים וכיסוי',
   actSponsor: 'חסות לחיה',
   reminders: 'תזכורות',
-  noReminders: 'הכל מעודכן 🎉',
+  noReminders: 'אין תזכורות פתוחות.',
   vaccineDue: 'מועד',
   overdue: 'באיחור',
   dueSoon: 'בקרוב',
@@ -454,7 +473,7 @@ const he: Strings = {
   claimMessage: 'איפה ומתי ראיתם את החיה?',
   contactPhone: 'הטלפון שלך (לא חובה)',
   claimSent: 'נשלח! הבעלים ייצרו קשר.',
-  noLostNearby: 'אין דיווחים על חיות אבודות בסביבה. 🙏',
+  noLostNearby: 'אין דיווחים על חיות אבודות באזור.',
   choosePet: 'איזו חיה אבדה?',
   whenLastSeen: 'מתי נראתה לאחרונה?',
   whereLastSeen: 'איפה נראתה לאחרונה?',
@@ -525,7 +544,7 @@ const he: Strings = {
   n_REWARD_PAYOUT_SETUP_NEEDED: 'יש להגדיר חשבון לקבלת הפרס',
   n_REWARD_PAYOUT_EXPIRED: 'פרס שלא נדרש הוחזר',
   n_SPONSORSHIP_STARTED: 'חסות התחילה',
-  n_PET_ADOPTED: 'חיה שבחסותך אומצה! 🎉',
+  n_PET_ADOPTED: 'חיה שבחסותך מצאה בית',
   more: 'עוד',
   profile: 'פרטים אישיים',
   managePets: 'חיות המחמד שלי',
@@ -554,6 +573,7 @@ const he: Strings = {
   MALE: 'זכר',
   FEMALE: 'נקבה',
   UNKNOWN: 'לא ידוע',
+  ...extraHe,
 };
 
 const ar: Strings = {
@@ -592,6 +612,13 @@ const ar: Strings = {
   tabLost: 'المفقودات',
   tabMore: 'المزيد',
   hello: 'مرحبًا',
+  goodMorning: 'صباح الخير',
+  goodAfternoon: 'نهارك سعيد',
+  goodEvening: 'مساء الخير',
+  photoRequired: 'للمتابعة، أضف صورة لحيوانك.',
+  photoHint: 'يفضَّل صورة واضحة للوجه. ستظهر على بطاقة العضوية.',
+  addPhotoOf: 'أضف صورة لـ',
+  addPhotoWhy: 'تظهر الصورة على بطاقة العضوية وتساعد على التعرّف على الحيوان إذا ضاع.',
   myPets: 'حيواناتي',
   addPet: 'إضافة حيوان',
   noPets: 'لا توجد حيوانات بعد. أضف حيوانك الأول.',
@@ -610,7 +637,7 @@ const ar: Strings = {
   actPlans: 'الخطط والتغطية',
   actSponsor: 'كفالة حيوان',
   reminders: 'تذكيرات',
-  noReminders: 'كل شيء محدّث 🎉',
+  noReminders: 'لا توجد تذكيرات مفتوحة.',
   vaccineDue: 'موعد',
   overdue: 'متأخر',
   dueSoon: 'قريبًا',
@@ -718,7 +745,7 @@ const ar: Strings = {
   claimMessage: 'أين ومتى رأيت الحيوان؟',
   contactPhone: 'هاتفك (اختياري)',
   claimSent: 'تم الإرسال! سيتواصل معك المالك.',
-  noLostNearby: 'لا توجد بلاغات عن حيوانات مفقودة بالقرب. 🙏',
+  noLostNearby: 'لا توجد بلاغات عن حيوانات مفقودة في هذه المنطقة.',
   choosePet: 'أي حيوان مفقود؟',
   whenLastSeen: 'متى شوهد آخر مرة؟',
   whereLastSeen: 'أين شوهد آخر مرة؟',
@@ -789,7 +816,7 @@ const ar: Strings = {
   n_REWARD_PAYOUT_SETUP_NEEDED: 'أعدّ حساب الاستلام للحصول على مكافأتك',
   n_REWARD_PAYOUT_EXPIRED: 'أُعيدت مكافأة لم يُطالب بها',
   n_SPONSORSHIP_STARTED: 'بدأت كفالة',
-  n_PET_ADOPTED: 'تم تبنّي حيوان تكفله! 🎉',
+  n_PET_ADOPTED: 'تم تبنّي حيوان تكفله',
   more: 'المزيد',
   profile: 'التفاصيل الشخصية',
   managePets: 'حيواناتي',
@@ -818,6 +845,7 @@ const ar: Strings = {
   MALE: 'ذكر',
   FEMALE: 'أنثى',
   UNKNOWN: 'غير معروف',
+  ...extraAr,
 };
 
 export const STRINGS: Record<Locale, Strings> = { he, en, ar };

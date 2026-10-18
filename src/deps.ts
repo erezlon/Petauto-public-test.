@@ -7,6 +7,7 @@ import type { Logger } from './lib/logger.js';
 import type { Mailer } from './lib/mail/mailer.js';
 import type { PaymentsProvider } from './lib/payments/provider.js';
 import type { RateLimitStoreFactory } from './lib/rate-limit.js';
+import type { AiAssistant } from './lib/ai/provider.js';
 import type { ObjectStorage } from './lib/storage/storage.js';
 
 /** Everything with I/O is injected, so tests can swap in fakes. */
@@ -22,6 +23,8 @@ export interface Deps {
   payments: PaymentsProvider;
   /** Shared rate-limit counters (Redis); absent = per-process memory. */
   rateLimitStore?: RateLimitStoreFactory;
+  /** AI assistant; absent when no ANTHROPIC_API_KEY is configured. */
+  ai?: AiAssistant;
   /** Extra Express routes some implementations need (DEMO_MODE file storage). */
   routers?: { path: string; router: import('express').Router }[];
   /** Closed on shutdown. */
