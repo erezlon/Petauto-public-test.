@@ -1,7 +1,7 @@
 {
   "name": "petauto-mobile",
   "private": true,
-  "version": "0.4.0",
+  "version": "0.5.0",
   "type": "module",
   "description": "PetAuto Android app (Capacitor + React) for pet owners; talks to the PetAuto API.",
   "scripts": {
@@ -17,6 +17,7 @@
     "@capacitor/app": "8.1.2",
     "@capacitor/core": "8.5.3",
     "@capacitor/geolocation": "8.2.4",
+    "@capacitor/local-notifications": "8.3.1",
     "@capacitor/preferences": "8.0.1",
     "@fontsource-variable/rubik": "5.3.0",
     "react": "19.3.1",

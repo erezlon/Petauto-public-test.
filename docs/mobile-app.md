@@ -56,13 +56,15 @@ default that's the free test server at `https://petauto-demo-khpu.onrender.com`
 - **Languages:** Hebrew, English and Arabic, with right-to-left layout for Hebrew and Arabic.
 - **Phone back button:** it moves back through the app's screens.
 - **Logins:** they survive app restarts.
+- **Reminder notifications:** vaccines a week before and on the due day, and care tasks on the day, at 10:00. They are scheduled on the phone (no push service), so they arrive with the app closed and survive a restart; the app re-syncs them whenever it opens. Switch them off in More. The app asks for notification permission once, after the first login.
+- **Sleeping test server:** when the free server is waking up, the app shows "Connecting to PetAuto…" and retries reads and log-ins by itself (up to about two and a half minutes) instead of failing.
 - **Older phones:** Android 7 and later (Chrome 64+ WebView); the build includes fallbacks for older WebViews.
 
 **Not in this version:**
 
 - vet and clinic-staff screens;
 - rewards for lost pets (they need real payments);
-- push notifications: the app checks for new messages and notifications while it is open.
+- push notifications for messages: the app checks for new messages and notifications while it is open (reminders do arrive with the app closed).
 
 ## Install on a phone
 

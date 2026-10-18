@@ -3,6 +3,7 @@ import { api, type CareKind, type CareReminder, type Pet, type Weight } from '..
 import { useApp } from '../ctx';
 import { Icon, type IconName } from '../icons';
 import { fmt } from '../i18nExtra';
+import { remindersChanged } from '../reminders';
 import { Empty, ErrorBox, Field, formatDate, Loading, SectionTitle, useAction, useLoad } from '../ui';
 
 const KINDS: { id: CareKind; icon: IconName; every?: number }[] = [
@@ -25,11 +26,17 @@ export function Care({ pet }: { pet: Pet }) {
   const action = useAction();
 
   async function done(c: CareReminder) {
-    if (await action.run(() => api.careDone(pet.id, c.id).then(() => true))) care.reload();
+    if (await action.run(() => api.careDone(pet.id, c.id).then(() => true))) {
+      care.reload();
+      remindersChanged();
+    }
   }
   async function remove(c: CareReminder) {
     if (!confirm(`${t.delete}: ${c.title}?`)) return;
-    if (await action.run(() => api.deleteCare(pet.id, c.id).then(() => true))) care.reload();
+    if (await action.run(() => api.deleteCare(pet.id, c.id).then(() => true))) {
+      care.reload();
+      remindersChanged();
+    }
   }
 
   return (
@@ -108,6 +115,7 @@ function AddCare({ pet, onAdded }: { pet: Pet; onAdded: () => void }) {
     );
     if (ok) {
       onAdded();
+      remindersChanged();
       pop();
     }
   }

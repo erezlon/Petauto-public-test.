@@ -1,0 +1,25 @@
+# Keeps the free Render test server from sleeping (it sleeps after 15 idle
+# minutes and then takes about a minute to answer). Render's free plan has 750
+# hours a month: enough for one service running all the time.
+# Set the repository variable DEMO_URL to point it elsewhere; set
+# KEEP_AWAKE=off to stop it. GitHub pauses scheduled runs after 60 days
+# without commits; re-enable it from the Actions tab.
+name: keep-awake
+
+on:
+  schedule:
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  ping:
+    if: vars.KEEP_AWAKE != 'off'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Ping the test server
+        env:
+          URL: ${{ vars.DEMO_URL || 'https://petauto-demo-khpu.onrender.com' }}
+        run: curl -fsS --max-time 120 --retry 2 "$URL/healthz"

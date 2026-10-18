@@ -404,6 +404,8 @@ async function get(key: string) {
 }
 
 export const settings = {
+  get: (key: string) => get(key),
+  set: (key: string, value: string) => Preferences.set({ key, value }),
   server: async () => (await get(KEYS.server)) ?? DEFAULT_SERVER,
   setServer: (url: string) => Preferences.set({ key: KEYS.server, value: url.trim().replace(/\/+$/, '') }),
   locale: async () => ((await get(KEYS.locale)) as Locale | null) ?? 'he',
@@ -432,28 +434,94 @@ async function saveTokens(t: TokenPair | null) {
 let currentLocale: Locale = 'he';
 export const setRequestLocale = (l: Locale) => (currentLocale = l);
 
-async function request<T>(method: string, path: string, body?: unknown, auth = true, retried = false): Promise<T> {
+// ---- Waking the free test server ----
+// Render's free plan sleeps after 15 idle minutes; the first request then takes
+// up to a minute. Requests that fail that way wait for /healthz and retry once,
+// and the app shows a "connecting" banner meanwhile.
+const wakeListeners = new Set<(waking: boolean) => void>();
+export const onServerWaking = (fn: (waking: boolean) => void) => {
+  wakeListeners.add(fn);
+  return () => void wakeListeners.delete(fn);
+};
+const emitWaking = (w: boolean) => wakeListeners.forEach((fn) => fn(w));
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const withTimeout = <T>(p: Promise<T>, ms: number) =>
+  Promise.race([p, new Promise<never>((_, reject) => setTimeout(() => reject(new Error('timeout')), ms))]);
+const WAKE_BUDGET_MS = 150_000;
+const REQUEST_TIMEOUT_MS = 70_000;
+
+let warming: Promise<boolean> | null = null;
+/** Resolves true once the server answers /healthz (shows the banner if that takes a while). */
+export function warmUp(): Promise<boolean> {
+  warming ??= (async () => {
+    const start = Date.now();
+    const banner = setTimeout(() => emitWaking(true), 1500);
+    try {
+      while (Date.now() - start < WAKE_BUDGET_MS) {
+        try {
+          const res = await withTimeout(fetch(`${await settings.server()}/healthz`), 30_000);
+          if (res.ok) return true;
+        } catch {
+          // still asleep, or no network
+        }
+        await sleep(3000);
+      }
+      return false;
+    } finally {
+      clearTimeout(banner);
+      emitWaking(false);
+      warming = null;
+    }
+  })();
+  return warming;
+}
+
+const SLEEPY = new Set([0, 502, 503, 504]);
+
+async function request<T>(
+  method: string,
+  path: string,
+  body?: unknown,
+  auth = true,
+  retried = false,
+  woke = false,
+): Promise<T> {
   const headers: Record<string, string> = { Accept: 'application/json', 'Accept-Language': currentLocale };
   if (body !== undefined) headers['Content-Type'] = 'application/json';
   if (auth && tokens) headers.Authorization = `Bearer ${tokens.accessToken}`;
-  let res: Response;
+  let res: Response | null = null;
   try {
-    res = await fetch(`${await settings.server()}${path}`, {
-      method,
-      headers,
-      body: body === undefined ? undefined : JSON.stringify(body),
-    });
+    res = await withTimeout(
+      fetch(`${await settings.server()}${path}`, {
+        method,
+        headers,
+        body: body === undefined ? undefined : JSON.stringify(body),
+      }),
+      REQUEST_TIMEOUT_MS,
+    );
   } catch {
-    throw new ApiError(0, 'network');
+    res = null;
   }
+  // Reads and log-ins are safe to repeat; other writes are not retried blindly.
+  const repeatable = method === 'GET' || path.startsWith('/v1/auth/');
+  if (!woke && repeatable && SLEEPY.has(res?.status ?? 0)) {
+    if (await warmUp()) return request<T>(method, path, body, auth, retried, true);
+  }
+  if (!res) throw new ApiError(0, 'network');
   if (res.status === 401 && auth && tokens && !retried) {
-    if (await refresh()) return request<T>(method, path, body, auth, true);
+    if (await refresh()) return request<T>(method, path, body, auth, true, woke);
     await saveTokens(null);
     onLoggedOut();
   }
   if (res.status === 204) return undefined as T;
   const text = await res.text();
-  const data = text ? JSON.parse(text) : undefined;
+  let data: unknown;
+  try {
+    data = text ? JSON.parse(text) : undefined;
+  } catch {
+    // A proxy's HTML error page while the server starts.
+    throw new ApiError(res.status === 200 ? 502 : res.status, `HTTP ${res.status}`);
+  }
   if (!res.ok) {
     const p = (data ?? {}) as { title?: string; detail?: string; errors?: { path: string; message: string }[] };
     throw new ApiError(res.status, p.detail ?? p.title ?? `HTTP ${res.status}`, p.errors ?? []);
