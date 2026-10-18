@@ -130,9 +130,13 @@ and `AI_DAILY_MESSAGES_PER_USER` (default 60). Each insight or answer is a paid
 API call, so set a spending limit in the Anthropic console. Without the key the
 app shows "not switched on for this server yet".
 
-**Keep it awake.** A free uptime monitor (for example UptimeRobot) can call
-`/healthz` every 10 minutes. That avoids the cold start, but uses Render's 750
-free hours a month: enough for one always-on service.
+**Keep it awake.** `.github/workflows/keep-awake.yml` calls `/healthz` every
+10 minutes, so the server rarely sleeps (Render's 750 free hours a month cover
+one always-on service). It runs from `main` once merged. Set the repository
+variable `KEEP_AWAKE=off` to stop it, or `DEMO_URL` to point it at another
+address. GitHub pauses scheduled runs after 60 days without commits; turn it
+back on from the Actions tab. When it does sleep, the app shows "Connecting to
+PetAuto…" and waits for it.
 
 ## Things to know
 

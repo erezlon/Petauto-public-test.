@@ -16,6 +16,7 @@ import {
   useLoad,
 } from '../ui';
 import { fmt } from '../i18nExtra';
+import { remindersChanged } from '../reminders';
 import { Assistant } from './Assistant';
 import { Care } from './Care';
 import { ChatList, openCommunity } from './Community';
@@ -54,7 +55,12 @@ export function Home() {
   const posts = useLoad(() => api.feed().then((r) => r.items.slice(0, 2)));
   const careDone = useAction();
   const markCareDone = (petId: string, id: string) =>
-    void careDone.run(() => api.careDone(petId, id)).then(care.reload);
+    void careDone
+      .run(() => api.careDone(petId, id))
+      .then(() => {
+        care.reload();
+        remindersChanged();
+      });
 
   const photo = useAction();
   const uploadPhoto = (blob: Blob) =>

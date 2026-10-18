@@ -1,8 +1,20 @@
 import { App as CapApp } from '@capacitor/app';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { api, loadSession, setRequestLocale, settings, type AppConfig, type Me, type MyClinic, type Pet } from './api';
+import {
+  api,
+  loadSession,
+  onServerWaking,
+  setRequestLocale,
+  settings,
+  warmUp,
+  type AppConfig,
+  type Me,
+  type MyClinic,
+  type Pet,
+} from './api';
 import { AppCtx, type AppState, type Page, type Tab } from './ctx';
-import { dirOf, STRINGS, type Locale } from './i18n';
+import { dirOf, pick, STRINGS, type Locale } from './i18n';
+import { onRemindersChanged, syncReminders } from './reminders';
 import { Icon, type IconName } from './icons';
 import { ErrorBoundary } from './ui';
 import { AuthScreen } from './screens/Auth';
@@ -36,6 +48,8 @@ export function App() {
   const [stack, setStack] = useState<Page[]>([]);
   const [config, setConfig] = useState<AppConfig>(ALL_ON);
   const [clinics, setClinics] = useState<MyClinic[]>([]);
+  const [waking, setWaking] = useState(false);
+  const [resumed, setResumed] = useState(0);
   const scrollRef = useRef<HTMLElement>(null);
 
   function applyLocale(l: Locale) {
@@ -51,6 +65,7 @@ export function App() {
       setLoggedIn(await loadSession(() => setLoggedIn(false)));
       setPetId(await settings.selectedPet());
       setReady(true);
+      void warmUp();
       // Older servers have no app-config: keep everything on.
       void api.appConfig().then(setConfig, () => {});
     })();
@@ -82,6 +97,36 @@ export function App() {
     const id = setInterval(refreshUnread, UNREAD_POLL_MS);
     return () => clearInterval(id);
   }, [loggedIn, reloadPets, refreshUnread]);
+
+  // The free test server sleeps: show a banner while it wakes up.
+  useEffect(() => {
+    return onServerWaking(setWaking);
+  }, []);
+
+  // Back in the foreground: wake the server early, refresh counts and reminders.
+  useEffect(() => {
+    const h = CapApp.addListener('resume', () => {
+      void warmUp();
+      setResumed((n) => n + 1);
+    });
+    return () => void h.then((x) => x.remove());
+  }, []);
+  useEffect(() => {
+    if (loggedIn && resumed) refreshUnread();
+  }, [resumed]);
+  useEffect(() => {
+    return onRemindersChanged(() => setResumed((n) => n + 1));
+  }, []);
+
+  // Vaccine and care reminders as phone notifications; permission is asked once.
+  useEffect(() => {
+    if (!loggedIn || !pets.length) return;
+    void (async () => {
+      const asked = (await settings.get('remindersAsked')) === 'yes';
+      await syncReminders(pets, STRINGS[locale], (x) => pick(x, locale), { ask: !asked });
+      if (!asked) await settings.set('remindersAsked', 'yes');
+    })();
+  }, [loggedIn, pets, locale, resumed]);
 
   // Android back button: close the top page, then go to Home, then leave.
   const backRef = useRef<() => void>(() => {});
@@ -165,6 +210,15 @@ export function App() {
 
   return (
     <AppCtx.Provider value={state}>
+      {waking && (
+        <div className="waking-banner" role="status">
+          <span className="spinner small" />
+          <span>
+            <strong>{t.wakingServer}</strong>
+            <span className="small">{t.wakingServerHint}</span>
+          </span>
+        </div>
+      )}
       {!loggedIn ? (
         <AuthScreen onLoggedIn={() => setLoggedIn(true)} />
       ) : page ? (

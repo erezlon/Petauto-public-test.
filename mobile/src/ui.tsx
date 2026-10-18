@@ -7,7 +7,7 @@ import { PetArt } from './petArt';
 
 export function errorText(err: unknown, t: Strings): string {
   if (err instanceof ApiError) {
-    if (err.status === 0) return t.wakingUp;
+    if (err.status === 0) return t.serverUnreachable;
     const fields = err.fieldErrors.map((f) => f.message).join(' · ');
     return fields ? `${err.message}: ${fields}` : err.message;
   }

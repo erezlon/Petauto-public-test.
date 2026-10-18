@@ -23,6 +23,8 @@ import {
 } from '../ui';
 import { PetArt } from '../petArt';
 import { Clinics, Emergency } from './Clinics';
+import { remindersChanged, remindersEnabled, remindersSupported, setRemindersEnabled } from '../reminders';
+import { LocalNotifications } from '@capacitor/local-notifications';
 import { Orders } from './Store';
 import { Trainers } from './Trainers';
 
@@ -84,6 +86,8 @@ export function More() {
           onClick={() => push({ title: t.emergencyTitle, render: () => <Emergency /> })}
         />
       </div>
+
+      {remindersSupported() && <ReminderToggle />}
 
       <div className="card list-card menu">
         {me && !me.emailVerified && (
@@ -754,5 +758,42 @@ function VetApply() {
         {t.send}
       </button>
     </form>
+  );
+}
+
+function ReminderToggle() {
+  const { t } = useApp();
+  const [on, setOn] = useState<boolean | null>(null);
+  const [denied, setDenied] = useState(false);
+  useEffect(() => {
+    void remindersEnabled().then(setOn);
+    void LocalNotifications.checkPermissions().then((p) => setDenied(p.display === 'denied'));
+  }, []);
+  async function toggle(next: boolean) {
+    if (next) {
+      const p = await LocalNotifications.requestPermissions();
+      setDenied(p.display !== 'granted');
+      if (p.display !== 'granted') return;
+    }
+    await setRemindersEnabled(next);
+    setOn(next);
+    remindersChanged();
+  }
+  return (
+    <div className="card toggle-card">
+      <div>
+        <strong>{t.reminderNotifications}</strong>
+        <p className="muted small">{denied ? t.notificationsDenied : t.reminderNotificationsHint}</p>
+      </div>
+      <label className="switch">
+        <input
+          type="checkbox"
+          checked={!!on && !denied}
+          disabled={on === null}
+          onChange={(e) => void toggle(e.target.checked)}
+        />
+        <span />
+      </label>
+    </div>
   );
 }
