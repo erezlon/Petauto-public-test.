@@ -1,7 +1,7 @@
 {
   "name": "petauto-mobile",
   "private": true,
-  "version": "0.3.0",
+  "version": "0.4.0",
   "type": "module",
   "description": "PetAuto Android app (Capacitor + React) for pet owners; talks to the PetAuto API.",
   "scripts": {

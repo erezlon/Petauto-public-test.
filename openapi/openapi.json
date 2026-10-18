@@ -6298,6 +6298,38 @@
           "title",
           "nextDueAt"
         ]
+      },
+      "AppConfig": {
+        "type": "object",
+        "properties": {
+          "pilot": {
+            "type": "boolean",
+            "description": "Clinic pilot: only the health file and what supports it"
+          },
+          "features": {
+            "type": "object",
+            "properties": {
+              "store": {
+                "type": "boolean"
+              },
+              "plans": {
+                "type": "boolean"
+              },
+              "ai": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "store",
+              "plans",
+              "ai"
+            ]
+          }
+        },
+        "required": [
+          "pilot",
+          "features"
+        ]
       }
     },
     "parameters": {}
@@ -20629,6 +20661,47 @@
           },
           "404": {
             "description": "Not found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/app-config": {
+      "get": {
+        "tags": [
+          "platform"
+        ],
+        "summary": "Which parts of the product this server offers",
+        "description": "Switched-off parts have no endpoints; the app hides them.",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppConfig"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed",
             "content": {
               "application/problem+json": {
                 "schema": {

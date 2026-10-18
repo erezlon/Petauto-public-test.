@@ -181,6 +181,52 @@ export interface CareReminder {
   lastDoneAt: string | null;
   overdue: boolean;
 }
+export interface AppConfig {
+  pilot: boolean;
+  features: { store: boolean; plans: boolean; ai: boolean };
+}
+export interface MyClinic {
+  clinicId: string;
+  name: LocalizedText;
+  roles: ('VET' | 'CLINIC_ADMIN')[];
+}
+export interface Patient {
+  petId: string;
+  name: string;
+  species: Species;
+  breed: string | null;
+  dateOfBirth: string | null;
+  microchipNumber: string | null;
+  owner: { firstName: string; lastName: string; phone: string | null } | null;
+  organization: { name: LocalizedText; phone: string } | null;
+  grant: { id: string; canWrite: boolean; expiresAt: string | null; createdAt: string };
+}
+export interface ChipLookup {
+  petId: string;
+  name: string;
+  species: Species;
+  breed: string | null;
+  sex: Sex;
+  clinicHasAccess: boolean;
+}
+export type VaccineCode =
+  'RABIES' | 'DHPP' | 'LEPTO' | 'BORDETELLA' | 'FVRCP' | 'FELV' | 'RHDV' | 'MYXOMATOSIS' | 'OTHER';
+export interface NewVisit {
+  clinicId: string;
+  visitedAt: string;
+  reason?: string;
+  diagnosis?: string;
+  treatment?: string;
+  notes?: string;
+  weightGrams?: number;
+  vaccinations: {
+    vaccineCode: VaccineCode;
+    administeredAt: string;
+    nextDueAt?: string;
+    productName?: string;
+    batchNumber?: string;
+  }[];
+}
 export interface NearbyClinic {
   id: string;
   display: { name: DisplayText; address: DisplayText; city: DisplayText };
@@ -637,4 +683,17 @@ export const api = {
     request<CareReminder>('POST', `/v1/pets/${petId}/care`, c),
   careDone: (petId: string, id: string) => request<CareReminder | null>('POST', `/v1/pets/${petId}/care/${id}/done`),
   deleteCare: (petId: string, id: string) => request<void>('DELETE', `/v1/pets/${petId}/care/${id}`),
+
+  // Server and clinic
+  appConfig: () => request<AppConfig>('GET', '/v1/app-config', undefined, false),
+  applyAsVet: (licenseNumber: string) => request<unknown>('POST', '/v1/me/vet-profile', { licenseNumber }),
+  myClinics: () => items(request<{ items: MyClinic[] }>('GET', '/v1/me/clinics')),
+  patients: (clinicId: string) => items(request<{ items: Patient[] }>('GET', `/v1/clinics/${clinicId}/patients`)),
+  lookupChip: (chip: string, clinicId: string) =>
+    request<ChipLookup>('GET', `/v1/pets/lookup${qs({ chip, clinicId })}`),
+  clinicVisits: (petId: string, clinicId: string) =>
+    items(request<{ items: Visit[] }>('GET', `/v1/pets/${petId}/visits${qs({ clinicId, limit: 50 })}`)),
+  clinicVaccinations: (petId: string, clinicId: string) =>
+    items(request<{ items: Vaccination[] }>('GET', `/v1/pets/${petId}/vaccinations${qs({ clinicId })}`)),
+  recordVisit: (petId: string, v: NewVisit) => request<Visit>('POST', `/v1/pets/${petId}/visits`, v),
 };

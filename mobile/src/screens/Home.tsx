@@ -23,6 +23,7 @@ import { Trainers } from './Trainers';
 import { Clinics, Emergency } from './Clinics';
 import { dueVaccines, VaccinesPanel } from './Medical';
 import { AddPet, Notifications, Plans, Sponsor } from './More';
+import { Store } from './Store';
 
 /** Time-of-day greeting, in the user's language. */
 function greeting(t: { goodMorning: string; goodAfternoon: string; goodEvening: string }) {
@@ -33,8 +34,9 @@ function greeting(t: { goodMorning: string; goodAfternoon: string; goodEvening: 
 export function Home() {
   const app = useApp();
   const { t, locale, me, pets, pet, unread, push, setTab } = app;
+  const on = app.config.features;
 
-  const memberships = useLoad(() => api.myMemberships(), [pets.length]);
+  const memberships = useLoad(() => (on.plans ? api.myMemberships() : Promise.resolve([])), [pets.length, on.plans]);
   const reminders = useLoad(async () => {
     const lists = await Promise.all(
       pets.map(async (p) => ({ pet: p, due: dueVaccines(await api.vaccinations(p.id)) })),
@@ -71,10 +73,10 @@ export function Home() {
       ? push({ title: `${title} · ${pet.name}`, render: () => render(pet) })
       : push({ title: t.addPet, render: () => <AddPet /> });
 
-  const actions: { icon: IconName; label: string; onClick: () => void; tone?: string }[] = [
+  const actions: ({ icon: IconName; label: string; onClick: () => void; tone?: string } | false)[] = [
     { icon: 'file', label: t.actMedical, onClick: () => setTab('medical') },
     { icon: 'syringe', label: t.actVaccines, onClick: forPet(t.vaccinations, (p) => <VaccinesPanel pet={p} />) },
-    {
+    on.ai && {
       icon: 'sparkle',
       label: t.actAssistant,
       tone: 'accent',
@@ -91,10 +93,20 @@ export function Home() {
     { icon: 'search', label: t.actLost, onClick: () => openCommunity(app, 'lost') },
     { icon: 'paw', label: t.actGroups, onClick: () => openCommunity(app, 'groups') },
     { icon: 'whistle', label: t.actTrainers, onClick: () => push({ title: t.trainers, render: () => <Trainers /> }) },
-    { icon: 'bag', label: t.actStore, onClick: () => setTab('store') },
-    { icon: 'shield', label: t.actPlans, onClick: () => push({ title: t.plans, render: () => <Plans /> }) },
-    { icon: 'heart', label: t.actSponsor, onClick: () => push({ title: t.sponsorTitle, render: () => <Sponsor /> }) },
+    on.store && {
+      icon: 'bag',
+      label: t.actStore,
+      // Clinic staff have the Clinic tab where the Shop tab would be.
+      onClick: () => (app.clinics.length ? push({ title: t.tabStore, render: () => <Store /> }) : setTab('store')),
+    },
+    on.plans && { icon: 'shield', label: t.actPlans, onClick: () => push({ title: t.plans, render: () => <Plans /> }) },
+    on.plans && {
+      icon: 'heart',
+      label: t.actSponsor,
+      onClick: () => push({ title: t.sponsorTitle, render: () => <Sponsor /> }),
+    },
   ];
+  const tiles = actions.filter((a) => a !== false);
 
   return (
     <div className="home-screen">
@@ -188,23 +200,25 @@ export function Home() {
                 </div>
               )}
             </div>
-            <div className="member-plan">
-              {membership ? (
-                <>
-                  <span>{pick(membership.plan.name, locale)}</span>
-                  <span className={`pill ${membership.status === 'ACTIVE' ? 'ok' : 'warn'}`}>
-                    {t[membership.status]}
-                  </span>
-                </>
-              ) : (
-                <>
-                  <span>{t.noPlan}</span>
-                  <button className="pill light" onClick={() => push({ title: t.plans, render: () => <Plans /> })}>
-                    {t.joinPlan}
-                  </button>
-                </>
-              )}
-            </div>
+            {on.plans && (
+              <div className="member-plan">
+                {membership ? (
+                  <>
+                    <span>{pick(membership.plan.name, locale)}</span>
+                    <span className={`pill ${membership.status === 'ACTIVE' ? 'ok' : 'warn'}`}>
+                      {t[membership.status]}
+                    </span>
+                  </>
+                ) : (
+                  <>
+                    <span>{t.noPlan}</span>
+                    <button className="pill light" onClick={() => push({ title: t.plans, render: () => <Plans /> })}>
+                      {t.joinPlan}
+                    </button>
+                  </>
+                )}
+              </div>
+            )}
           </div>
         )}
         {pet && !pet.photoUrl && (
@@ -222,7 +236,7 @@ export function Home() {
             </PhotoButton>
           </div>
         )}
-        {pet && (
+        {pet && on.ai && (
           <button
             className="card ai-card"
             onClick={forPet(t.assistant, (p) => (
@@ -249,7 +263,7 @@ export function Home() {
 
         <SectionTitle>{t.quickActions}</SectionTitle>
         <div className="tiles">
-          {actions.map((a) => (
+          {tiles.map((a) => (
             <button key={a.label} className={`tile${a.tone ? ` ${a.tone}` : ''}`} onClick={a.onClick}>
               <span className="tile-icon">
                 <Icon name={a.icon} size={24} />

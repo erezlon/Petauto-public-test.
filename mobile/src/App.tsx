@@ -1,6 +1,6 @@
 import { App as CapApp } from '@capacitor/app';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { api, loadSession, setRequestLocale, settings, type Me, type Pet } from './api';
+import { api, loadSession, setRequestLocale, settings, type AppConfig, type Me, type MyClinic, type Pet } from './api';
 import { AppCtx, type AppState, type Page, type Tab } from './ctx';
 import { dirOf, STRINGS, type Locale } from './i18n';
 import { Icon, type IconName } from './icons';
@@ -11,14 +11,17 @@ import { Home } from './screens/Home';
 import { Medical } from './screens/Medical';
 import { More } from './screens/More';
 import { Store } from './screens/Store';
+import { ClinicHome } from './screens/Clinic';
 
 const TABS: { id: Tab; icon: IconName }[] = [
   { id: 'home', icon: 'home' },
   { id: 'medical', icon: 'file' },
   { id: 'store', icon: 'bag' },
+  { id: 'clinic', icon: 'hospital' },
   { id: 'community', icon: 'users' },
   { id: 'more', icon: 'menu' },
 ];
+const ALL_ON: AppConfig = { pilot: false, features: { store: true, plans: true, ai: true } };
 const UNREAD_POLL_MS = 30_000;
 
 export function App() {
@@ -31,6 +34,8 @@ export function App() {
   const [unread, setUnread] = useState({ messages: 0, groups: 0, notifications: 0 });
   const [tab, setTabState] = useState<Tab>('home');
   const [stack, setStack] = useState<Page[]>([]);
+  const [config, setConfig] = useState<AppConfig>(ALL_ON);
+  const [clinics, setClinics] = useState<MyClinic[]>([]);
   const scrollRef = useRef<HTMLElement>(null);
 
   function applyLocale(l: Locale) {
@@ -46,6 +51,8 @@ export function App() {
       setLoggedIn(await loadSession(() => setLoggedIn(false)));
       setPetId(await settings.selectedPet());
       setReady(true);
+      // Older servers have no app-config: keep everything on.
+      void api.appConfig().then(setConfig, () => {});
     })();
   }, []);
 
@@ -70,6 +77,7 @@ export function App() {
     if (!loggedIn) return;
     void api.me().then(setMe, () => {});
     void reloadPets().catch(() => {});
+    void api.myClinics().then(setClinics, () => setClinics([]));
     refreshUnread();
     const id = setInterval(refreshUnread, UNREAD_POLL_MS);
     return () => clearInterval(id);
@@ -119,16 +127,29 @@ export function App() {
     },
     push: (p) => setStack((s) => [...s, p]),
     pop: () => setStack((s) => s.slice(0, -1)),
+    config,
+    clinics,
     logout() {
       void api.logout().then(() => {
         setLoggedIn(false);
         setMe(null);
         setPets([]);
+        setClinics([]);
         setStack([]);
         setTabState('home');
       });
     },
   };
+
+  // Clinic staff get a Clinic tab in place of the shop (the shop stays on Home).
+  const visibleTabs = TABS.filter(({ id }) =>
+    id === 'clinic' ? clinics.length > 0 : id === 'store' ? config.features.store && clinics.length === 0 : true,
+  );
+  const tabShown = visibleTabs.some((x) => x.id === tab);
+  // A tab the server switched off (or a role that went away) falls back to Home.
+  useEffect(() => {
+    if (!tabShown) setTabState('home');
+  }, [tabShown]);
 
   if (!ready) return null;
   const t = state.t;
@@ -137,6 +158,7 @@ export function App() {
     home: t.tabHome,
     medical: t.tabMedical,
     store: t.tabStore,
+    clinic: t.tabClinic,
     community: t.tabCommunity,
     more: t.tabMore,
   };
@@ -170,11 +192,12 @@ export function App() {
               {tab === 'medical' && <Medical />}
               {tab === 'community' && <Community />}
               {tab === 'store' && <Store />}
+              {tab === 'clinic' && clinics.length > 0 && <ClinicHome clinics={clinics} />}
               {tab === 'more' && <More />}
             </ErrorBoundary>
           </main>
           <nav className="tabbar">
-            {TABS.map(({ id, icon }) => {
+            {visibleTabs.map(({ id, icon }) => {
               const badge =
                 id === 'community' ? unread.messages + unread.groups : id === 'more' ? unread.notifications : 0;
               return (
