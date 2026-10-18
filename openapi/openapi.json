@@ -19432,12 +19432,17 @@
                     },
                     "shippingFee": {
                       "$ref": "#/components/schemas/Money"
+                    },
+                    "testMode": {
+                      "type": "boolean",
+                      "description": "Payments are simulated (demo server)"
                     }
                   },
                   "required": [
                     "items",
                     "freeShippingFrom",
-                    "shippingFee"
+                    "shippingFee",
+                    "testMode"
                   ]
                 }
               }
