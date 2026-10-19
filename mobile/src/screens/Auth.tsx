@@ -1,12 +1,13 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { api, settings } from '../api';
-import { useI18n } from '../ctx';
+import { useApp, useI18n } from '../ctx';
 import { Logo } from '../Logo';
 import { LOCALES } from '../i18n';
 import { ErrorBox, Field } from '../ui';
 
 export function AuthScreen({ onLoggedIn }: { onLoggedIn: () => void }) {
   const { t, locale, setLocale } = useI18n();
+  const { variant } = useApp();
   const [mode, setMode] = useState<'login' | 'register'>('login');
   const [form, setForm] = useState({ email: '', password: '', firstName: '', lastName: '', phone: '' });
   const [accept, setAccept] = useState(false);
@@ -58,7 +59,7 @@ export function AuthScreen({ onLoggedIn }: { onLoggedIn: () => void }) {
       </div>
       <div className="auth-brand">
         <Logo size={44} />
-        <p className="auth-tagline">{t.tagline}</p>
+        <p className="auth-tagline">{variant === 'clinic' ? `${t.tabClinic} · ${t.clinicTagline}` : t.tagline}</p>
       </div>
       <p className="muted center small">{t.demoNote}</p>
 

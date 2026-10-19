@@ -26,8 +26,8 @@ is deleted either way.
 
 ## What clinics see
 
-Anyone who is staff at a clinic (vet or clinic admin) gets a **Clinic** tab in
-the app, in place of the Shop tab:
+In the clinic app (below), and also in the owner app for anyone who is staff
+at a clinic (a **Clinic** tab in place of the Shop tab):
 
 - **Patients:** pets whose owners gave the clinic access, searchable by name,
   chip number or owner phone.
@@ -38,24 +38,42 @@ the app, in place of the Shop tab:
   weight, vaccines with next due date). Only verified vets can record; the
   owner sees the visit in their app at once and gets vaccine reminders from it.
 
+## The clinic app (PetAuto Clinic)
+
+Clinic teams and PetAuto admins use a second app, **PetAuto Clinic**
+(`com.petauto.clinic`, navy icon). It installs next to the owner app and uses
+the same accounts and server. Its tabs depend on who logs in:
+
+| Who                               | Tabs                                                                |
+| --------------------------------- | ------------------------------------------------------------------- |
+| Vet at a clinic                   | Patients, More                                                      |
+| Clinic admin (manager, reception) | Patients (view only), Team, More                                    |
+| PetAuto admin                     | Admin (vet licences, clinics and their teams, reported posts), More |
+| Anyone else                       | Clinic (what the app is for, and the vet licence form), More        |
+
+Demo accounts on the test server (all use the demo password):
+`yael.barak@example.co.il` (verified vet), `clinic.manager@example.co.il`
+(clinic admin), `omer.katz@example.co.il` (vet whose licence awaits review),
+and the admin account from `SEED_ADMIN_EMAIL`.
+
 ## Onboarding a clinic
 
-Done by a PetAuto admin, through the API (`/docs` on the server shows every
-endpoint and lets you try them after logging in as the admin):
+All in the clinic app:
 
-1. **Create the clinic** if it's not in the directory: `POST /v1/clinics`
-   (name, address, city, phone, location).
-2. **Each vet signs up in the app**, then More → **I'm a vet** → licence number.
-   This is shown only in pilot mode.
-3. **Verify the licence:** `GET /v1/admin/vets` lists pending ones;
-   `POST /v1/admin/vets/{userId}/review` with `{"decision":"VERIFIED"}` after
-   checking it against the Ministry of Agriculture register.
-4. **Add staff:** `POST /v1/clinics/{clinicId}/staff` with
-   `{"email":"…","role":"VET"}` (or `CLINIC_ADMIN` for reception or a manager,
-   who can see patients but not record visits). A clinic admin can add the
-   rest of their staff the same way.
-5. **Owners share their file:** in the app, Medical → Sharing → choose the
-   clinic → allow writing. The pet then appears in the clinic's Patients list.
+1. **Create the clinic** if it's not in the directory: Admin → Clinics →
+   New clinic (name, address, city, phone; location from the city or your
+   phone).
+2. **Each vet signs up and sends their licence number:** in PetAuto Clinic
+   (the Clinic tab), or in the owner app under More → I'm a vet in pilot mode.
+3. **Verify the licence:** Admin → Vet licences → Verify, after checking it
+   against the Ministry of Agriculture register.
+4. **Add the team:** Admin → Clinics → the clinic → add by e-mail as Vet or
+   Clinic admin. A clinic admin can then add the rest from their Team tab.
+5. **Owners share their file:** in the owner app, Medical → Sharing → choose
+   the clinic → allow writing. The pet then appears in the clinic's Patients
+   list.
+
+The same steps are available through the API (`/docs` on the server).
 
 ## Before real data goes in
 

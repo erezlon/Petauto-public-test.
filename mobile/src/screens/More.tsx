@@ -721,8 +721,8 @@ function Privacy() {
   );
 }
 
-function VetApply() {
-  const { t } = useApp();
+export function VetApply({ embedded = false }: { embedded?: boolean }) {
+  const { t, reloadMe } = useApp();
   const [licence, setLicence] = useState('');
   const [done, setDone] = useState(false);
   const action = useAction();
@@ -738,11 +738,14 @@ function VetApply() {
         },
       ),
     );
-    if (ok) setDone(true);
+    if (ok) {
+      setDone(true);
+      reloadMe();
+    }
   }
   if (done) return <Empty icon="check" text={t.vetApplied} />;
   return (
-    <form className="pad form" onSubmit={submit}>
+    <form className={embedded ? 'card form' : 'pad form'} onSubmit={submit}>
       <p className="muted small">{t.vetApplyIntro}</p>
       <Field label={t.licenceNumber}>
         <input

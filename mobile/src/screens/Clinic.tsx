@@ -185,7 +185,9 @@ function PatientFile({
   patient: Patient;
   onChanged: () => void;
 }) {
-  const { t, locale, push } = useApp();
+  const { t, locale, push, clinics } = useApp();
+  // Only vets record visits; clinic admins see the file.
+  const isVet = clinics.some((c) => c.clinicId === clinicId && c.roles.includes('VET'));
   const visits = useLoad(() => api.clinicVisits(p.petId, clinicId), [p.petId, clinicId]);
   const contact = p.owner
     ? { name: `${p.owner.firstName} ${p.owner.lastName}`, phone: p.owner.phone }
@@ -219,7 +221,7 @@ function PatientFile({
           </a>
         )}
       </div>
-      {p.grant.canWrite ? (
+      {p.grant.canWrite && isVet ? (
         <button
           className="btn primary block"
           onClick={() =>
@@ -241,7 +243,7 @@ function PatientFile({
           <Icon name="plus" size={18} /> {t.recordVisit}
         </button>
       ) : (
-        <p className="notice small">{t.readOnly}</p>
+        !p.grant.canWrite && <p className="notice small">{t.readOnly}</p>
       )}
       <SectionTitle>{t.visits}</SectionTitle>
       {visits.loading && !visits.data && <Loading />}

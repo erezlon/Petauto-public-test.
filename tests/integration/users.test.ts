@@ -108,6 +108,7 @@ describe('vet applications', () => {
     expect(pending.body.items[0]).toMatchObject({
       userId: vet.id,
       licenseNumber: 'IL-12345',
+      email: vet.email,
     });
 
     await request(h.app)

@@ -2,7 +2,9 @@ import { createContext, useContext, type ReactNode } from 'react';
 import type { AppConfig, Me, MyClinic, Pet } from './api';
 import { STRINGS, type Locale, type Strings } from './i18n';
 
-export type Tab = 'home' | 'medical' | 'store' | 'clinic' | 'community' | 'more';
+export type Tab = 'home' | 'medical' | 'store' | 'clinic' | 'team' | 'admin' | 'welcome' | 'community' | 'more';
+/** Which app this is: the owner app (PetAuto) or the clinic app (PetAuto Clinic). */
+export type Variant = 'owner' | 'clinic';
 
 /** A full-screen page pushed over the tabs (with a back button). */
 export interface Page {
@@ -31,6 +33,7 @@ export interface AppState {
   config: AppConfig;
   /** Clinics where the user works as a vet or clinic admin. */
   clinics: MyClinic[];
+  variant: Variant;
 }
 
 export const AppCtx = createContext<AppState>({

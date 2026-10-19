@@ -29,11 +29,16 @@ jobs:
       - name: Typecheck and build the web bundle
         run: npm run build
       - run: npx cap sync android
-      - name: Build the debug APK
+      - name: Build the debug APKs (owner app and clinic app)
         working-directory: mobile/android
-        run: ./gradlew assembleDebug --no-daemon
+        run: ./gradlew assembleOwnerDebug assembleClinicDebug --no-daemon
       - uses: actions/upload-artifact@v4
         with:
           name: PetAuto-test-apk
-          path: mobile/android/app/build/outputs/apk/debug/app-debug.apk
+          path: mobile/android/app/build/outputs/apk/owner/debug/app-owner-debug.apk
+          retention-days: 30
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PetAuto-Clinic-test-apk
+          path: mobile/android/app/build/outputs/apk/clinic/debug/app-clinic-debug.apk
           retention-days: 30

@@ -108,5 +108,6 @@ export const AdminVetSchema = VetProfileSchema.extend({
   userId: z.uuid(),
   firstName: z.string(),
   lastName: z.string(),
+  email: z.string().meta({ description: 'For adding the vet to a clinic' }),
   submittedAt: Timestamp,
 }).meta({ id: 'AdminVet' });

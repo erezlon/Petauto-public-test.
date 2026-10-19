@@ -1,4 +1,10 @@
-# Android test app
+# Android test apps
+
+There are two apps, built from the same code: **PetAuto** for pet owners (below)
+and **PetAuto Clinic** for vets, clinic teams and PetAuto admins (see
+[pilot.md](pilot.md)). Gradle builds them as the `owner` and `clinic` flavors
+(`./gradlew assembleOwnerDebug assembleClinicDebug`); in a browser, add
+`?variant=clinic` to the address to see the clinic app.
 
 `mobile/` is the Android app for **pet owners**, built with Capacitor and React and
 laid out like a health-fund (kupat holim) app. It talks to the PetAuto API; by
@@ -95,8 +101,9 @@ You need Node 22, JDK 21 and the Android SDK (platform 36).
 ```sh
 cd mobile
 npm ci
-npm run android:apk        # typecheck, build, sync into android/, then gradle assembleDebug
-# → mobile/android/app/build/outputs/apk/debug/app-debug.apk
+npm run android:apk        # typecheck, build, sync into android/, then build both APKs
+# → mobile/android/app/build/outputs/apk/owner/debug/app-owner-debug.apk   (PetAuto)
+# → mobile/android/app/build/outputs/apk/clinic/debug/app-clinic-debug.apk (PetAuto Clinic)
 ```
 
 `npm run dev` runs the same app in a desktop browser. The browser enforces CORS,
