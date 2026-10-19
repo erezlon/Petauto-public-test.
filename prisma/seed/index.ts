@@ -11,6 +11,7 @@ import { seedMembership } from './membership.js';
 import { seedRecords } from './records.js';
 import { seedSocial } from './social.js';
 import { seedExtras } from './extras.js';
+import { seedClinicTeam } from './clinic-team.js';
 
 const config = loadConfig();
 if (config.NODE_ENV === 'production' && !config.DEMO_MODE) throw new Error('Refusing to seed a production database');
@@ -101,6 +102,15 @@ try {
   });
   console.log('social', await seedSocial(deps, { owner, vet, shelterAdmin, avi }));
   console.log('extras', await seedExtras(deps, { owner, vet, avi, shelterAdmin }));
+  const manager = await upsertUser('clinic.manager@example.co.il', adminPassword, {
+    firstName: 'רונית',
+    lastName: 'שמש',
+  });
+  const pendingVet = await upsertUser('omer.katz@example.co.il', adminPassword, {
+    firstName: 'עומר',
+    lastName: 'כץ',
+  });
+  console.log('clinic team', await seedClinicTeam(deps, { manager, pendingVet }));
   console.log('seed complete');
 } finally {
   await db.$disconnect();

@@ -557,6 +557,10 @@
           "lastName": {
             "type": "string"
           },
+          "email": {
+            "type": "string",
+            "description": "For adding the vet to a clinic"
+          },
           "submittedAt": {
             "type": "string",
             "format": "date-time",
@@ -571,6 +575,7 @@
           "userId",
           "firstName",
           "lastName",
+          "email",
           "submittedAt"
         ]
       },

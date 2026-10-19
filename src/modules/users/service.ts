@@ -206,7 +206,7 @@ export function createUsersService({ db, config }: Deps) {
     async adminListVets(q: { cursor?: string | undefined; limit: number; status: VetRow['status'] }) {
       const rows = await db.vetProfile.findMany({
         where: { status: q.status },
-        include: { user: { select: { firstName: true, lastName: true } } },
+        include: { user: { select: { firstName: true, lastName: true, email: true } } },
         orderBy: { userId: 'asc' },
         take: q.limit + 1,
         ...(q.cursor ? { cursor: { userId: q.cursor }, skip: 1 } : {}),
@@ -216,6 +216,7 @@ export function createUsersService({ db, config }: Deps) {
         userId: v.userId,
         firstName: v.user.firstName,
         lastName: v.user.lastName,
+        email: v.user.email,
         submittedAt: v.updatedAt.toISOString(),
       }));
       return {

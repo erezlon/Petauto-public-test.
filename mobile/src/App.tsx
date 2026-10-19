@@ -12,7 +12,7 @@ import {
   type MyClinic,
   type Pet,
 } from './api';
-import { AppCtx, type AppState, type Page, type Tab } from './ctx';
+import { AppCtx, type AppState, type Page, type Tab, type Variant } from './ctx';
 import { dirOf, pick, STRINGS, type Locale } from './i18n';
 import { onRemindersChanged, syncReminders } from './reminders';
 import { Icon, type IconName } from './icons';
@@ -24,6 +24,7 @@ import { Medical } from './screens/Medical';
 import { More } from './screens/More';
 import { Store } from './screens/Store';
 import { ClinicHome } from './screens/Clinic';
+import { AdminTab, ClinicMore, StaffWelcome, TeamTab } from './screens/ClinicApp';
 
 const TABS: { id: Tab; icon: IconName }[] = [
   { id: 'home', icon: 'home' },
@@ -33,6 +34,24 @@ const TABS: { id: Tab; icon: IconName }[] = [
   { id: 'community', icon: 'users' },
   { id: 'more', icon: 'menu' },
 ];
+const CLINIC_TABS: { id: Tab; icon: IconName }[] = [
+  { id: 'welcome', icon: 'hospital' },
+  { id: 'clinic', icon: 'paw' },
+  { id: 'team', icon: 'users' },
+  { id: 'admin', icon: 'shield' },
+  { id: 'more', icon: 'menu' },
+];
+
+/** The clinic app is a separate Android package; in a browser, `?variant=clinic` shows it. */
+async function detectVariant(): Promise<Variant> {
+  const q = new URLSearchParams(window.location.search).get('variant');
+  if (q === 'clinic' || q === 'owner') return q;
+  try {
+    return (await CapApp.getInfo()).id.endsWith('.clinic') ? 'clinic' : 'owner';
+  } catch {
+    return 'owner'; // web: no native app info
+  }
+}
 const ALL_ON: AppConfig = { pilot: false, features: { store: true, plans: true, ai: true } };
 const UNREAD_POLL_MS = 30_000;
 
@@ -49,6 +68,7 @@ export function App() {
   const [config, setConfig] = useState<AppConfig>(ALL_ON);
   const [clinics, setClinics] = useState<MyClinic[]>([]);
   const [waking, setWaking] = useState(false);
+  const [variant, setVariant] = useState<Variant>('owner');
   const [resumed, setResumed] = useState(0);
   const scrollRef = useRef<HTMLElement>(null);
 
@@ -61,6 +81,7 @@ export function App() {
 
   useEffect(() => {
     void (async () => {
+      setVariant(await detectVariant());
       applyLocale(await settings.locale());
       setLoggedIn(await loadSession(() => setLoggedIn(false)));
       setPetId(await settings.selectedPet());
@@ -120,13 +141,13 @@ export function App() {
 
   // Vaccine and care reminders as phone notifications; permission is asked once.
   useEffect(() => {
-    if (!loggedIn || !pets.length) return;
+    if (!loggedIn || !pets.length || variant === 'clinic') return;
     void (async () => {
       const asked = (await settings.get('remindersAsked')) === 'yes';
       await syncReminders(pets, STRINGS[locale], (x) => pick(x, locale), { ask: !asked });
       if (!asked) await settings.set('remindersAsked', 'yes');
     })();
-  }, [loggedIn, pets, locale, resumed]);
+  }, [loggedIn, pets, locale, resumed, variant]);
 
   // Android back button: close the top page, then go to Home, then leave.
   const backRef = useRef<() => void>(() => {});
@@ -174,6 +195,7 @@ export function App() {
     pop: () => setStack((s) => s.slice(0, -1)),
     config,
     clinics,
+    variant,
     logout() {
       void api.logout().then(() => {
         setLoggedIn(false);
@@ -187,14 +209,36 @@ export function App() {
   };
 
   // Clinic staff get a Clinic tab in place of the shop (the shop stays on Home).
-  const visibleTabs = TABS.filter(({ id }) =>
-    id === 'clinic' ? clinics.length > 0 : id === 'store' ? config.features.store && clinics.length === 0 : true,
-  );
+  const isAdmin = me?.platformRole === 'PLATFORM_ADMIN';
+  const isClinicAdmin = clinics.some((c) => c.roles.includes('CLINIC_ADMIN'));
+  const visibleTabs =
+    variant === 'clinic'
+      ? CLINIC_TABS.filter(({ id }) =>
+          id === 'welcome'
+            ? clinics.length === 0 && !isAdmin
+            : id === 'clinic'
+              ? clinics.length > 0
+              : id === 'team'
+                ? isClinicAdmin
+                : id === 'admin'
+                  ? isAdmin
+                  : true,
+        )
+      : TABS.filter(({ id }) =>
+          id === 'clinic' ? clinics.length > 0 : id === 'store' ? config.features.store && clinics.length === 0 : true,
+        );
   const tabShown = visibleTabs.some((x) => x.id === tab);
   // A tab the server switched off (or a role that went away) falls back to Home.
+  const firstTab = visibleTabs[0]!.id;
+  // Back: close the top page, then go to the first tab, then leave the app.
+  backRef.current = () => {
+    if (stack.length) setStack((st) => st.slice(0, -1));
+    else if (tab !== firstTab) setTabState(firstTab);
+    else void CapApp.exitApp();
+  };
   useEffect(() => {
-    if (!tabShown) setTabState('home');
-  }, [tabShown]);
+    if (!tabShown) setTabState(firstTab);
+  }, [tabShown, firstTab]);
 
   if (!ready) return null;
   const t = state.t;
@@ -203,7 +247,10 @@ export function App() {
     home: t.tabHome,
     medical: t.tabMedical,
     store: t.tabStore,
-    clinic: t.tabClinic,
+    clinic: variant === 'clinic' ? t.tabPatients : t.tabClinic,
+    team: t.tabStaff,
+    admin: t.tabAdmin,
+    welcome: t.tabClinic,
     community: t.tabCommunity,
     more: t.tabMore,
   };
@@ -247,7 +294,10 @@ export function App() {
               {tab === 'community' && <Community />}
               {tab === 'store' && <Store />}
               {tab === 'clinic' && clinics.length > 0 && <ClinicHome clinics={clinics} />}
-              {tab === 'more' && <More />}
+              {tab === 'more' && (variant === 'clinic' ? <ClinicMore /> : <More />)}
+              {tab === 'team' && <TeamTab />}
+              {tab === 'admin' && <AdminTab />}
+              {tab === 'welcome' && <StaffWelcome />}
             </ErrorBoundary>
           </main>
           <nav className="tabbar">

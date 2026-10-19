@@ -31,6 +31,8 @@ export interface Me {
   lastName: string;
   phone: string | null;
   locale: Locale;
+  platformRole?: 'USER' | 'PLATFORM_ADMIN';
+  vetProfile?: { licenseNumber: string; status: 'PENDING' | 'VERIFIED' | 'REJECTED' } | null;
 }
 export interface Pet {
   id: string;
@@ -226,6 +228,42 @@ export interface NewVisit {
     productName?: string;
     batchNumber?: string;
   }[];
+}
+export interface AdminVet {
+  userId: string;
+  firstName: string;
+  lastName: string;
+  email: string;
+  licenseNumber: string;
+  status: 'PENDING' | 'VERIFIED' | 'REJECTED';
+  submittedAt: string;
+}
+export interface StaffMember {
+  userId: string;
+  firstName: string;
+  lastName: string;
+  email: string;
+  role: 'VET' | 'CLINIC_ADMIN';
+  vetLicenseNumber: string | null;
+  since: string;
+}
+export interface ModerationItem {
+  targetType: 'POST' | 'COMMENT';
+  targetId: string;
+  reportCount: number;
+  reasons: string[];
+  body: string;
+  status: 'VISIBLE' | 'HIDDEN';
+  firstReportedAt: string;
+}
+export interface NewClinic {
+  name: LocalizedText;
+  address: LocalizedText;
+  citySlug: string;
+  cityName: LocalizedText;
+  phone: string;
+  location: { lat: number; lng: number };
+  is24h: boolean;
 }
 export interface NearbyClinic {
   id: string;
@@ -764,4 +802,19 @@ export const api = {
   clinicVaccinations: (petId: string, clinicId: string) =>
     items(request<{ items: Vaccination[] }>('GET', `/v1/pets/${petId}/vaccinations${qs({ clinicId })}`)),
   recordVisit: (petId: string, v: NewVisit) => request<Visit>('POST', `/v1/pets/${petId}/visits`, v),
+
+  // Clinic staff and PetAuto admins
+  clinicStaff: (clinicId: string) => items(request<{ items: StaffMember[] }>('GET', `/v1/clinics/${clinicId}/staff`)),
+  addStaff: (clinicId: string, email: string, role: 'VET' | 'CLINIC_ADMIN') =>
+    request<StaffMember>('POST', `/v1/clinics/${clinicId}/staff`, { email, role }),
+  removeStaff: (clinicId: string, userId: string, role: 'VET' | 'CLINIC_ADMIN') =>
+    request<void>('DELETE', `/v1/clinics/${clinicId}/staff/${userId}${qs({ role })}`),
+  adminVets: (status: 'PENDING' | 'VERIFIED' | 'REJECTED') =>
+    items(request<{ items: AdminVet[] }>('GET', `/v1/admin/vets${qs({ status, limit: 100 })}`)),
+  reviewVet: (userId: string, decision: 'VERIFIED' | 'REJECTED') =>
+    request<unknown>('POST', `/v1/admin/vets/${userId}/review`, { decision }),
+  createClinic: (c: NewClinic) => request<{ id: string }>('POST', '/v1/clinics', c),
+  moderation: () => items(request<{ items: ModerationItem[] }>('GET', '/v1/admin/moderation')),
+  resolveModeration: (targetType: 'POST' | 'COMMENT', targetId: string, action: 'HIDE' | 'DISMISS') =>
+    request<void>('POST', '/v1/admin/moderation/resolve', { targetType, targetId, action }),
 };
