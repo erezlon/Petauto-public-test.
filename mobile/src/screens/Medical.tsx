@@ -19,7 +19,7 @@ import {
 } from '../ui';
 import { Assistant } from './Assistant';
 import { Care } from './Care';
-import { AddPet } from './More';
+import { AddPet, EditPet } from './More';
 
 type Section = 'visits' | 'vaccines' | 'sharing';
 const SOON_DAYS = 30;
@@ -105,7 +105,7 @@ export function Medical() {
 }
 
 function PetSummary({ pet }: { pet: Pet }) {
-  const { t, reloadPets } = useApp();
+  const { t, reloadPets, push } = useApp();
   const action = useAction();
   const facts = [t[pet.species], t[pet.sex], pet.breed, ageText(pet, t)].filter(Boolean).join(' · ');
   const upload = (photo: Blob) =>
@@ -123,7 +123,16 @@ function PetSummary({ pet }: { pet: Pet }) {
         </PhotoButton>
       </div>
       <div className="row-text">
-        <h2 dir="auto">{pet.name}</h2>
+        <div className="title-row">
+          <h2 dir="auto">{pet.name}</h2>
+          <button
+            className="icon-btn outline small"
+            aria-label={t.editPet}
+            onClick={() => push({ title: `${t.editPet} · ${pet.name}`, render: () => <EditPet pet={pet} /> })}
+          >
+            <Icon name="edit" size={18} />
+          </button>
+        </div>
         <p className="muted">{facts}</p>
         {pet.microchipNumber && (
           <p className="muted small">

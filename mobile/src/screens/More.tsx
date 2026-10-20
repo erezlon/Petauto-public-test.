@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
-import { api, ApiError, settings, type Plan, type Sex, type Species } from '../api';
+import { api, ApiError, settings, type Pet, type Plan, type Sex, type Species } from '../api';
 import { useApp } from '../ctx';
 import { LOCALES, pick, type Strings, type TextKey } from '../i18n';
 import { Icon } from '../icons';
@@ -22,6 +22,7 @@ import {
   useObjectUrl,
 } from '../ui';
 import { PetArt } from '../petArt';
+import { fmt } from '../i18nExtra';
 import { Clinics, Emergency } from './Clinics';
 import { remindersChanged, remindersEnabled, remindersSupported, setRemindersEnabled } from '../reminders';
 import { LocalNotifications } from '@capacitor/local-notifications';
@@ -225,7 +226,7 @@ function Profile() {
 
 // ---- Pets ----
 function MyPets() {
-  const { t, pets, push, selectPet, setTab } = useApp();
+  const { t, pets, push } = useApp();
   return (
     <div className="pad">
       <div className="card list-card">
@@ -235,10 +236,7 @@ function MyPets() {
             lead={<PetAvatar species={p.species} photoUrl={p.photoUrl} size="sm" />}
             title={<span dir="auto">{p.name}</span>}
             subtitle={[t[p.species], p.breed, ageText(p, t)].filter(Boolean).join(' · ')}
-            onClick={() => {
-              selectPet(p.id);
-              setTab('medical');
-            }}
+            onClick={() => push({ title: `${t.editPet} · ${p.name}`, render: () => <EditPet pet={p} /> })}
           />
         ))}
       </div>
@@ -253,16 +251,20 @@ function MyPets() {
 const SPECIES: Species[] = ['DOG', 'CAT', 'RABBIT', 'BIRD', 'REPTILE', 'RODENT', 'OTHER'];
 const SEXES: Sex[] = ['MALE', 'FEMALE', 'UNKNOWN'];
 
-export function AddPet() {
+export const AddPet = () => <PetForm />;
+export const EditPet = ({ pet }: { pet: Pet }) => <PetForm pet={pet} />;
+
+/** Add a pet (photo required), or edit an existing one (photo optional, can be removed). */
+function PetForm({ pet }: { pet?: Pet }) {
   const { t, reloadPets, selectPet, pop } = useApp();
   const [form, setForm] = useState({
-    name: '',
-    species: 'DOG' as Species,
-    sex: 'UNKNOWN' as Sex,
-    breed: '',
-    dateOfBirth: '',
-    microchipNumber: '',
-    neutered: false,
+    name: pet?.name ?? '',
+    species: (pet?.species ?? 'DOG') as Species,
+    sex: (pet?.sex ?? 'UNKNOWN') as Sex,
+    breed: pet?.breed ?? '',
+    dateOfBirth: pet?.dateOfBirth?.slice(0, 10) ?? '',
+    microchipNumber: pet?.microchipNumber ?? '',
+    neutered: pet?.neutered ?? false,
   });
   const [photo, setPhoto] = useState<Blob | null>(null);
   const preview = useObjectUrl(photo);
@@ -272,25 +274,49 @@ export function AddPet() {
 
   async function submit(e: FormEvent) {
     e.preventDefault();
-    if (!photo) return setPhotoMissing(true);
-    const pet = await action.run(() =>
-      api.createPet({
-        name: form.name.trim(),
-        species: form.species,
-        sex: form.sex,
-        neutered: form.neutered,
-        breed: form.breed.trim() || null,
-        dateOfBirth: form.dateOfBirth || null,
-        microchipNumber: form.microchipNumber.trim() || null,
-      }),
-    );
+    const fields = {
+      name: form.name.trim(),
+      species: form.species,
+      sex: form.sex,
+      neutered: form.neutered,
+      breed: form.breed.trim() || null,
+      dateOfBirth: form.dateOfBirth || null,
+      microchipNumber: form.microchipNumber.trim() || null,
+    };
     if (pet) {
-      if (photo) await action.run(() => api.setPetPhoto(pet.id, photo));
+      const saved = await action.run(async () => {
+        await api.updatePet(pet.id, fields);
+        if (photo) await api.setPetPhoto(pet.id, photo);
+        return true;
+      });
+      if (saved) {
+        await reloadPets();
+        pop();
+      }
+      return;
+    }
+    if (!photo) return setPhotoMissing(true);
+    const created = await action.run(() => api.createPet(fields));
+    if (created) {
+      if (photo) await action.run(() => api.setPetPhoto(created.id, photo));
       await reloadPets();
-      selectPet(pet.id);
+      selectPet(created.id);
       pop();
     }
   }
+
+  async function removePhoto() {
+    if (pet && (await action.run(() => api.removePetPhoto(pet.id).then(() => true)))) await reloadPets();
+  }
+
+  async function remove() {
+    if (!pet || !confirm(fmt(t.removePetConfirm, { name: pet.name }))) return;
+    if (await action.run(() => api.deletePet(pet.id).then(() => true))) {
+      await reloadPets();
+      pop();
+    }
+  }
+  const shown = preview ?? pet?.photoUrl ?? null;
 
   return (
     <div className="pad">
@@ -303,15 +329,20 @@ export function AddPet() {
           className={photoMissing ? 'photo-pick missing' : 'photo-pick'}
         >
           <span className="pet-avatar xl">
-            {preview ? <img src={preview} alt="" /> : <PetArt species={form.species} />}
+            {shown ? <img src={shown} alt="" /> : <PetArt species={form.species} />}
           </span>
           <span className="link small">
-            <Icon name="camera" size={14} /> {preview ? t.changePhoto : t.addPhoto}
+            <Icon name="camera" size={14} /> {shown ? t.changePhoto : t.addPhoto}
           </span>
           <span className={photoMissing ? 'small danger-text center' : 'muted tiny center'}>
             {photoMissing ? t.photoRequired : t.photoHint}
           </span>
         </PhotoButton>
+        {pet?.photoUrl && !photo && (
+          <button type="button" className="link small danger-text center-self" onClick={() => void removePhoto()}>
+            <Icon name="trash" size={14} /> {t.removePhoto}
+          </button>
+        )}
         <Field label={t.petName}>
           <input
             required
@@ -380,6 +411,11 @@ export function AddPet() {
           {t.save}
         </button>
       </form>
+      {pet && (
+        <button className="btn ghost block danger-text remove-pet" disabled={action.busy} onClick={() => void remove()}>
+          <Icon name="trash" size={18} /> {t.removePet}
+        </button>
+      )}
     </div>
   );
 }

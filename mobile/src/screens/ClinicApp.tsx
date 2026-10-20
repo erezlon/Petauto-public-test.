@@ -1,7 +1,15 @@
 // Screens that only the clinic app (PetAuto Clinic) shows: the team of a
 // clinic, PetAuto's admin area, and a short More page.
 import { useEffect, useState, type FormEvent } from 'react';
-import { api, settings, type AdminVet, type ClinicHit, type StaffMember } from '../api';
+import {
+  api,
+  settings,
+  type AdminVet,
+  type ClinicFull,
+  type ClinicHit,
+  type StaffMember,
+  type WeeklyHours,
+} from '../api';
 import { useApp } from '../ctx';
 import { LOCALES, pick } from '../i18n';
 import { Icon } from '../icons';
@@ -151,7 +159,7 @@ export function TeamTab() {
           <Icon name="hospital" size={18} /> {pick(mine[0]!.name, locale)}
         </p>
       )}
-      <StaffManager clinicId={clinicId} />
+      <ClinicManage key={clinicId} clinicId={clinicId} />
     </div>
   );
 }
@@ -254,7 +262,7 @@ function ClinicAdmin() {
       title: c.name,
       render: () => (
         <div className="pad">
-          <StaffManager clinicId={c.id} />
+          <ClinicManage clinicId={c.id} />
         </div>
       ),
     });
@@ -478,6 +486,225 @@ export function ClinicMore() {
         {t.server}: <span dir="ltr">{server}</span> · {t.version} {__APP_VERSION__}
       </p>
       <p className="muted tiny center">{t.ownerAppNote}</p>
+    </div>
+  );
+}
+
+type ManageSection = 'team' | 'details' | 'hours';
+
+/** One clinic, for its admins and PetAuto admins: team, details, weekly hours. */
+export function ClinicManage({ clinicId }: { clinicId: string }) {
+  const { t } = useApp();
+  const [section, setSection] = useState<ManageSection>('team');
+  const clinic = useLoad(() => api.clinic(clinicId), [clinicId]);
+  return (
+    <>
+      <Segmented
+        value={section}
+        onChange={setSection}
+        options={[
+          { value: 'team', label: t.tabStaff },
+          { value: 'details', label: t.clinicDetails },
+          { value: 'hours', label: t.clinicHours },
+        ]}
+      />
+      {section === 'team' && <StaffManager clinicId={clinicId} />}
+      {section !== 'team' && clinic.loading && !clinic.data && <Loading />}
+      {section !== 'team' && <ErrorBox error={clinic.error} onRetry={clinic.reload} />}
+      {section === 'details' && clinic.data && <ClinicDetailsForm clinic={clinic.data} onSaved={clinic.setData} />}
+      {section === 'hours' && clinic.data && <ClinicHoursForm clinic={clinic.data} onSaved={clinic.setData} />}
+    </>
+  );
+}
+
+function ClinicDetailsForm({ clinic: c, onSaved }: { clinic: ClinicFull; onSaved: (c: ClinicFull) => void }) {
+  const { t, me } = useApp();
+  const isAdmin = me?.platformRole === 'PLATFORM_ADMIN';
+  const [f, setF] = useState({
+    nameHe: c.name.he,
+    nameEn: c.name.en ?? '',
+    nameAr: c.name.ar ?? '',
+    addressHe: c.address.he,
+    addressEn: c.address.en ?? '',
+    addressAr: c.address.ar ?? '',
+    phone: c.phone,
+    email: c.email ?? '',
+    website: c.website ?? '',
+    is24h: c.is24h,
+    active: c.status === 'ACTIVE',
+  });
+  const [saved, setSaved] = useState(false);
+  const action = useAction();
+  const text = (k: keyof typeof f) => (e: { target: { value: string } }) => {
+    setSaved(false);
+    setF({ ...f, [k]: e.target.value });
+  };
+  const localized = (he: string, en: string, ar: string) => ({
+    he: he.trim(),
+    ...(en.trim() ? { en: en.trim() } : {}),
+    ...(ar.trim() ? { ar: ar.trim() } : {}),
+  });
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    const updated = await action.run(() =>
+      api.updateClinic(c.id, {
+        name: localized(f.nameHe, f.nameEn, f.nameAr),
+        address: localized(f.addressHe, f.addressEn, f.addressAr),
+        phone: f.phone.trim(),
+        email: f.email.trim() || null,
+        website: f.website.trim() || null,
+        is24h: f.is24h,
+        // Only PetAuto admins may list or unlist a clinic.
+        ...(isAdmin ? { status: f.active ? ('ACTIVE' as const) : ('INACTIVE' as const) } : {}),
+      }),
+    );
+    if (updated) {
+      onSaved(updated);
+      setSaved(true);
+    }
+  }
+
+  return (
+    <form className="form clinic-form" onSubmit={submit}>
+      <Field label={t.nameHe}>
+        <input dir="rtl" required minLength={2} maxLength={200} value={f.nameHe} onChange={text('nameHe')} />
+      </Field>
+      <Field label={t.nameEn}>
+        <input dir="ltr" maxLength={200} value={f.nameEn} onChange={text('nameEn')} />
+      </Field>
+      <Field label={t.nameAr}>
+        <input dir="rtl" maxLength={200} value={f.nameAr} onChange={text('nameAr')} />
+      </Field>
+      <Field label={t.addressHe}>
+        <input dir="rtl" required minLength={2} maxLength={300} value={f.addressHe} onChange={text('addressHe')} />
+      </Field>
+      <Field label={t.addressEn}>
+        <input dir="ltr" maxLength={300} value={f.addressEn} onChange={text('addressEn')} />
+      </Field>
+      <Field label={t.addressAr}>
+        <input dir="rtl" maxLength={300} value={f.addressAr} onChange={text('addressAr')} />
+      </Field>
+      <Field label={t.clinicPhone}>
+        <input type="tel" dir="ltr" required value={f.phone} onChange={text('phone')} />
+      </Field>
+      <Field label={t.emailOptional}>
+        <input type="email" dir="ltr" value={f.email} onChange={text('email')} />
+      </Field>
+      <Field label={t.websiteOptional}>
+        <input type="url" dir="ltr" pattern="https://.*" value={f.website} onChange={text('website')} />
+      </Field>
+      <label className="check">
+        <input type="checkbox" checked={f.is24h} onChange={(e) => setF({ ...f, is24h: e.target.checked })} />
+        <span>{t.clinic24h}</span>
+      </label>
+      {isAdmin && (
+        <div className="card toggle-card">
+          <div>
+            <strong>{t.clinicActive}</strong>
+            <p className="muted small">{t.clinicActiveHint}</p>
+          </div>
+          <label className="switch">
+            <input type="checkbox" checked={f.active} onChange={(e) => setF({ ...f, active: e.target.checked })} />
+            <span />
+          </label>
+        </div>
+      )}
+      <ErrorBox error={action.error} />
+      {saved && <p className="ok-text small">{t.clinicSaved}</p>}
+      <button className="btn primary block" disabled={action.busy}>
+        {t.save}
+      </button>
+    </form>
+  );
+}
+
+function ClinicHoursForm({ clinic: c, onSaved }: { clinic: ClinicFull; onSaved: (c: ClinicFull) => void }) {
+  const { t } = useApp();
+  // One list of intervals per day, Sunday first.
+  const [days, setDays] = useState<{ opensAt: string; closesAt: string }[][]>(() =>
+    Array.from({ length: 7 }, (_, d) =>
+      c.hours.filter((h) => h.dayOfWeek === d).map((h) => ({ opensAt: h.opensAt, closesAt: h.closesAt })),
+    ),
+  );
+  const [saved, setSaved] = useState(false);
+  const action = useAction();
+  const change = (next: typeof days) => {
+    setSaved(false);
+    setDays(next);
+  };
+  const setSlot = (d: number, i: number, patch: Partial<{ opensAt: string; closesAt: string }>) =>
+    change(days.map((list, dd) => (dd === d ? list.map((s, ii) => (ii === i ? { ...s, ...patch } : s)) : list)));
+  const addSlot = (d: number) =>
+    change(days.map((list, dd) => (dd === d ? [...list, { opensAt: '09:00', closesAt: '18:00' }] : list)));
+  const removeSlot = (d: number, i: number) =>
+    change(days.map((list, dd) => (dd === d ? list.filter((_, ii) => ii !== i) : list)));
+  const copySunday = () => change(days.map((list, d) => (d >= 1 && d <= 4 ? days[0]!.map((s) => ({ ...s })) : list)));
+
+  // The server refuses these too; checking here gives a message in the user's language.
+  const badDay = days.findIndex((list) => {
+    const sorted = [...list].sort((a, b) => a.opensAt.localeCompare(b.opensAt));
+    return sorted.some(
+      (x, i) => !x.opensAt || !x.closesAt || x.closesAt <= x.opensAt || (i > 0 && x.opensAt < sorted[i - 1]!.closesAt),
+    );
+  });
+
+  async function save() {
+    if (badDay >= 0) return;
+    const hours: WeeklyHours[] = days.flatMap((list, dayOfWeek) => list.map((s) => ({ dayOfWeek, ...s })));
+    const updated = await action.run(() => api.setClinicHours(c.id, hours));
+    if (updated) {
+      onSaved(updated);
+      setSaved(true);
+    }
+  }
+
+  return (
+    <div className="form">
+      <p className="muted small">{t.hoursHint}</p>
+      {c.is24h && <p className="notice small">{t.clinic24h}</p>}
+      <div className="card list-card">
+        {days.map((list, d) => (
+          <div key={d} className="hours-day">
+            <div className="hours-day-head">
+              <strong>{t.days[d]}</strong>
+              {list.length === 0 && <span className="muted small">{t.closedDay}</span>}
+              <button type="button" className="link small" onClick={() => addSlot(d)}>
+                <Icon name="plus" size={14} /> {t.addHours}
+              </button>
+            </div>
+            {list.map((s, i) => (
+              <div key={i} className="hours-slot" dir="ltr">
+                <input
+                  type="time"
+                  value={s.opensAt}
+                  onChange={(e) => setSlot(d, i, { opensAt: e.target.value })}
+                  aria-label={`${t.days[d]} ${i + 1} (1)`}
+                />
+                <span>–</span>
+                <input
+                  type="time"
+                  value={s.closesAt === '24:00' ? '23:59' : s.closesAt}
+                  onChange={(e) => setSlot(d, i, { closesAt: e.target.value === '23:59' ? '24:00' : e.target.value })}
+                  aria-label={`${t.days[d]} ${i + 1} (2)`}
+                />
+                <button type="button" className="icon-btn" onClick={() => removeSlot(d, i)} aria-label={t.delete}>
+                  <Icon name="trash" size={16} />
+                </button>
+              </div>
+            ))}
+          </div>
+        ))}
+      </div>
+      <button type="button" className="btn ghost block" onClick={copySunday} disabled={days[0]!.length === 0}>
+        {t.copyToWeekdays}
+      </button>
+      {badDay >= 0 && <p className="notice small">{fmt(t.hoursInvalid, { day: t.days[badDay]! })}</p>}
+      <ErrorBox error={action.error} />
+      {saved && <p className="ok-text small">{t.clinicSaved}</p>}
+      <button className="btn primary block" disabled={action.busy || badDay >= 0} onClick={() => void save()}>
+        {t.save}
+      </button>
     </div>
   );
 }

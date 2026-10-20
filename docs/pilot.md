@@ -44,12 +44,12 @@ Clinic teams and PetAuto admins use a second app, **PetAuto Clinic**
 (`com.petauto.clinic`, navy icon). It installs next to the owner app and uses
 the same accounts and server. Its tabs depend on who logs in:
 
-| Who                               | Tabs                                                                |
-| --------------------------------- | ------------------------------------------------------------------- |
-| Vet at a clinic                   | Patients, More                                                      |
-| Clinic admin (manager, reception) | Patients (view only), Team, More                                    |
-| PetAuto admin                     | Admin (vet licences, clinics and their teams, reported posts), More |
-| Anyone else                       | Clinic (what the app is for, and the vet licence form), More        |
+| Who                               | Tabs                                                                               |
+| --------------------------------- | ---------------------------------------------------------------------------------- |
+| Vet at a clinic                   | Patients, More                                                                     |
+| Clinic admin (manager, reception) | Patients (view only), Team (team, clinic details, weekly hours), More              |
+| PetAuto admin                     | Admin (vet licences, clinics: team, details, hours, listing; reported posts), More |
+| Anyone else                       | Clinic (what the app is for, and the vet licence form), More                       |
 
 Demo accounts on the test server (all use the demo password):
 `yael.barak@example.co.il` (verified vet), `clinic.manager@example.co.il`

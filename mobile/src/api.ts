@@ -265,6 +265,24 @@ export interface NewClinic {
   location: { lat: number; lng: number };
   is24h: boolean;
 }
+export interface WeeklyHours {
+  dayOfWeek: number; // 0 = Sunday
+  opensAt: string; // HH:mm
+  closesAt: string; // HH:mm, 24:00 allowed
+}
+export interface ClinicFull {
+  id: string;
+  name: LocalizedText;
+  address: LocalizedText;
+  city: { slug: string; name: LocalizedText };
+  phone: string;
+  email: string | null;
+  website: string | null;
+  location: { lat: number; lng: number };
+  is24h: boolean;
+  status: 'ACTIVE' | 'INACTIVE';
+  hours: WeeklyHours[];
+}
 export interface NearbyClinic {
   id: string;
   display: { name: DisplayText; address: DisplayText; city: DisplayText };
@@ -631,6 +649,7 @@ export const api = {
   // Pets and medical records
   pets: () => items(request<{ items: Pet[] }>('GET', '/v1/pets')),
   createPet: (p: NewPet) => request<Pet>('POST', '/v1/pets', p),
+  deletePet: (id: string) => request<void>('DELETE', `/v1/pets/${id}`),
   updatePet: (id: string, patch: Partial<NewPet & { emergencyAccessAllowed: boolean }>) =>
     request<Pet>('PATCH', `/v1/pets/${id}`, patch),
   /** Uploads a (resized) JPEG to the signed link the API hands out, then attaches it. */
@@ -817,4 +836,11 @@ export const api = {
   moderation: () => items(request<{ items: ModerationItem[] }>('GET', '/v1/admin/moderation')),
   resolveModeration: (targetType: 'POST' | 'COMMENT', targetId: string, action: 'HIDE' | 'DISMISS') =>
     request<void>('POST', '/v1/admin/moderation/resolve', { targetType, targetId, action }),
+  clinic: (id: string) => request<ClinicFull>('GET', `/v1/clinics/${id}`),
+  updateClinic: (
+    id: string,
+    patch: Partial<Pick<ClinicFull, 'name' | 'address' | 'phone' | 'email' | 'website' | 'is24h' | 'status'>>,
+  ) => request<ClinicFull>('PATCH', `/v1/clinics/${id}`, patch),
+  setClinicHours: (id: string, hours: WeeklyHours[]) =>
+    request<ClinicFull>('PUT', `/v1/clinics/${id}/hours`, { hours }),
 };

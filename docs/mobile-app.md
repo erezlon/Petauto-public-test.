@@ -36,7 +36,7 @@ default that's the free test server at `https://petauto-demo-khpu.onrender.com`
   - **Lost:** lost pets nearby ("I found this pet", "Message the owner"), your reports and finders' reports, and reporting a missing pet.
   - **Messages:** private one-to-one chat with other owners; you can block the other person.
 - **More:**
-  - your profile and pets;
+  - your profile and pets (tap a pet to edit its details and photo, or remove it);
   - your shop orders and trainers nearby;
   - plans and coverage, with a price quote for your pet, and joining a plan;
   - sponsoring a shelter pet;
