@@ -11,10 +11,12 @@ import {
   type WeeklyHours,
 } from '../api';
 import { useApp } from '../ctx';
-import { LOCALES, pick } from '../i18n';
+import { languageInfo, pick } from '../i18n';
 import { Icon } from '../icons';
 import { fmt } from '../i18nExtra';
-import { CITIES, myLocation } from './Clinics';
+import { CitySearch, countryName, myLocation, type Place } from './Clinics';
+import { CountryCurrency } from './Country';
+import { LanguagePicker, TranslationNote } from './Language';
 import { VetApply } from './More';
 import {
   Empty,
@@ -301,15 +303,19 @@ function ClinicAdmin() {
   );
 }
 
-const CITY_NAMES: Record<string, { slug: string; he: string; en: string; ar: string }> = {
-  jerusalem: { slug: 'jerusalem', he: 'ירושלים', en: 'Jerusalem', ar: 'القدس' },
-  telAviv: { slug: 'tel-aviv-yafo', he: 'תל אביב-יפו', en: 'Tel Aviv-Yafo', ar: 'تل أبيب - يافا' },
-  haifa: { slug: 'haifa', he: 'חיפה', en: 'Haifa', ar: 'حيفا' },
-};
+/** URL-safe city slug from a city name ("Tel Aviv-Yafo" -> "tel-aviv-yafo"). */
+const slugify = (s: string) =>
+  s
+    .normalize('NFKD')
+    .replace(/\p{M}/gu, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '') || 'city';
 
 function NewClinic({ onCreated }: { onCreated: (c: { id: string; name: string }) => void }) {
-  const { t, pop } = useApp();
-  const [form, setForm] = useState({ nameHe: '', nameEn: '', address: '', phone: '', city: 'telAviv', is24h: false });
+  const { t, pop, locale } = useApp();
+  const [form, setForm] = useState({ nameHe: '', nameEn: '', address: '', phone: '', is24h: false });
+  const [city, setCity] = useState<Place | null>(null);
   const [here, setHere] = useState<{ lat: number; lng: number } | null>(null);
   const action = useAction();
   const set = (k: 'nameHe' | 'nameEn' | 'address' | 'phone') => (e: { target: { value: string } }) =>
@@ -317,54 +323,56 @@ function NewClinic({ onCreated }: { onCreated: (c: { id: string; name: string })
 
   async function submit(e: FormEvent) {
     e.preventDefault();
-    const city = CITY_NAMES[form.city]!;
-    const centre = CITIES.find((c) => c.key === form.city)!;
+    if (!city) return;
+    const name = city.label ?? '';
     const created = await action.run(() =>
       api.createClinic({
-        name: { he: form.nameHe.trim(), ...(form.nameEn.trim() ? { en: form.nameEn.trim() } : {}) },
+        // Hebrew is the required language of the directory; abroad, the local name stands in.
+        name: {
+          he: form.nameHe.trim() || form.nameEn.trim(),
+          ...(form.nameEn.trim() ? { en: form.nameEn.trim() } : {}),
+        },
         address: { he: form.address.trim() },
-        citySlug: city.slug,
-        cityName: { he: city.he, en: city.en, ar: city.ar },
+        citySlug: slugify(name),
+        cityName: { he: name, en: name },
         phone: form.phone.trim(),
-        location: here ?? { lat: centre.lat, lng: centre.lng },
+        location: here ?? { lat: city.lat, lng: city.lng },
         is24h: form.is24h,
+        countryCode: city.countryCode ?? 'IL',
+        timeZone: city.timeZone ?? 'Asia/Jerusalem',
       }),
     );
     if (created) {
       alert(t.clinicCreated);
       pop();
-      onCreated({ id: created.id, name: form.nameHe.trim() });
+      onCreated({ id: created.id, name: form.nameHe.trim() || form.nameEn.trim() });
     }
   }
 
   return (
     <form className="pad form" onSubmit={submit}>
       <Field label={t.clinicNameHe}>
-        <input dir="rtl" required minLength={2} maxLength={200} value={form.nameHe} onChange={set('nameHe')} />
+        <input dir="rtl" minLength={2} maxLength={200} value={form.nameHe} onChange={set('nameHe')} />
       </Field>
       <Field label={t.clinicNameEn}>
         <input dir="ltr" maxLength={200} value={form.nameEn} onChange={set('nameEn')} />
       </Field>
       <Field label={t.clinicAddressHe}>
-        <input dir="rtl" required minLength={2} maxLength={300} value={form.address} onChange={set('address')} />
+        <input dir="auto" required minLength={2} maxLength={300} value={form.address} onChange={set('address')} />
       </Field>
-      <Field label={t.clinicPhone}>
+      <Field label={t.clinicPhone} hint={t.phoneIntlHint}>
         <input type="tel" dir="ltr" required value={form.phone} onChange={set('phone')} />
       </Field>
       <div className="field">
         <span className="field-label">{t.cityLabel}</span>
-        <div className="chips">
-          {Object.keys(CITY_NAMES).map((k) => (
-            <button
-              type="button"
-              key={k}
-              className={form.city === k ? 'chip active' : 'chip'}
-              onClick={() => setForm({ ...form, city: k })}
-            >
-              {t[k as 'jerusalem' | 'telAviv' | 'haifa']}
-            </button>
-          ))}
-        </div>
+        {city ? (
+          <button type="button" className="chip active" onClick={() => setCity(null)}>
+            <Icon name="pin" size={16} /> {city.label}, {countryName(city.countryCode ?? 'IL', locale)}
+            <Icon name="x" size={14} />
+          </button>
+        ) : (
+          <CitySearch locale={locale} onPick={setCity} />
+        )}
       </div>
       <div className="field">
         <span className="muted small">{t.clinicLocationHint}</span>
@@ -381,7 +389,10 @@ function NewClinic({ onCreated }: { onCreated: (c: { id: string; name: string })
         <span>{t.clinic24h}</span>
       </label>
       <ErrorBox error={action.error} />
-      <button className="btn primary block" disabled={action.busy}>
+      <button
+        className="btn primary block"
+        disabled={action.busy || !city || !(form.nameHe.trim() || form.nameEn.trim())}
+      >
         {t.save}
       </button>
     </form>
@@ -433,7 +444,7 @@ function Reports() {
 
 /** More, for the clinic app: who you are, language, log out. */
 export function ClinicMore() {
-  const { t, me, logout, locale, setLocale } = useApp();
+  const { t, me, logout, locale, push } = useApp();
   const [server, setServer] = useState('');
   useEffect(() => {
     void settings.server().then(setServer);
@@ -459,25 +470,20 @@ export function ClinicMore() {
         </div>
       )}
       <div className="card list-card menu">
-        <div className="row">
-          <span className="row-icon">
-            <Icon name="globe" />
-          </span>
-          <span className="row-text">
-            <span className="row-title">{t.language}</span>
-          </span>
-        </div>
-        <div className="chips pad-x">
-          {LOCALES.map((l) => (
-            <button
-              key={l.code}
-              className={l.code === locale ? 'chip active' : 'chip'}
-              onClick={() => setLocale(l.code)}
-            >
-              {l.label}
-            </button>
-          ))}
-        </div>
+        <Row
+          icon="globe"
+          title={t.language}
+          subtitle={languageInfo(locale)?.[1]}
+          onClick={() => push({ title: t.language, render: () => <LanguagePicker /> })}
+        />
+      </div>
+      <div className="card list-card menu">
+        <Row
+          icon="globe"
+          title={t.countryAndCurrency}
+          subtitle={me?.country ? countryName(me.country, locale) : undefined}
+          onClick={() => push({ title: t.countryAndCurrency, render: () => <CountryCurrency /> })}
+        />
       </div>
       <div className="card list-card menu">
         <Row icon="logout" title={t.logout} tone="danger" onClick={logout} />
@@ -486,6 +492,7 @@ export function ClinicMore() {
         {t.server}: <span dir="ltr">{server}</span> · {t.version} {__APP_VERSION__}
       </p>
       <p className="muted tiny center">{t.ownerAppNote}</p>
+      <TranslationNote />
     </div>
   );
 }

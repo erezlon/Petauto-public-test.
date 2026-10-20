@@ -2344,3 +2344,18 @@ label.primary {
   background: var(--surface);
   color: var(--text);
 }
+
+/* ---- Languages and places ---- */
+.lang-row .lang-select {
+  max-width: 120px;
+  appearance: none;
+  text-align: center;
+}
+.city-search {
+  display: grid;
+  gap: 6px;
+  margin-top: 8px;
+}
+.city-search .search-input {
+  margin: 0;
+}

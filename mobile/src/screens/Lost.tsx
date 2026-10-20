@@ -14,7 +14,7 @@ import {
   useLoad,
   formatDateTime,
 } from '../ui';
-import { CITIES, myLocation, PlacePicker, type Place } from './Clinics';
+import { myLocation, PlacePicker, startPlace, type Place } from './Clinics';
 import { openChat } from './Community';
 
 type Section = 'nearby' | 'mine' | 'report';
@@ -53,21 +53,31 @@ export function Lost({ embedded = false }: { embedded?: boolean }) {
 }
 
 function Nearby() {
-  const { t } = useApp();
+  const { t, me } = useApp();
   const [place, setPlace] = useState<Place | null>(null);
   const mine = useLoad(() => api.myLostReports());
   const reports = useLoad(
     () => (place ? api.lostNear(place.lat, place.lng) : Promise.resolve(null)),
     [place?.lat, place?.lng],
   );
-  // Start near the user if location is allowed, otherwise in Tel Aviv.
-  useEffect(() => void myLocation().then((p) => setPlace(p ?? CITIES[1]!)), []);
+  // Start near the user if location is allowed, otherwise at the last place chosen
+  // (Tel Aviv for users in Israel). Undefined until the location answer arrives.
+  const [located, setLocated] = useState(false);
+  useEffect(
+    () =>
+      void myLocation().then((p) => {
+        setPlace(p ?? startPlace(me?.country));
+        setLocated(true);
+      }),
+    [],
+  );
   const myIds = new Set(mine.data?.map((r) => r.id));
 
   return (
     <>
       <PlacePicker value={place?.key ?? null} onPick={setPlace} />
-      {(reports.loading || !place) && <Loading />}
+      {(reports.loading || !located) && <Loading />}
+      {located && !place && <p className="muted small">{t.choosePlace}</p>}
       <ErrorBox error={reports.error} onRetry={reports.reload} />
       {reports.data?.length === 0 && <Empty icon="search" text={t.noLostNearby} />}
       <ul className="list">

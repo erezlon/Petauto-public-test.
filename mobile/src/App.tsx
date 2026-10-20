@@ -13,10 +13,10 @@ import {
   type Pet,
 } from './api';
 import { AppCtx, type AppState, type Page, type Tab, type Variant } from './ctx';
-import { dirOf, pick, STRINGS, type Locale } from './i18n';
+import { dirOf, loadStrings, pick, stringsFor, toServerLocale, type Locale } from './i18n';
 import { onRemindersChanged, syncReminders } from './reminders';
 import { Icon, type IconName } from './icons';
-import { ErrorBoundary } from './ui';
+import { ErrorBoundary, setDisplayCurrency } from './ui';
 import { AuthScreen } from './screens/Auth';
 import { Community } from './screens/Community';
 import { Home } from './screens/Home';
@@ -72,7 +72,9 @@ export function App() {
   const [resumed, setResumed] = useState(0);
   const scrollRef = useRef<HTMLElement>(null);
 
-  function applyLocale(l: Locale) {
+  // Loads the language's strings first (one small file for machine-translated ones).
+  async function applyLocale(l: Locale) {
+    await loadStrings(l);
     setLocaleState(l);
     setRequestLocale(l);
     document.documentElement.lang = l;
@@ -82,7 +84,7 @@ export function App() {
   useEffect(() => {
     void (async () => {
       setVariant(await detectVariant());
-      applyLocale(await settings.locale());
+      await applyLocale(await settings.locale());
       setLoggedIn(await loadSession(() => setLoggedIn(false)));
       setPetId(await settings.selectedPet());
       setReady(true);
@@ -119,6 +121,29 @@ export function App() {
     return () => clearInterval(id);
   }, [loggedIn, reloadPets, refreshUnread]);
 
+  // Prices get an estimate in the user's currency when it isn't shekels.
+  const [, setFxVersion] = useState(0);
+  useEffect(() => {
+    const cur = me?.currency;
+    if (!cur || cur === 'ILS') {
+      setDisplayCurrency(null);
+      setFxVersion((n) => n + 1);
+      return;
+    }
+    let live = true;
+    void api.fxRate(cur).then(
+      (r) => {
+        if (!live) return;
+        setDisplayCurrency(r.rate ? { currency: cur, rate: r.rate } : null);
+        setFxVersion((n) => n + 1);
+      },
+      () => {},
+    );
+    return () => {
+      live = false;
+    };
+  }, [me?.currency]);
+
   // The free test server sleeps: show a banner while it wakes up.
   useEffect(() => {
     return onServerWaking(setWaking);
@@ -144,7 +169,7 @@ export function App() {
     if (!loggedIn || !pets.length || variant === 'clinic') return;
     void (async () => {
       const asked = (await settings.get('remindersAsked')) === 'yes';
-      await syncReminders(pets, STRINGS[locale], (x) => pick(x, locale), { ask: !asked });
+      await syncReminders(pets, stringsFor(locale), (x) => pick(x, locale), { ask: !asked });
       if (!asked) await settings.set('remindersAsked', 'yes');
     })();
   }, [loggedIn, pets, locale, resumed, variant]);
@@ -169,11 +194,12 @@ export function App() {
 
   const state: AppState = {
     locale,
-    t: STRINGS[locale],
+    t: stringsFor(locale),
     setLocale(l) {
-      applyLocale(l);
+      void applyLocale(l);
       void settings.setLocale(l);
-      if (loggedIn) void api.updateMe({ locale: l }).catch(() => {}); // e-mails follow the app language
+      // E-mails follow the app language where the server writes it (he, en, ar), else English.
+      if (loggedIn) void api.updateMe({ locale: toServerLocale(l) }).catch(() => {});
     },
     me,
     reloadMe: () => void api.me().then(setMe, () => {}),

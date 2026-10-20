@@ -59,7 +59,7 @@ const countOf = (lines: Line[]) => lines.reduce((n, l) => n + l.qty, 0);
 
 /** The shop: filter by pet and category, a product grid and a cart bar. */
 export function Store() {
-  const { t, locale, pet, push } = useApp();
+  const { t, locale, pet, push, me } = useApp();
   const [species, setSpecies] = useState<Species | null>(pet?.species ?? null);
   const [category, setCategory] = useState<ProductCategory | null>(null);
   const [q, setQ] = useState('');
@@ -118,6 +118,7 @@ export function Store() {
         ))}
       </div>
 
+      {me?.country && me.country !== 'IL' && <p className="notice small">{t.shipsIsraelOnly}</p>}
       <p className="ship-note small">
         <Icon name="bag" size={14} /> {fmt(t.freeShippingFrom, { amount: money(ils(FREE_SHIPPING_FROM), locale) })}
       </p>
@@ -305,7 +306,7 @@ function Checkout() {
           onChange={set('name')}
         />
       </Field>
-      <Field label={t.phoneRequired}>
+      <Field label={t.phoneRequired} hint={t.phoneIntlHint}>
         <input type="tel" dir="ltr" required autoComplete="tel" value={form.phone} onChange={set('phone')} />
       </Field>
       <Field label={t.street}>

@@ -1,22 +1,32 @@
 import { Geolocation } from '@capacitor/geolocation';
-import { useState } from 'react';
-import { api, type NearbyClinic } from '../api';
+import { useEffect, useState } from 'react';
+import { api, type NearbyClinic, type WorldPlace } from '../api';
 import { useApp } from '../ctx';
 import type { Strings, TextKey } from '../i18n';
 import { Icon } from '../icons';
 import { Empty, ErrorBox, Loading } from '../ui';
 
 export interface Place {
-  key: 'me' | 'jerusalem' | 'telAviv' | 'haifa';
+  /** 'me', one of the Israeli city chips, or 'city:<name>:<country>' from a search. */
+  key: string;
   lat: number;
   lng: number;
+  label?: string;
+  countryCode?: string;
+  timeZone?: string;
 }
-// City centres of the three seeded test cities.
+// City centres of the three seeded test cities (chips for users in Israel).
 export const CITIES: Place[] = [
-  { key: 'jerusalem', lat: 31.7767, lng: 35.2345 },
-  { key: 'telAviv', lat: 32.0853, lng: 34.7818 },
-  { key: 'haifa', lat: 32.794, lng: 34.9896 },
+  { key: 'jerusalem', lat: 31.7767, lng: 35.2345, countryCode: 'IL', timeZone: 'Asia/Jerusalem' },
+  { key: 'telAviv', lat: 32.0853, lng: 34.7818, countryCode: 'IL', timeZone: 'Asia/Jerusalem' },
+  { key: 'haifa', lat: 32.794, lng: 34.9896, countryCode: 'IL', timeZone: 'Asia/Jerusalem' },
 ];
+
+// The last place chosen anywhere in the app; other screens start from it.
+let lastPlace: Place | null = null;
+/** Where a "near" screen starts: the last place chosen, else Tel Aviv for users in Israel. */
+export const startPlace = (country: string | undefined): Place | null =>
+  lastPlace ?? ((country ?? 'IL') === 'IL' ? CITIES[1]! : null);
 
 /** Asks for the phone's location; null if denied or unavailable. */
 export async function myLocation(): Promise<Place | null> {
@@ -28,10 +38,18 @@ export async function myLocation(): Promise<Place | null> {
   }
 }
 
-/** "Near me" plus the seeded cities, as chips. */
+/** "Near me", the user's recent city, Israeli city chips (in Israel), and a worldwide city search. */
 export function PlacePicker({ value, onPick }: { value: Place['key'] | null; onPick: (p: Place) => void }) {
-  const { t } = useApp();
+  const { t, me, locale } = useApp();
   const [note, setNote] = useState<string | null>(null);
+  const [searching, setSearching] = useState(false);
+  const inIsrael = (me?.country ?? 'IL') === 'IL';
+  const pick = (p: Place) => {
+    lastPlace = p;
+    setSearching(false);
+    onPick(p);
+  };
+  const custom = lastPlace && lastPlace.key.startsWith('city:') ? lastPlace : null;
   return (
     <>
       <div className="chips scroll-x">
@@ -40,20 +58,123 @@ export function PlacePicker({ value, onPick }: { value: Place['key'] | null; onP
           onClick={() =>
             void myLocation().then((p) => {
               setNote(p ? null : t.locationDenied);
-              if (p) onPick(p);
+              if (p) pick(p);
             })
           }
         >
           <Icon name="pin" size={16} /> {t.nearMe}
         </button>
-        {CITIES.map((c) => (
-          <button key={c.key} className={value === c.key ? 'chip active' : 'chip'} onClick={() => onPick(c)}>
-            {t[c.key as TextKey]}
+        {custom && (
+          <button className={value === custom.key ? 'chip active' : 'chip'} onClick={() => pick(custom)}>
+            {custom.label}
           </button>
-        ))}
+        )}
+        {inIsrael &&
+          CITIES.map((c) => (
+            <button key={c.key} className={value === c.key ? 'chip active' : 'chip'} onClick={() => pick(c)}>
+              {t[c.key as TextKey]}
+            </button>
+          ))}
+        <button className={searching ? 'chip active' : 'chip'} onClick={() => setSearching(!searching)}>
+          <Icon name="search" size={16} /> {t.otherCity}
+        </button>
       </div>
+      {searching && <CitySearch locale={locale} onPick={pick} />}
       {note && <p className="muted small">{note}</p>}
     </>
+  );
+}
+
+const regionNames = new Map<string, Intl.DisplayNames>();
+/** A country's name in the reader's language ("Germany", "גרמניה", "ألمانيا"…). */
+export function countryName(code: string, locale: string): string {
+  let names = regionNames.get(locale);
+  if (!names) {
+    try {
+      names = new Intl.DisplayNames([locale, 'en'], { type: 'region' });
+    } catch {
+      names = new Intl.DisplayNames(['en'], { type: 'region' });
+    }
+    regionNames.set(locale, names);
+  }
+  return names.of(code) ?? code;
+}
+
+/** Search box for any city in the world. */
+export function CitySearch({
+  locale,
+  onPick,
+  country,
+}: {
+  locale: string;
+  onPick: (p: Place) => void;
+  country?: string;
+}) {
+  const { t } = useApp();
+  const [q, setQ] = useState('');
+  const [results, setResults] = useState<WorldPlace[] | null>(null);
+  const [error, setError] = useState<unknown>();
+  useEffect(() => {
+    const query = q.trim();
+    if (query.length < 2) {
+      setResults(null);
+      return;
+    }
+    let live = true;
+    const id = setTimeout(() => {
+      api.searchPlaces(query, country).then(
+        (r) => live && setResults(r),
+        (e) => live && setError(e),
+      );
+    }, 300);
+    return () => {
+      live = false;
+      clearTimeout(id);
+    };
+  }, [q, country]);
+  return (
+    <div className="city-search">
+      <input
+        className="search-input"
+        type="search"
+        dir="auto"
+        autoFocus
+        placeholder={t.searchCity}
+        value={q}
+        onChange={(e) => setQ(e.target.value)}
+      />
+      <ErrorBox error={error} />
+      {results?.length === 0 && <p className="muted small">{t.noCityFound}</p>}
+      {!!results?.length && (
+        <div className="card list-card">
+          {results.map((r) => (
+            <button
+              key={`${r.name}-${r.countryCode}-${r.lat}`}
+              className="row"
+              onClick={() =>
+                onPick({
+                  key: `city:${r.name}:${r.countryCode}`,
+                  lat: r.lat,
+                  lng: r.lng,
+                  label: r.name,
+                  countryCode: r.countryCode,
+                  timeZone: r.timeZone,
+                })
+              }
+            >
+              <span className="row-icon">
+                <Icon name="pin" />
+              </span>
+              <span className="row-text">
+                <span className="row-title">{r.name}</span>
+                <span className="row-sub">{countryName(r.countryCode, locale)}</span>
+              </span>
+            </button>
+          ))}
+        </div>
+      )}
+      {!!results?.length && <p className="muted tiny">GeoNames · CC BY 4.0</p>}
+    </div>
   );
 }
 

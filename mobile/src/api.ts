@@ -1,5 +1,6 @@
 import { Preferences } from '@capacitor/preferences';
-import type { Locale } from './i18n';
+import type { Locale, ServerLocale } from './i18n';
+import { matchLanguage } from './languages';
 
 export const DEFAULT_SERVER = 'https://petauto-demo-khpu.onrender.com';
 
@@ -30,7 +31,9 @@ export interface Me {
   firstName: string;
   lastName: string;
   phone: string | null;
-  locale: Locale;
+  locale: ServerLocale;
+  country?: string;
+  currency?: string;
   platformRole?: 'USER' | 'PLATFORM_ADMIN';
   vetProfile?: { licenseNumber: string; status: 'PENDING' | 'VERIFIED' | 'REJECTED' } | null;
 }
@@ -264,6 +267,17 @@ export interface NewClinic {
   phone: string;
   location: { lat: number; lng: number };
   is24h: boolean;
+  countryCode?: string;
+  timeZone?: string;
+}
+export interface WorldPlace {
+  name: string;
+  countryCode: string;
+  region: string;
+  lat: number;
+  lng: number;
+  population: number;
+  timeZone: string;
 }
 export interface WeeklyHours {
   dayOfWeek: number; // 0 = Sunday
@@ -464,7 +478,8 @@ export const settings = {
   set: (key: string, value: string) => Preferences.set({ key, value }),
   server: async () => (await get(KEYS.server)) ?? DEFAULT_SERVER,
   setServer: (url: string) => Preferences.set({ key: KEYS.server, value: url.trim().replace(/\/+$/, '') }),
-  locale: async () => ((await get(KEYS.locale)) as Locale | null) ?? 'he',
+  // First launch: the phone's language when the app has it, else Hebrew.
+  locale: async () => ((await get(KEYS.locale)) as Locale | null) ?? matchLanguage(navigator.language) ?? 'he',
   setLocale: (l: Locale) => Preferences.set({ key: KEYS.locale, value: l }),
   selectedPet: () => get(KEYS.pet),
   setSelectedPet: (id: string) => Preferences.set({ key: KEYS.pet, value: id }),
@@ -633,7 +648,7 @@ export const api = {
     await saveTokens(null);
   },
   me: () => request<Me>('GET', '/v1/me'),
-  updateMe: (patch: Partial<Pick<Me, 'firstName' | 'lastName' | 'phone' | 'locale'>>) =>
+  updateMe: (patch: Partial<Pick<Me, 'firstName' | 'lastName' | 'phone' | 'locale' | 'country' | 'currency'>>) =>
     request<Me>('PATCH', '/v1/me', patch),
   verifyEmail: (token: string) => request<void>('POST', '/v1/auth/verify-email', { token }, false),
   resendVerification: () => request<unknown>('POST', '/v1/auth/resend-verification'),
@@ -843,4 +858,12 @@ export const api = {
   ) => request<ClinicFull>('PATCH', `/v1/clinics/${id}`, patch),
   setClinicHours: (id: string, hours: WeeklyHours[]) =>
     request<ClinicFull>('PUT', `/v1/clinics/${id}/hours`, { hours }),
+  searchPlaces: (q: string, country?: string) =>
+    items(
+      request<{ items: WorldPlace[] }>('GET', `/v1/places/search${qs({ q, country, limit: 10 })}`, undefined, false),
+    ),
+  nearestPlace: (lat: number, lng: number) =>
+    request<{ place: WorldPlace | null }>('GET', `/v1/places/nearest${qs({ lat, lng })}`, undefined, false),
+  fxRate: (to: string) =>
+    request<{ rate: number | null; date: string | null }>('GET', `/v1/fx${qs({ to })}`, undefined, false),
 };

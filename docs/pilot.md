@@ -61,8 +61,10 @@ and the admin account from `SEED_ADMIN_EMAIL`.
 All in the clinic app:
 
 1. **Create the clinic** if it's not in the directory: Admin → Clinics →
-   New clinic (name, address, city, phone; location from the city or your
-   phone).
+   New clinic (name, address, phone, and the city from a worldwide search,
+   which also sets the country and time zone; location from the city or your
+   phone). Clinics outside Israel work the same way; their opening hours are
+   in their own local time.
 2. **Each vet signs up and sends their licence number:** in PetAuto Clinic
    (the Clinic tab), or in the owner app under More → I'm a vet in pilot mode.
 3. **Verify the licence:** Admin → Vet licences → Verify, after checking it

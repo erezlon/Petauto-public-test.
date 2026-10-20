@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { api, ApiError, settings, type Pet, type Plan, type Sex, type Species } from '../api';
 import { useApp } from '../ctx';
-import { LOCALES, pick, type Strings, type TextKey } from '../i18n';
+import { languageInfo, pick, type Strings, type TextKey } from '../i18n';
 import { Icon } from '../icons';
 import {
   ageText,
@@ -23,14 +23,16 @@ import {
 } from '../ui';
 import { PetArt } from '../petArt';
 import { fmt } from '../i18nExtra';
-import { Clinics, Emergency } from './Clinics';
+import { Clinics, countryName, Emergency } from './Clinics';
+import { CountryCurrency } from './Country';
 import { remindersChanged, remindersEnabled, remindersSupported, setRemindersEnabled } from '../reminders';
 import { LocalNotifications } from '@capacitor/local-notifications';
+import { LanguagePicker, TranslationNote } from './Language';
 import { Orders } from './Store';
 import { Trainers } from './Trainers';
 
 export function More() {
-  const { t, me, push, unread, logout, locale, setLocale, config, clinics } = useApp();
+  const { t, me, push, unread, logout, locale, config, clinics } = useApp();
   const on = config.features;
   const [server, setServer] = useState('');
   useEffect(() => void settings.server().then(setServer), []);
@@ -101,26 +103,19 @@ export function More() {
         {config.pilot && clinics.length === 0 && (
           <Row icon="hospital" title={t.imAVet} onClick={() => push({ title: t.imAVet, render: () => <VetApply /> })} />
         )}
+        <Row
+          icon="globe"
+          title={t.countryAndCurrency}
+          subtitle={me?.country ? `${countryName(me.country, locale)} · ${me.currency ?? 'ILS'}` : undefined}
+          onClick={() => push({ title: t.countryAndCurrency, render: () => <CountryCurrency /> })}
+        />
         <Row icon="lock" title={t.privacy} onClick={() => push({ title: t.privacy, render: () => <Privacy /> })} />
-        <div className="row">
-          <span className="row-icon">
-            <Icon name="globe" />
-          </span>
-          <span className="row-text">
-            <span className="row-title">{t.language}</span>
-          </span>
-        </div>
-        <div className="chips pad-x">
-          {LOCALES.map((l) => (
-            <button
-              key={l.code}
-              className={l.code === locale ? 'chip active' : 'chip'}
-              onClick={() => setLocale(l.code)}
-            >
-              {l.label}
-            </button>
-          ))}
-        </div>
+        <Row
+          icon="globe"
+          title={t.language}
+          subtitle={languageInfo(locale)?.[1]}
+          onClick={() => push({ title: t.language, render: () => <LanguagePicker /> })}
+        />
       </div>
 
       <div className="card list-card menu">
@@ -131,6 +126,7 @@ export function More() {
         <span dir="ltr">{server}</span> · {t.version} {__APP_VERSION__}
       </p>
       <p className="muted tiny center">{t.demoNote}</p>
+      <TranslationNote />
     </div>
   );
 }
@@ -174,7 +170,7 @@ function Profile() {
             <input required value={form.lastName} onChange={(e) => setForm({ ...form, lastName: e.target.value })} />
           </Field>
         </div>
-        <Field label={t.phone}>
+        <Field label={t.phone} hint={t.phoneIntlHint}>
           <input
             type="tel"
             dir="ltr"

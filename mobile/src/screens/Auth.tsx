@@ -3,6 +3,7 @@ import { api, settings } from '../api';
 import { useApp, useI18n } from '../ctx';
 import { Logo } from '../Logo';
 import { LOCALES } from '../i18n';
+import { LANGUAGES } from '../languages';
 import { ErrorBox, Field } from '../ui';
 
 export function AuthScreen({ onLoggedIn }: { onLoggedIn: () => void }) {
@@ -56,6 +57,18 @@ export function AuthScreen({ onLoggedIn }: { onLoggedIn: () => void }) {
             {l.label}
           </button>
         ))}
+        <select
+          className={LOCALES.some((l) => l.code === locale) ? 'chip lang-select' : 'chip active lang-select'}
+          value={locale}
+          onChange={(e) => setLocale(e.target.value)}
+          aria-label={t.moreLanguages}
+        >
+          {LANGUAGES.map(([code, native]) => (
+            <option key={code} value={code}>
+              {native}
+            </option>
+          ))}
+        </select>
       </div>
       <div className="auth-brand">
         <Logo size={44} />
@@ -98,7 +111,7 @@ export function AuthScreen({ onLoggedIn }: { onLoggedIn: () => void }) {
         </Field>
         {mode === 'register' && (
           <>
-            <Field label={t.phone}>
+            <Field label={t.phone} hint={t.phoneIntlHint}>
               <input type="tel" dir="ltr" value={form.phone} onChange={set('phone')} placeholder="050-123-4567" />
             </Field>
             <label className="check">

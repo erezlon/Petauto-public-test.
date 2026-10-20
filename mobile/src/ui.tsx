@@ -122,12 +122,27 @@ export function relTime(iso: string, locale: Locale): string {
   return rtf.format(0, 'minute');
 }
 
-export const money = (m: Money, locale: Locale) =>
-  new Intl.NumberFormat(intlLocale(locale), {
+// The user's own currency and its rate from ILS, when it differs (see App).
+let display: { currency: string; rate: number } | null = null;
+export const setDisplayCurrency = (d: { currency: string; rate: number } | null) => {
+  display = d && d.currency !== 'ILS' ? d : null;
+};
+
+/** "₪49.90", plus "(≈ €14)" in the user's currency when it isn't shekels. Charges stay in ILS. */
+export const money = (m: Money, locale: Locale) => {
+  const base = new Intl.NumberFormat(intlLocale(locale), {
     style: 'currency',
     currency: m.currency,
     maximumFractionDigits: m.amountAgorot % 100 ? 2 : 0,
   }).format(m.amountAgorot / 100);
+  if (!display || m.currency !== 'ILS') return base;
+  const approx = new Intl.NumberFormat(intlLocale(locale), {
+    style: 'currency',
+    currency: display.currency,
+    maximumFractionDigits: 0,
+  }).format((m.amountAgorot / 100) * display.rate);
+  return `${base} (≈ ${approx})`;
+};
 
 /** The pet's photo, or its species emoji when there is none (or the link expired). */
 export function PetAvatar({

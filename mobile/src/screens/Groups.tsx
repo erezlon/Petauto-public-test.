@@ -3,7 +3,7 @@ import { api, type ChatGroup, type GroupMessage } from '../api';
 import { useApp } from '../ctx';
 import { Icon } from '../icons';
 import { fmt } from '../i18nExtra';
-import { CITIES, PlacePicker, type Place } from './Clinics';
+import { PlacePicker, startPlace, type Place } from './Clinics';
 import {
   Empty,
   ErrorBox,
@@ -21,8 +21,8 @@ const GROUP_POLL_MS = 6_000;
 
 /** Groups tab inside Community: my groups, dog parks near a place, community groups. */
 export function Groups() {
-  const { t, push } = useApp();
-  const [place, setPlace] = useState<Place>(CITIES[1]!);
+  const { t, push, me } = useApp();
+  const [place, setPlace] = useState<Place | null>(() => startPlace(me?.country));
   const [q, setQ] = useState('');
   const [query, setQuery] = useState('');
   useEffect(() => {
@@ -30,7 +30,11 @@ export function Groups() {
     return () => clearTimeout(id);
   }, [q]);
   const mine = useLoad(() => api.myGroups());
-  const parks = useLoad(() => api.groups({ kind: 'DOG_PARK', lat: place.lat, lng: place.lng, radiusKm: 20 }), [place]);
+  const parks = useLoad(
+    () =>
+      place ? api.groups({ kind: 'DOG_PARK', lat: place.lat, lng: place.lng, radiusKm: 20 }) : Promise.resolve(null),
+    [place],
+  );
   const communities = useLoad(() => api.groups({ kind: 'COMMUNITY', ...(query ? { q: query } : {}) }), [query]);
 
   const open = (g: ChatGroup) =>
@@ -62,7 +66,8 @@ export function Groups() {
       )}
 
       <SectionTitle>{t.dogParks}</SectionTitle>
-      <PlacePicker value={place.key} onPick={setPlace} />
+      <PlacePicker value={place?.key ?? null} onPick={setPlace} />
+      {!place && <p className="muted small">{t.choosePlace}</p>}
       {parks.loading && !parks.data && <Loading />}
       <ErrorBox error={parks.error} onRetry={parks.reload} />
       {parks.data?.length === 0 && <Empty icon="pin" text={t.noParksNearby} />}

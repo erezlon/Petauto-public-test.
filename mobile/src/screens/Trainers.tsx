@@ -3,21 +3,25 @@ import { api } from '../api';
 import { useApp } from '../ctx';
 import { Icon } from '../icons';
 import { fmt } from '../i18nExtra';
-import { CITIES, PlacePicker, type Place } from './Clinics';
+import { PlacePicker, startPlace, type Place } from './Clinics';
 import { Empty, ErrorBox, Initials, Loading, money, useLoad } from '../ui';
 
 const SPECIALTIES = ['PUPPY', 'OBEDIENCE', 'BEHAVIOR', 'AGILITY', 'REACTIVITY', 'CATS'] as const;
 
 /** Trainers near a place, nearest first, with a call button. */
 export function Trainers() {
-  const { t, locale } = useApp();
-  const [place, setPlace] = useState<Place>(CITIES[1]!);
+  const { t, locale, me } = useApp();
+  const [place, setPlace] = useState<Place | null>(() => startPlace(me?.country));
   const [specialty, setSpecialty] = useState<string | null>(null);
-  const list = useLoad(() => api.trainersNear(place.lat, place.lng, specialty ?? undefined), [place, specialty]);
+  const list = useLoad(
+    () => (place ? api.trainersNear(place.lat, place.lng, specialty ?? undefined) : Promise.resolve(null)),
+    [place, specialty],
+  );
 
   return (
     <div className="pad">
-      <PlacePicker value={place.key} onPick={setPlace} />
+      <PlacePicker value={place?.key ?? null} onPick={setPlace} />
+      {!place && <p className="muted small">{t.choosePlace}</p>}
       <div className="chips scroll-x">
         <button className={specialty === null ? 'chip active' : 'chip'} onClick={() => setSpecialty(null)}>
           {t.anySpecialty}
