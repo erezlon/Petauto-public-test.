@@ -65,14 +65,14 @@ describe('POST /v1/auth/register', () => {
     expect(dupPhone.body.code).toBe('phone_taken');
   });
 
-  it('requires consent, a long enough password and a valid Israeli phone', async () => {
+  it('requires consent, a long enough password and a valid phone', async () => {
     const res = await request(h.app)
       .post('/v1/auth/register')
       .send({
         ...validBody,
         acceptTerms: false,
         password: 'short',
-        phone: '+1 202 555 0143',
+        phone: '12345',
       });
     expect(res.status).toBe(400);
     expect(res.headers['content-type']).toContain('application/problem+json');

@@ -13,6 +13,7 @@ RUN --mount=type=secret,id=ca,required=false \
 COPY tsconfig.json tsconfig.build.json ./
 COPY src ./src
 COPY scripts/demo-start.mjs ./scripts/
+COPY data ./data
 RUN npm run build
 ENV NODE_ENV=production DEMO_MODE=true
 EXPOSE 3000

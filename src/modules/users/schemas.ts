@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { LocaleSchema, LocalizedTextSchema } from '../../lib/i18n/index.js';
 import { PageQuery, Timestamp } from '../../openapi/schemas.js';
-import { IsraeliPhoneSchema, NameSchema } from '../auth/schemas.js';
+import { PhoneSchema, NameSchema } from '../auth/schemas.js';
 
 export const VetProfileSchema = z
   .object({
@@ -21,6 +21,8 @@ export const MeSchema = z
     firstName: z.string(),
     lastName: z.string(),
     locale: LocaleSchema,
+    country: z.string().meta({ description: 'ISO 3166-1 alpha-2' }),
+    currency: z.string().meta({ description: 'ISO 4217; prices are shown in it, charges stay in ILS' }),
     platformRole: z.enum(['USER', 'PLATFORM_ADMIN']),
     status: z.enum(['ACTIVE', 'SUSPENDED', 'PENDING_ERASURE', 'ERASED']),
     vetProfile: VetProfileSchema.nullable(),
@@ -28,12 +30,24 @@ export const MeSchema = z
   })
   .meta({ id: 'Me' });
 
+const KNOWN_CURRENCIES = new Set(Intl.supportedValuesOf('currency'));
+export const CountrySchema = z
+  .string()
+  .regex(/^[A-Z]{2}$/, 'ISO 3166-1 alpha-2 country code, e.g. IL')
+  .meta({ example: 'IL' });
+export const CurrencySchema = z
+  .string()
+  .refine((c) => KNOWN_CURRENCIES.has(c), 'ISO 4217 currency code, e.g. ILS')
+  .meta({ example: 'EUR' });
+
 export const UpdateMeBody = z
   .object({
     firstName: NameSchema.optional(),
     lastName: NameSchema.optional(),
-    phone: IsraeliPhoneSchema.nullable().optional(),
+    phone: PhoneSchema.nullable().optional(),
     locale: LocaleSchema.optional(),
+    country: CountrySchema.optional(),
+    currency: CurrencySchema.optional(),
   })
   .strict()
   .refine((b) => Object.keys(b).length > 0, 'At least one field is required')

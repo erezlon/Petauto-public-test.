@@ -22,6 +22,8 @@ import { registerChatRoutes } from './modules/chat/routes.js';
 import { registerAiRoutes } from './modules/ai/routes.js';
 import { featuresOf } from './lib/features.js';
 import { registerAppConfigRoutes } from './modules/app-config/routes.js';
+import { registerFxRoutes } from './modules/fx/routes.js';
+import { registerPlaceRoutes } from './modules/places/routes.js';
 import { registerGroupRoutes } from './modules/groups/routes.js';
 import { registerStoreRoutes } from './modules/store/routes.js';
 import { registerTrainerRoutes } from './modules/trainers/routes.js';
@@ -114,6 +116,8 @@ export function createApp(
   registerTrainerRoutes(api, deps);
   registerCareRoutes(api, deps);
   registerAppConfigRoutes(api, deps, features);
+  registerFxRoutes(api, deps);
+  registerPlaceRoutes(api, deps);
   // Isolated integration, mounted only when enabled.
   if (config.GROWTH_APOLLO_ENABLED || options.apollo) {
     registerGrowthRoutes(

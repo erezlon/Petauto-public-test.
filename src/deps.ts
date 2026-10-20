@@ -25,6 +25,8 @@ export interface Deps {
   rateLimitStore?: RateLimitStoreFactory;
   /** AI assistant; absent when no ANTHROPIC_API_KEY is configured. */
   ai?: AiAssistant;
+  /** Outbound HTTP for small public lookups (exchange rates); tests pass a stub. */
+  fetch?: typeof fetch;
   /** Extra Express routes some implementations need (DEMO_MODE file storage). */
   routers?: { path: string; router: import('express').Router }[];
   /** Closed on shutdown. */

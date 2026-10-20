@@ -121,7 +121,7 @@
           "phone": {
             "type": "string",
             "maxLength": 32,
-            "description": "Israeli mobile or landline; stored and returned as E.164",
+            "description": "Any country, in international form (+44 20 7946 0958); numbers without a country code are read as Israeli. Stored and returned as E.164.",
             "example": "050-123-4567"
           },
           "locale": {
@@ -238,6 +238,14 @@
           "locale": {
             "$ref": "#/components/schemas/Locale"
           },
+          "country": {
+            "type": "string",
+            "description": "ISO 3166-1 alpha-2"
+          },
+          "currency": {
+            "type": "string",
+            "description": "ISO 4217; prices are shown in it, charges stay in ILS"
+          },
           "platformRole": {
             "type": "string",
             "enum": [
@@ -271,6 +279,8 @@
           "firstName",
           "lastName",
           "locale",
+          "country",
+          "currency",
           "platformRole",
           "status",
           "vetProfile",
@@ -360,11 +370,20 @@
               "null"
             ],
             "maxLength": 32,
-            "description": "Israeli mobile or landline; stored and returned as E.164",
+            "description": "Any country, in international form (+44 20 7946 0958); numbers without a country code are read as Israeli. Stored and returned as E.164.",
             "example": "050-123-4567"
           },
           "locale": {
             "$ref": "#/components/schemas/Locale"
+          },
+          "country": {
+            "type": "string",
+            "pattern": "^[A-Z]{2}$",
+            "example": "IL"
+          },
+          "currency": {
+            "type": "string",
+            "example": "EUR"
           }
         },
         "additionalProperties": false,
@@ -467,6 +486,14 @@
           "locale": {
             "$ref": "#/components/schemas/Locale"
           },
+          "country": {
+            "type": "string",
+            "description": "ISO 3166-1 alpha-2"
+          },
+          "currency": {
+            "type": "string",
+            "description": "ISO 4217; prices are shown in it, charges stay in ILS"
+          },
           "platformRole": {
             "type": "string",
             "enum": [
@@ -497,6 +524,8 @@
           "firstName",
           "lastName",
           "locale",
+          "country",
+          "currency",
           "platformRole",
           "status",
           "createdAt"
@@ -2301,6 +2330,14 @@
               "INACTIVE"
             ]
           },
+          "countryCode": {
+            "type": "string",
+            "description": "ISO 3166-1 alpha-2"
+          },
+          "timeZone": {
+            "type": "string",
+            "description": "IANA time zone the opening hours are in"
+          },
           "openNow": {
             "type": "boolean",
             "description": "At response time, Israel local time, including holiday hours"
@@ -2346,6 +2383,8 @@
           "location",
           "is24h",
           "status",
+          "countryCode",
+          "timeZone",
           "openNow",
           "hours",
           "specialHours",
@@ -2432,7 +2471,7 @@
           "opensAt",
           "closesAt"
         ],
-        "description": "Local Asia/Jerusalem time"
+        "description": "The clinic's local time (see timeZone)"
       },
       "SpecialHours": {
         "type": "object",
@@ -2587,6 +2626,14 @@
               "INACTIVE"
             ]
           },
+          "countryCode": {
+            "type": "string",
+            "description": "ISO 3166-1 alpha-2"
+          },
+          "timeZone": {
+            "type": "string",
+            "description": "IANA time zone the opening hours are in"
+          },
           "openNow": {
             "type": "boolean",
             "description": "At response time, Israel local time, including holiday hours"
@@ -2628,6 +2675,8 @@
           "location",
           "is24h",
           "status",
+          "countryCode",
+          "timeZone",
           "openNow",
           "hours",
           "specialHours",
@@ -2681,7 +2730,7 @@
           "phone": {
             "type": "string",
             "maxLength": 32,
-            "description": "Israeli mobile or landline; stored and returned as E.164",
+            "description": "Any country, in international form (+44 20 7946 0958); numbers without a country code are read as Israeli. Stored and returned as E.164.",
             "example": "050-123-4567"
           },
           "email": {
@@ -2700,34 +2749,22 @@
             "format": "uri"
           },
           "location": {
-            "type": "object",
-            "properties": {
-              "lat": {
-                "type": [
-                  "number",
-                  "null"
-                ],
-                "minimum": -90,
-                "maximum": 90
-              },
-              "lng": {
-                "type": [
-                  "number",
-                  "null"
-                ],
-                "minimum": -180,
-                "maximum": 180
-              }
-            },
-            "required": [
-              "lat",
-              "lng"
-            ],
-            "description": "WGS84 coordinates"
+            "$ref": "#/components/schemas/LatLng"
           },
           "is24h": {
             "type": "boolean",
             "default": false
+          },
+          "countryCode": {
+            "type": "string",
+            "pattern": "^[A-Z]{2}$",
+            "default": "IL",
+            "example": "IL"
+          },
+          "timeZone": {
+            "type": "string",
+            "default": "Asia/Jerusalem",
+            "example": "Asia/Jerusalem"
           },
           "hours": {
             "type": "array",
@@ -2793,7 +2830,7 @@
           "phone": {
             "type": "string",
             "maxLength": 32,
-            "description": "Israeli mobile or landline; stored and returned as E.164",
+            "description": "Any country, in international form (+44 20 7946 0958); numbers without a country code are read as Israeli. Stored and returned as E.164.",
             "example": "050-123-4567"
           },
           "email": {
@@ -2812,33 +2849,19 @@
             "format": "uri"
           },
           "location": {
-            "type": "object",
-            "properties": {
-              "lat": {
-                "type": [
-                  "number",
-                  "null"
-                ],
-                "minimum": -90,
-                "maximum": 90
-              },
-              "lng": {
-                "type": [
-                  "number",
-                  "null"
-                ],
-                "minimum": -180,
-                "maximum": 180
-              }
-            },
-            "required": [
-              "lat",
-              "lng"
-            ],
-            "description": "WGS84 coordinates"
+            "$ref": "#/components/schemas/LatLng"
           },
           "is24h": {
             "type": "boolean"
+          },
+          "countryCode": {
+            "type": "string",
+            "pattern": "^[A-Z]{2}$",
+            "example": "IL"
+          },
+          "timeZone": {
+            "type": "string",
+            "example": "Asia/Jerusalem"
           },
           "status": {
             "type": "string",
@@ -4202,7 +4225,7 @@
           "phone": {
             "type": "string",
             "maxLength": 32,
-            "description": "Israeli mobile or landline; stored and returned as E.164",
+            "description": "Any country, in international form (+44 20 7946 0958); numbers without a country code are read as Israeli. Stored and returned as E.164.",
             "example": "050-123-4567"
           },
           "email": {
@@ -6021,7 +6044,7 @@
           "phone": {
             "type": "string",
             "maxLength": 32,
-            "description": "Israeli mobile or landline; stored and returned as E.164",
+            "description": "Any country, in international form (+44 20 7946 0958); numbers without a country code are read as Israeli. Stored and returned as E.164.",
             "example": "050-123-4567"
           },
           "street": {
@@ -6334,6 +6357,81 @@
         "required": [
           "pilot",
           "features"
+        ]
+      },
+      "ExchangeRate": {
+        "type": "object",
+        "properties": {
+          "base": {
+            "type": "string",
+            "enum": [
+              "ILS"
+            ]
+          },
+          "to": {
+            "type": "string"
+          },
+          "rate": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "1 ILS = rate × `to`"
+          },
+          "date": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Reference date of the rate"
+          },
+          "source": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "base",
+          "to",
+          "rate",
+          "date",
+          "source"
+        ]
+      },
+      "Place": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "countryCode": {
+            "type": "string",
+            "description": "ISO 3166-1 alpha-2"
+          },
+          "region": {
+            "type": "string",
+            "description": "GeoNames admin1 code"
+          },
+          "lat": {
+            "type": "number"
+          },
+          "lng": {
+            "type": "number"
+          },
+          "population": {
+            "type": "integer"
+          },
+          "timeZone": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "countryCode",
+          "region",
+          "lat",
+          "lng",
+          "population",
+          "timeZone"
         ]
       }
     },
@@ -20701,6 +20799,233 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/AppConfig"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/fx": {
+      "get": {
+        "tags": [
+          "platform"
+        ],
+        "summary": "Indicative rate from ILS to a currency",
+        "description": "For display only; prices are charged in ILS. `rate` is null for currencies without a reference rate.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "example": "EUR"
+            },
+            "required": true,
+            "name": "to",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExchangeRate"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/places/search": {
+      "get": {
+        "tags": [
+          "places"
+        ],
+        "summary": "Find a city anywhere in the world",
+        "description": "Matches the start of the name or of any alternate name, in any script. Biggest cities first.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 2,
+              "maxLength": 60
+            },
+            "required": true,
+            "name": "q",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Z]{2}$"
+            },
+            "required": false,
+            "name": "country",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 20,
+              "default": 10
+            },
+            "required": false,
+            "name": "limit",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Place"
+                      }
+                    },
+                    "attribution": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "items",
+                    "attribution"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/places/nearest": {
+      "get": {
+        "tags": [
+          "places"
+        ],
+        "summary": "The nearest city to a point",
+        "description": "For naming \"my location\". Null when no city of 15,000+ people is within 100 km.",
+        "parameters": [
+          {
+            "schema": {
+              "type": [
+                "number",
+                "null"
+              ],
+              "minimum": -90,
+              "maximum": 90
+            },
+            "required": false,
+            "name": "lat",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": [
+                "number",
+                "null"
+              ],
+              "minimum": -180,
+              "maximum": 180
+            },
+            "required": false,
+            "name": "lng",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "place": {
+                      "allOf": [
+                        {
+                          "$ref": "#/components/schemas/Place"
+                        },
+                        {
+                          "type": [
+                            "object",
+                            "null"
+                          ]
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "place"
+                  ]
                 }
               }
             }

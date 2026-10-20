@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { LocaleSchema } from '../../lib/i18n/index.js';
-import { normalizeIsraeliPhone } from '../../lib/phone.js';
+import { normalizePhone } from '../../lib/phone.js';
 
 export const EmailSchema = z
   .string()
@@ -12,23 +12,24 @@ export const EmailSchema = z
 // NIST 800-63B: length over composition rules. 128 cap bounds hashing cost.
 export const PasswordSchema = z.string().min(10).max(128);
 
-export const IsraeliPhoneSchema = z
+export const PhoneSchema = z
   .string()
   .trim()
   .max(32)
   .transform((value, ctx) => {
-    const e164 = normalizeIsraeliPhone(value);
+    const e164 = normalizePhone(value);
     if (!e164) {
       ctx.addIssue({
         code: 'custom',
-        message: 'Not a valid Israeli phone number',
+        message: 'Not a valid phone number (outside Israel, start with + and the country code)',
       });
       return z.NEVER;
     }
     return e164;
   })
   .meta({
-    description: 'Israeli mobile or landline; stored and returned as E.164',
+    description:
+      'Any country, in international form (+44 20 7946 0958); numbers without a country code are read as Israeli. Stored and returned as E.164.',
     example: '050-123-4567',
   });
 
@@ -40,7 +41,7 @@ export const RegisterBody = z
     password: PasswordSchema,
     firstName: NameSchema,
     lastName: NameSchema,
-    phone: IsraeliPhoneSchema.optional(),
+    phone: PhoneSchema.optional(),
     locale: LocaleSchema.default('he'),
     acceptTerms: z.literal(true).meta({
       description: 'Must be true; records consent to the current Terms version',

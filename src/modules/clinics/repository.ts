@@ -17,16 +17,30 @@ const offersService = (code: string | undefined) =>
                              WHERE cs."clinicId" = c.id AND s.code = ${code})`
     : Prisma.empty;
 
-/** SQL twin of hours.isOpenAt; both are tested against the same cases. */
-const openAt = (at: LocalTime | undefined) => {
+/**
+ * SQL twin of hours.isOpenAt; both are tested against the same cases. Takes a
+ * fixed local time (tests), or an instant that each clinic reads in its own
+ * time zone.
+ */
+const openAt = (at: LocalTime | Date | undefined) => {
   if (!at) return Prisma.empty;
-  const date = Prisma.sql`${at.date}::date`;
+  let date, dow, time;
+  if (at instanceof Date) {
+    const local = Prisma.sql`(${at}::timestamptz AT TIME ZONE c."timeZone")`;
+    date = Prisma.sql`(${local})::date`;
+    dow = Prisma.sql`EXTRACT(DOW FROM ${local})::int`;
+    time = Prisma.sql`to_char(${local}, 'HH24:MI')`;
+  } else {
+    date = Prisma.sql`${at.date}::date`;
+    dow = Prisma.sql`${at.dayOfWeek}`;
+    time = Prisma.sql`${at.time}`;
+  }
   return Prisma.sql`AND (CASE
     WHEN EXISTS (SELECT 1 FROM "ClinicSpecialHours" sp WHERE sp."clinicId" = c.id AND sp.date = ${date})
     THEN EXISTS (SELECT 1 FROM "ClinicSpecialHours" sp WHERE sp."clinicId" = c.id AND sp.date = ${date}
-                 AND NOT sp.closed AND sp."opensAt" <= ${at.time} AND ${at.time} < sp."closesAt")
+                 AND NOT sp.closed AND sp."opensAt" <= ${time} AND ${time} < sp."closesAt")
     ELSE c."is24h" OR EXISTS (SELECT 1 FROM "ClinicHours" h WHERE h."clinicId" = c.id
-                 AND h."dayOfWeek" = ${at.dayOfWeek} AND h."opensAt" <= ${at.time} AND ${at.time} < h."closesAt")
+                 AND h."dayOfWeek" = ${dow} AND h."opensAt" <= ${time} AND ${time} < h."closesAt")
   END)`;
 };
 
@@ -51,13 +65,16 @@ export function createClinicsRepository(db: Db) {
         website: string | null;
         location: LatLng;
         is24h: boolean;
+        countryCode: string;
+        timeZone: string;
       },
     ) {
       await tx.$executeRaw`
-        INSERT INTO "Clinic" (id, name, address, "citySlug", "cityName", "phoneE164", email, website, location, "is24h", "updatedAt")
+        INSERT INTO "Clinic" (id, name, address, "citySlug", "cityName", "phoneE164", email, website, location, "is24h",
+                              "countryCode", "timeZone", "updatedAt")
         VALUES (${c.id}::uuid, ${JSON.stringify(c.name)}::jsonb, ${JSON.stringify(c.address)}::jsonb, ${c.citySlug},
                 ${JSON.stringify(c.cityName)}::jsonb, ${c.phoneE164}, ${c.email}, ${c.website}, ${point(c.location)},
-                ${c.is24h}, now())`;
+                ${c.is24h}, ${c.countryCode}, ${c.timeZone}, now())`;
     },
 
     async updateLocation(tx: Prisma.TransactionClient, id: string, location: LatLng) {
@@ -80,7 +97,7 @@ export function createClinicsRepository(db: Db) {
       origin: LatLng;
       radiusMeters: number;
       service?: string | undefined;
-      openAt?: LocalTime | undefined;
+      openAt?: LocalTime | Date | undefined;
       after?: { d: number; id: string } | undefined;
       limit: number;
     }): Promise<NearRow[]> {

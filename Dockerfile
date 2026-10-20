@@ -39,6 +39,8 @@ COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/dist ./dist
 COPY --from=build /app/certs ./certs
 COPY --from=build /app/package.json ./
+# World cities for place search (GeoNames, CC BY 4.0).
+COPY data ./data
 EXPOSE 3000
 USER nonroot
 CMD ["dist/src/server.js"]

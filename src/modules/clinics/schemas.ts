@@ -1,9 +1,11 @@
 import { z } from 'zod';
 import { CursorQuerySchema } from '../../lib/cursor.js';
-import { ClinicLocationSchema, LatLngSchema } from '../../lib/geo.js';
+import { isInServiceArea, LatLngSchema, OUTSIDE_ISRAEL } from '../../lib/geo.js';
+import { isTimeZone } from '../../lib/time.js';
+import { CountrySchema } from '../users/schemas.js';
 import { LocalizedTextSchema } from '../../lib/i18n/index.js';
 import { Timestamp } from '../../openapi/schemas.js';
-import { EmailSchema, IsraeliPhoneSchema } from '../auth/schemas.js';
+import { EmailSchema, PhoneSchema } from '../auth/schemas.js';
 import { intervalProblems } from './hours.js';
 
 const Time = z.string().regex(/^([01][0-9]|2[0-3]):[0-5][0-9]$/, 'Expected HH:mm');
@@ -36,7 +38,7 @@ export const WeeklyHoursSchema = z
     opensAt: Time,
     closesAt: ClosingTime,
   })
-  .meta({ id: 'WeeklyHours', description: 'Local Asia/Jerusalem time' });
+  .meta({ id: 'WeeklyHours', description: "The clinic's local time (see timeZone)" });
 
 export const SpecialHoursSchema = z
   .object({
@@ -61,6 +63,8 @@ export const ClinicSchema = z
     location: LatLngSchema,
     is24h: z.boolean(),
     status: z.enum(['ACTIVE', 'INACTIVE']),
+    countryCode: z.string().meta({ description: 'ISO 3166-1 alpha-2' }),
+    timeZone: z.string().meta({ description: 'IANA time zone the opening hours are in' }),
     openNow: z.boolean().meta({ description: 'At response time, Israel local time, including holiday hours' }),
     hours: z.array(WeeklyHoursSchema),
     specialHours: z.array(SpecialHoursSchema).meta({ description: 'Today and later' }),
@@ -108,14 +112,16 @@ const ClinicFields = {
   address: LocalizedTextSchema,
   citySlug: z.string().regex(/^[a-z0-9]+(-[a-z0-9]+)*$/, 'Lowercase ASCII slug, e.g. tel-aviv-yafo'),
   cityName: LocalizedTextSchema,
-  phone: IsraeliPhoneSchema,
+  phone: PhoneSchema,
   email: EmailSchema.nullable(),
   website: z
     .url({ protocol: /^https$/ })
     .max(300)
     .nullable(),
-  location: ClinicLocationSchema,
+  location: LatLngSchema,
   is24h: z.boolean(),
+  countryCode: CountrySchema,
+  timeZone: z.string().refine(isTimeZone, 'IANA time zone, e.g. Europe/London').meta({ example: 'Asia/Jerusalem' }),
 };
 
 const weeklyRefine = (hours: z.infer<typeof WeeklyHoursSchema>[], ctx: z.RefinementCtx) => {
@@ -151,11 +157,17 @@ export const CreateClinicBody = z
     email: ClinicFields.email.optional(),
     website: ClinicFields.website.optional(),
     is24h: ClinicFields.is24h.default(false),
+    countryCode: ClinicFields.countryCode.default('IL'),
+    timeZone: ClinicFields.timeZone.default('Asia/Jerusalem'),
     hours: z.array(WeeklyHoursSchema).max(28).default([]),
     services: ClinicServicesBody.shape.services.default([]),
   })
   .strict()
-  .superRefine((b, ctx) => weeklyRefine(b.hours, ctx))
+  .superRefine((b, ctx) => {
+    weeklyRefine(b.hours, ctx);
+    if (b.countryCode === 'IL' && !isInServiceArea(b.location))
+      ctx.addIssue({ code: 'custom', message: OUTSIDE_ISRAEL, path: ['location'] });
+  })
   .meta({ id: 'CreateClinicRequest' });
 
 export const UpdateClinicBody = z

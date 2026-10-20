@@ -18,6 +18,5 @@ const SERVICE_AREA = { minLat: 29.4, maxLat: 33.45, minLng: 34.2, maxLng: 35.95 
 export const isInServiceArea = ({ lat, lng }: LatLng): boolean =>
   lat >= SERVICE_AREA.minLat && lat <= SERVICE_AREA.maxLat && lng >= SERVICE_AREA.minLng && lng <= SERVICE_AREA.maxLng;
 
-export const ClinicLocationSchema = LatLngSchema.refine(isInServiceArea, {
-  message: 'Location must be in Israel (check that lat/lng are not swapped)',
-});
+/** Message for an Israeli clinic placed outside Israel (usually swapped lat/lng). */
+export const OUTSIDE_ISRAEL = 'An Israeli clinic must be in Israel (check that lat/lng are not swapped)';

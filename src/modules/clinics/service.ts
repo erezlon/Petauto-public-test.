@@ -6,7 +6,8 @@ import { decodeCursor, encodeCursor } from '../../lib/cursor.js';
 import { AppError, badRequest, conflict, notFound } from '../../lib/errors.js';
 import { pickText, type Locale, type LocalizedText } from '../../lib/i18n/index.js';
 import { newId } from '../../lib/ids.js';
-import { israelLocalTime } from '../../lib/time.js';
+import { israelLocalTime, localTimeIn } from '../../lib/time.js';
+import { isInServiceArea, OUTSIDE_ISRAEL } from '../../lib/geo.js';
 import type { Actor } from '../../middleware/authenticate.js';
 import type { RequestCtx } from '../../lib/request-ctx.js';
 import { writeAudit } from '../audit/writer.js';
@@ -35,7 +36,7 @@ export function createClinicsService({ db }: Pick<Deps, 'db'>) {
   const israelToday = () => new Date(`${israelLocalTime(new Date()).date}T00:00:00Z`);
 
   function toDto(c: ClinicRow, location: { lat: number; lng: number }, locale: Locale) {
-    const now = israelLocalTime(new Date());
+    const now = localTimeIn(new Date(), c.timeZone);
     const special = c.specialHours.map((s) => ({
       date: dateOnly(s.date),
       closed: s.closed,
@@ -59,6 +60,8 @@ export function createClinicsService({ db }: Pick<Deps, 'db'>) {
       location,
       is24h: c.is24h,
       status: c.status,
+      countryCode: c.countryCode,
+      timeZone: c.timeZone,
       openNow: isOpenAt({ is24h: c.is24h, weekly: c.hours, special }, now),
       hours: c.hours.map(({ dayOfWeek, opensAt, closesAt }) => ({ dayOfWeek, opensAt, closesAt })),
       specialHours: special,
@@ -92,9 +95,13 @@ export function createClinicsService({ db }: Pick<Deps, 'db'>) {
   }
 
   async function loadForManagement(actor: Actor, clinicId: string) {
-    const clinic = await db.clinic.findUnique({ where: { id: clinicId }, select: { id: true, deletedAt: true } });
+    const clinic = await db.clinic.findUnique({
+      where: { id: clinicId },
+      select: { id: true, deletedAt: true, countryCode: true },
+    });
     if (!clinic || clinic.deletedAt) throw notFound();
     assertCanManageClinic(actor, await rolesAt(actor, clinicId));
+    return clinic;
   }
 
   async function resolveServiceIds(codes: string[]) {
@@ -150,7 +157,7 @@ export function createClinicsService({ db }: Pick<Deps, 'db'>) {
         origin: { lat: q.lat, lng: q.lng },
         radiusMeters: q.radiusKm * 1000,
         service: q.service,
-        openAt: q.openNow ? israelLocalTime(new Date()) : undefined,
+        openAt: q.openNow ? new Date() : undefined,
         after: decodeCursor(NearCursor, q.cursor),
         limit: q.limit + 1,
       });
@@ -199,6 +206,8 @@ export function createClinicsService({ db }: Pick<Deps, 'db'>) {
           website: input.website ?? null,
           location: input.location,
           is24h: input.is24h,
+          countryCode: input.countryCode,
+          timeZone: input.timeZone,
         });
         if (input.hours.length)
           await tx.clinicHours.createMany({ data: input.hours.map((h) => ({ id: newId(), clinicId: id, ...h })) });
@@ -208,9 +217,14 @@ export function createClinicsService({ db }: Pick<Deps, 'db'>) {
     },
 
     async update(actor: Actor, clinicId: string, patch: z.infer<typeof UpdateClinicBody>, locale: Locale) {
-      await loadForManagement(actor, clinicId);
+      const current = await loadForManagement(actor, clinicId);
       if (patch.status !== undefined) assertCanChangeClinicStatus(actor);
       const { location, phone, name, address, cityName, ...rest } = patch;
+      const country = patch.countryCode ?? current.countryCode;
+      if (country === 'IL' && (location || patch.countryCode)) {
+        const where = location ?? (await repo.locations([clinicId])).get(clinicId)!;
+        if (!isInServiceArea(where)) throw badRequest([{ path: 'body.location', message: OUTSIDE_ISRAEL }]);
+      }
       await db.$transaction(async (tx) => {
         await tx.clinic.update({
           where: { id: clinicId },

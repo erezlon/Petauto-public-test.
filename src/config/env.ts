@@ -95,6 +95,8 @@ const EnvSchema = z
     // and sponsoring, and the AI assistant are switched off (their endpoints are
     // not mounted) and the app hides them. See docs/pilot.md.
     PILOT_MODE: bool.default(false),
+    // World cities for place search (scripts/build-cities.mjs), relative to the working directory.
+    CITIES_FILE: z.string().default('data/cities.json.gz'),
   })
   .superRefine((env, ctx) => {
     if (env.DEMO_MODE) {

@@ -52,6 +52,10 @@ model User {
   firstName     String
   lastName      String
   locale        Locale        @default(he)
+  /// ISO 3166-1 alpha-2; drives phone formats and the currency prices are shown in.
+  country       String        @default("IL") @db.Char(2)
+  /// ISO 4217 code prices are shown in (charges stay in ILS).
+  currency      String        @default("ILS") @db.Char(3)
   platformRole  PlatformRole  @default(USER)
   status        AccountStatus @default(ACTIVE)
   createdAt     DateTime      @default(now()) @db.Timestamptz
@@ -259,21 +263,24 @@ enum ClinicStatus {
 
 // Clinics are created by platform admins (onboarding is curated in the MVP).
 model Clinic {
-  id        String                                @id @db.Uuid
-  name      Json // LocalizedText
-  address   Json // LocalizedText
-  citySlug  String // e.g. "jerusalem", "tel-aviv-yafo", "haifa"
-  cityName  Json // LocalizedText
-  phoneE164 String
-  email     String?
-  website   String?
+  id          String                                @id @db.Uuid
+  name        Json // LocalizedText
+  address     Json // LocalizedText
+  citySlug    String // e.g. "jerusalem", "tel-aviv-yafo", "haifa"
+  cityName    Json // LocalizedText
+  phoneE164   String
+  email       String?
+  website     String?
   // WGS84 point. Written and read via raw SQL (see clinics/repository.ts).
-  location  Unsupported("geography(Point, 4326)")
-  is24h     Boolean                               @default(false)
-  status    ClinicStatus                          @default(ACTIVE)
-  createdAt DateTime                              @default(now()) @db.Timestamptz
-  updatedAt DateTime                              @updatedAt @db.Timestamptz
-  deletedAt DateTime?                             @db.Timestamptz
+  location    Unsupported("geography(Point, 4326)")
+  is24h       Boolean                               @default(false)
+  status      ClinicStatus                          @default(ACTIVE)
+  /// ISO 3166-1 alpha-2, and the IANA zone its opening hours are written in.
+  countryCode String                                @default("IL") @db.Char(2)
+  timeZone    String                                @default("Asia/Jerusalem")
+  createdAt   DateTime                              @default(now()) @db.Timestamptz
+  updatedAt   DateTime                              @updatedAt @db.Timestamptz
+  deletedAt   DateTime?                             @db.Timestamptz
 
   hours        ClinicHours[]
   specialHours ClinicSpecialHours[]
