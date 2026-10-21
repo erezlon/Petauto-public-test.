@@ -7,7 +7,10 @@ and **PetAuto Clinic** for vets, clinic teams and PetAuto admins (see
 `?variant=clinic` to the address to see the clinic app.
 
 `mobile/` is the Android app for **pet owners**, built with Capacitor and React and
-laid out like a health-fund (kupat holim) app. It talks to the PetAuto API; by
+laid out like a health-fund (kupat holim) app: white cards on a light background,
+one brand colour, large titles, a five-item tab bar, and an accessible focus
+style. The clinic app shares the code and gets a side navigation rail and
+two-pane screens on desktop-width windows (see [pilot.md](pilot.md)). It talks to the PetAuto API; by
 default that's the free test server at `https://petauto-demo-khpu.onrender.com`
 (see [free-test-deploy.md](free-test-deploy.md)).
 
@@ -42,7 +45,9 @@ default that's the free test server at `https://petauto-demo-khpu.onrender.com`
   - sponsoring a shelter pet;
   - notifications;
   - clinics, and an emergency list of clinics open now;
-  - privacy: a copy of your data and the AI assistant consent; e-mail verification, language, and log out.
+  - **My invoices:** invoices and receipts from your clinics, with online payment where the clinic allows it (test payments on the test server) and a printable copy;
+  - privacy: a copy of your data and the AI assistant consent; e-mail verification, language, and log out;
+  - **Legal and privacy:** the terms of use, privacy policy, health-file guidelines, community guidelines, the AI notice and **About** (version, server, data sources). The documents are drafts in Hebrew, English and Arabic (`mobile/src/legal/`) until a lawyer has reviewed them; the sign-up form links to them and shows a short "what happens with your data" summary. When the server's `TERMS_VERSION` or `PRIVACY_POLICY_VERSION` changes, users are asked to accept the new version before they can continue.
 
 **AI pet assistant** (per pet, opt-in):
 
@@ -67,9 +72,10 @@ default that's the free test server at `https://petauto-demo-khpu.onrender.com`
 - **Sleeping test server:** when the free server is waking up, the app shows "Connecting to PetAuto…" and retries reads and log-ins by itself (up to about two and a half minutes) instead of failing.
 - **Older phones:** Android 7 and later (Chrome 64+ WebView); the build includes fallbacks for older WebViews.
 
+**Disclaimers in context:** the health file, the emergency list, the AI assistant, the community composer, the trainers list and lost-pet notices each carry a short notice with a link to the relevant document.
+
 **Not in this version:**
 
-- vet and clinic-staff screens;
 - rewards for lost pets (they need real payments);
 - push notifications for messages: the app checks for new messages and notifications while it is open (reminders do arrive with the app closed).
 
