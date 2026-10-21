@@ -34,6 +34,7 @@ import {
   ListVisitsQuery,
   MarkInErrorBody,
   PatientSchema,
+  PatientsQuery,
   PetIdParams,
   VaccinationSchema,
   VisitPageSchema,
@@ -277,11 +278,12 @@ export function registerRecordRoutes(api: ApiRouter, deps: Deps) {
     description: 'For the clinic’s vets and clinic admins. Includes owner contact details. Audited.',
     auth: 'user',
     params: z.object({ clinicId: z.uuid() }),
+    query: PatientsQuery,
     status: 200,
     response: z.object({ items: z.array(PatientSchema) }),
     errors: [403],
-    handler: async ({ actor, params, req }) => ({
-      items: await grants.patients(requestCtx(req, actor), params.clinicId),
+    handler: async ({ actor, params, query, req }) => ({
+      items: await grants.patients(requestCtx(req, actor), params.clinicId, query),
     }),
   });
 

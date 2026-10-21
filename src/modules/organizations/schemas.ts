@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { LocalizedTextSchema } from '../../lib/i18n/index.js';
 import { Timestamp } from '../../openapi/schemas.js';
-import { EmailSchema, IsraeliPhoneSchema } from '../auth/schemas.js';
+import { EmailSchema, PhoneSchema } from '../auth/schemas.js';
 
 /** Israeli amuta (non-profit) registration numbers: 9 digits starting with 58. */
 export const AmutaNumberSchema = z
@@ -15,7 +15,7 @@ export const CreateOrganizationBody = z
     name: LocalizedTextSchema,
     type: z.enum(['AMUTA', 'MUNICIPAL', 'OTHER']),
     registrationNumber: z.string().trim().min(3).max(30).optional(),
-    phone: IsraeliPhoneSchema,
+    phone: PhoneSchema,
     email: EmailSchema,
     website: z
       .url({ protocol: /^https$/ })

@@ -3,6 +3,8 @@ import { api, type Pet, type Vaccination, type Visit } from '../api';
 import { useApp } from '../ctx';
 import { pick } from '../i18n';
 import { Icon } from '../icons';
+import { Disclaimer } from './Legal';
+import { TriageList } from './Triage';
 import {
   ageText,
   Empty,
@@ -19,7 +21,7 @@ import {
 } from '../ui';
 import { Assistant } from './Assistant';
 import { Care } from './Care';
-import { AddPet } from './More';
+import { AddPet, EditPet } from './More';
 
 type Section = 'visits' | 'vaccines' | 'sharing';
 const SOON_DAYS = 30;
@@ -88,6 +90,9 @@ export function Medical() {
           <Icon name="scale" size={20} /> {t.care}
         </button>
       </div>
+      <Disclaimer doc="medical" tone="neutral" icon="alert">
+        {t.healthFileNotice}
+      </Disclaimer>
       <Segmented
         value={section}
         onChange={setSection}
@@ -105,7 +110,7 @@ export function Medical() {
 }
 
 function PetSummary({ pet }: { pet: Pet }) {
-  const { t, reloadPets } = useApp();
+  const { t, reloadPets, push } = useApp();
   const action = useAction();
   const facts = [t[pet.species], t[pet.sex], pet.breed, ageText(pet, t)].filter(Boolean).join(' · ');
   const upload = (photo: Blob) =>
@@ -123,7 +128,16 @@ function PetSummary({ pet }: { pet: Pet }) {
         </PhotoButton>
       </div>
       <div className="row-text">
-        <h2 dir="auto">{pet.name}</h2>
+        <div className="title-row">
+          <h2 dir="auto">{pet.name}</h2>
+          <button
+            className="icon-btn outline small"
+            aria-label={t.editPet}
+            onClick={() => push({ title: `${t.editPet} · ${pet.name}`, render: () => <EditPet pet={pet} /> })}
+          >
+            <Icon name="edit" size={18} />
+          </button>
+        </div>
         <p className="muted">{facts}</p>
         {pet.microchipNumber && (
           <p className="muted small">
@@ -156,13 +170,14 @@ function PetSummary({ pet }: { pet: Pet }) {
 }
 
 function VisitsPanel({ pet }: { pet: Pet }) {
-  const { t } = useApp();
+  const { t, config } = useApp();
   const visits = useLoad(() => api.visits(pet.id), [pet.id]);
   if (visits.loading) return <Loading />;
   return (
     <>
       <ErrorBox error={visits.error} onRetry={visits.reload} />
       {visits.data?.length === 0 && <Empty icon="file" text={t.noVisits} />}
+      {config.features.ai && <TriageList petId={pet.id} forOwner />}
       <ol className="timeline">
         {visits.data?.map((v) => (
           <li key={v.id}>

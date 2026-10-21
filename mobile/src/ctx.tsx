@@ -2,7 +2,18 @@ import { createContext, useContext, type ReactNode } from 'react';
 import type { AppConfig, Me, MyClinic, Pet } from './api';
 import { STRINGS, type Locale, type Strings } from './i18n';
 
-export type Tab = 'home' | 'medical' | 'store' | 'clinic' | 'team' | 'admin' | 'welcome' | 'community' | 'more';
+export type Tab =
+  | 'home'
+  | 'medical'
+  | 'store'
+  | 'clinic'
+  | 'dashboard'
+  | 'billing'
+  | 'team'
+  | 'admin'
+  | 'welcome'
+  | 'community'
+  | 'more';
 /** Which app this is: the owner app (PetAuto) or the clinic app (PetAuto Clinic). */
 export type Variant = 'owner' | 'clinic';
 

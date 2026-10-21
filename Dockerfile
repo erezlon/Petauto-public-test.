@@ -22,6 +22,18 @@ COPY tsconfig.json tsconfig.build.json ./
 COPY src ./src
 RUN npm run build && npm prune --omit=dev
 
+# The app's web build (served by the API at /app and /clinic, docs/mobile-app.md).
+# Only the web bundle: no Android SDK or Capacitor native steps, no browsers.
+FROM ${NODE_IMAGE} AS web
+WORKDIR /web
+ENV PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 PUPPETEER_SKIP_DOWNLOAD=1 CI=true
+COPY mobile/package.json mobile/package-lock.json ./
+RUN --mount=type=secret,id=ca,required=false \
+    if [ -f /run/secrets/ca ]; then export NODE_EXTRA_CA_CERTS=/run/secrets/ca; fi && \
+    npm ci --no-audit --no-fund
+COPY mobile ./
+RUN npm run build
+
 # One-off migration task (ECS RunTask before each deploy): applies Prisma
 # migrations with the owner role, then the least-privilege app role.
 FROM deps AS migrate
@@ -39,6 +51,11 @@ COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/dist ./dist
 COPY --from=build /app/certs ./certs
 COPY --from=build /app/package.json ./
+# World cities for place search (GeoNames, CC BY 4.0).
+COPY data ./data
+# The web app, served at /app and /clinic.
+COPY --from=web /web/dist ./web
+ENV WEB_DIR=web
 EXPOSE 3000
 USER nonroot
 CMD ["dist/src/server.js"]

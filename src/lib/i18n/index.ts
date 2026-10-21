@@ -36,6 +36,8 @@ export function pickText(text: LocalizedText, locale: Locale): { value: string; 
 /**
  * Resolves the response language from Accept-Language (RFC 9110 q-values),
  * matching on the primary subtag (he-IL -> he). `iw` is the legacy code for Hebrew.
+ * A reader who asks only for languages the server doesn't speak (the app has
+ * many more) gets English; no header at all gets the default (Hebrew).
  */
 export function resolveLocale(acceptLanguage: string | undefined, fallback: Locale = DEFAULT_LOCALE): Locale {
   if (!acceptLanguage) return fallback;
@@ -53,7 +55,7 @@ export function resolveLocale(acceptLanguage: string | undefined, fallback: Loca
     const normalized = primary === 'iw' ? 'he' : primary;
     if ((LOCALES as readonly string[]).includes(normalized ?? '')) return normalized as Locale;
   }
-  return fallback;
+  return ranked.length ? 'en' : fallback;
 }
 
 /**

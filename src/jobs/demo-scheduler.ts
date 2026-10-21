@@ -4,6 +4,7 @@
 import type { Deps } from '../deps.js';
 import { lapseEndedMemberships } from '../modules/membership/service.js';
 import { processDueDataRequests } from '../modules/privacy/processor.js';
+import { remindUnpaidInvoices } from '../modules/billing/jobs.js';
 import { cleanupAbandonedUploads } from '../modules/records/maintenance.js';
 import { processDueRewards } from '../modules/rewards/money.js';
 
@@ -14,6 +15,7 @@ export async function runDemoJobs(deps: Deps): Promise<Record<string, 'ok' | 'fa
     ['privacy-requests', () => processDueDataRequests(deps)],
     ['memberships', () => lapseEndedMemberships(deps.db)],
     ['upload-cleanup', () => cleanupAbandonedUploads(deps)],
+    ['billing-reminders', () => remindUnpaidInvoices(deps)],
   ];
   const outcome: Record<string, 'ok' | 'failed'> = {};
   for (const [name, run] of jobs) {

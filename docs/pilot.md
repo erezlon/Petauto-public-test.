@@ -44,12 +44,61 @@ Clinic teams and PetAuto admins use a second app, **PetAuto Clinic**
 (`com.petauto.clinic`, navy icon). It installs next to the owner app and uses
 the same accounts and server. Its tabs depend on who logs in:
 
-| Who                               | Tabs                                                                |
-| --------------------------------- | ------------------------------------------------------------------- |
-| Vet at a clinic                   | Patients, More                                                      |
-| Clinic admin (manager, reception) | Patients (view only), Team, More                                    |
-| PetAuto admin                     | Admin (vet licences, clinics and their teams, reported posts), More |
-| Anyone else                       | Clinic (what the app is for, and the vet licence form), More        |
+| Who                               | Tabs                                                                                                  |
+| --------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| Vet at a clinic                   | Dashboard, Patients, Billing, More                                                                    |
+| Clinic admin (manager, reception) | Dashboard, Patients (view only), Billing (incl. price list and settings), Team, More                  |
+| PetAuto admin                     | Admin (platform overview, vet licences, clinics: team, details, hours, listing; reported posts), More |
+| Anyone else                       | Clinic (what the app is for, and the vet licence form), More                                          |
+
+On a desktop-width window (the web app at `/clinic`, or the desktop app) the
+tabs become a side rail and the Patients screen shows the list beside the
+selected file; the search box is focused on load and Enter opens the first
+match. On a phone the same screens stack.
+
+### Dashboard
+
+Today's and this month's visits, patients, vaccines due in 30 days, open and
+overdue tasks, unpaid invoices and what was paid this month; then upcoming
+tasks, vaccine recalls (one tap sends the owner a reminder, at most once per
+14 days) and recent visits.
+
+### Patients and CRM
+
+Each patient row shows the last visit, the next vaccine due, open tasks and any
+balance due. The file has sections for **Visits** (record a visit: one-tap
+vaccine chips per species, Ctrl+Enter saves), **Clinic notes** (internal,
+encrypted under the pet's key; owners do not see them), **Tasks** (follow-ups,
+recalls, calls; assignable to a team member, who gets a notification), **AI
+triage** and **Invoices**, plus a print button.
+
+### Billing
+
+Clinic admins set the legal name, tax id, invoice prefix, VAT rate (18% by
+default), whether a draft invoice is opened for every recorded visit, whether
+owners may pay online, and a footer (bank details). The **price list** holds
+the clinic's services (code, name, VAT-inclusive price). An invoice is built
+from price-list chips and free lines, saved as a draft, then **issued** (gets a
+sequential number and notifies the owner), **marked paid** at the desk (card,
+cash, transfer) or paid online by the owner, **voided** with a reason, and
+**printed** (an A4 tax invoice / receipt page from the server). Overdue
+invoices remind the owner every 7 days. Owners see their invoices under More →
+My invoices. Online payments go through the payments provider (Stripe test
+keys; the test server simulates them); the clinic is the seller, PetAuto the
+tool. See the open flags F11 and F14 in [mvp-status.md](mvp-status.md) before
+issuing real invoices.
+
+### AI triage for vets
+
+A verified vet with write access to the file describes the case and adds up to
+four photos; Claude returns a summary, differentials with reasoning, urgency
+(routine / soon / urgent / emergency), red flags, suggested work-up, questions
+for the owner and what it saw in the photos. The note stays on the file,
+labelled as AI assistance; the owner is notified and can read it with a
+plain-language notice. The pet's file goes to the model without the owner's
+name or contact details. It is decision support, not a diagnosis; the vet
+remains responsible. Needs `ANTHROPIC_API_KEY` on the server; capped by
+`AI_TRIAGE_DAILY_PER_VET` (40).
 
 Demo accounts on the test server (all use the demo password):
 `yael.barak@example.co.il` (verified vet), `clinic.manager@example.co.il`
@@ -61,8 +110,10 @@ and the admin account from `SEED_ADMIN_EMAIL`.
 All in the clinic app:
 
 1. **Create the clinic** if it's not in the directory: Admin → Clinics →
-   New clinic (name, address, city, phone; location from the city or your
-   phone).
+   New clinic (name, address, phone, and the city from a worldwide search,
+   which also sets the country and time zone; location from the city or your
+   phone). Clinics outside Israel work the same way; their opening hours are
+   in their own local time.
 2. **Each vet signs up and sends their licence number:** in PetAuto Clinic
    (the Clinic tab), or in the owner app under More → I'm a vet in pilot mode.
 3. **Verify the licence:** Admin → Vet licences → Verify, after checking it

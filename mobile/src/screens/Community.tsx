@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { api, type ChatMessage, type Conversation, type Post, type ReportReason } from '../api';
 import { useApp, type AppState } from '../ctx';
 import { Icon } from '../icons';
+import { Disclaimer } from './Legal';
 import { Groups } from './Groups';
 import { Lost } from './Lost';
 import {
@@ -129,6 +130,9 @@ function Composer({ onPosted }: { onPosted: (p: Post) => void }) {
 
   return (
     <form className="card composer" onSubmit={submit}>
+      <Disclaimer doc="community" tone="neutral" icon="users">
+        {t.communityPostNotice}
+      </Disclaimer>
       <div className="composer-top">
         <Initials name={me ? `${me.firstName} ${me.lastName}` : '?'} />
         <textarea

@@ -3,6 +3,7 @@
 import { createDeps } from '../bootstrap.js';
 import { createS3Storage } from '../lib/storage/storage.js';
 import { anchorAuditChain } from '../modules/audit/anchor.js';
+import { remindUnpaidInvoices } from '../modules/billing/jobs.js';
 import { cleanupAbandonedUploads } from '../modules/records/maintenance.js';
 
 const deps = await createDeps();
@@ -19,7 +20,8 @@ try {
     : deps.storage;
   const anchor = await anchorAuditChain(deps.db, anchorStorage);
   const cleanup = await cleanupAbandonedUploads(deps);
-  deps.logger.info({ anchor, ...cleanup }, 'maintenance job finished');
+  const reminders = await remindUnpaidInvoices(deps);
+  deps.logger.info({ anchor, ...cleanup, invoiceReminders: reminders.reminded }, 'maintenance job finished');
 } finally {
   await deps.db.$disconnect();
 }

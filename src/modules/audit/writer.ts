@@ -15,7 +15,10 @@ export type AuditAction =
   | 'DOWNLOAD_URL'
   | 'LOOKUP'
   | 'EXPORT'
-  | 'SHRED';
+  | 'SHRED'
+  | 'ISSUE'
+  | 'PAY'
+  | 'VOID';
 
 export type AuditResource =
   | 'VISIT'
@@ -26,7 +29,8 @@ export type AuditResource =
   | 'PET_RECORDS'
   | 'PATIENT_LIST'
   | 'AUDIT_LOG'
-  | 'CLINIC_STAFF';
+  | 'CLINIC_STAFF'
+  | 'INVOICE';
 
 export type AuditActorRole = 'OWNER' | 'VET' | 'CLINIC_STAFF' | 'PLATFORM_ADMIN' | 'SYSTEM';
 

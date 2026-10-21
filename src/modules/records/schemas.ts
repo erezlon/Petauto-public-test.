@@ -204,14 +204,28 @@ export const PatientSchema = z
     breed: z.string().nullable(),
     dateOfBirth: z.string().nullable(),
     microchipNumber: z.string().nullable(),
-    owner: z.object({ firstName: z.string(), lastName: z.string(), phone: z.string().nullable() }).nullable(),
+    owner: z
+      .object({ firstName: z.string(), lastName: z.string(), phone: z.string().nullable(), email: z.string() })
+      .nullable(),
     organization: z
       .object({ name: LocalizedTextSchema, phone: z.string() })
       .nullable()
       .meta({ description: 'Set for pets held by a shelter' }),
     grant: z.object({ id: z.uuid(), canWrite: z.boolean(), expiresAt: Timestamp.nullable(), createdAt: Timestamp }),
+    lastVisitAt: Timestamp.nullable().meta({ description: 'Latest visit at this clinic' }),
+    nextVaccineDueAt: Timestamp.nullable().meta({ description: 'Earliest next dose due, from the shared history' }),
+    openTasks: z.number().int().meta({ description: 'Open clinic tasks about this pet' }),
+    balanceDueAgorot: z.number().int().meta({ description: 'Sum of issued, unpaid invoices at this clinic' }),
   })
   .meta({ id: 'Patient' });
+
+export const PatientsQuery = z.object({
+  q: z.string().trim().min(1).max(100).optional().meta({ description: 'Pet name, microchip number or owner phone' }),
+  sort: z
+    .enum(['name', 'lastVisit', 'due'])
+    .optional()
+    .meta({ description: 'Default: most recently shared first. lastVisit: latest first; due: soonest vaccine first' }),
+});
 
 export const ChipLookupQuery = z.object({
   chip: z.string().regex(/^[0-9]{15}$/, 'Microchip number must be 15 digits'),

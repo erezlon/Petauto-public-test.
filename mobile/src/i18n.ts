@@ -1,15 +1,22 @@
 import { extraAr, extraEn, extraHe } from './i18nExtra';
+import { LANGUAGES, RTL_LANGUAGES } from './languages';
 
-export type Locale = 'he' | 'en' | 'ar';
+/** A language code from LANGUAGES (120 of them), e.g. 'he', 'pt-BR', 'zh-CN'. */
+export type Locale = string;
+/** The languages the server writes e-mails and messages in. */
+export type ServerLocale = 'he' | 'en' | 'ar';
+export const toServerLocale = (l: Locale): ServerLocale => (l === 'he' || l === 'ar' ? l : 'en');
 
+/** The three hand-written languages, for quick switching on the login screen. */
 export const LOCALES: { code: Locale; label: string }[] = [
   { code: 'he', label: 'עברית' },
   { code: 'en', label: 'English' },
   { code: 'ar', label: 'العربية' },
 ];
 
-export const dirOf = (l: Locale) => (l === 'en' ? 'ltr' : 'rtl');
-export const intlLocale = (l: Locale) => `${l}-IL`;
+export const dirOf = (l: Locale) => (RTL_LANGUAGES.has(l.split('-')[0]!) ? 'rtl' : 'ltr');
+/** Locale for dates and numbers; Hebrew and Arabic in their Israeli form, as before. */
+export const intlLocale = (l: Locale) => (l === 'he' || l === 'ar' ? `${l}-IL` : l);
 
 const en = {
   appName: 'PetAuto',
@@ -848,10 +855,45 @@ const ar: Strings = {
   ...extraAr,
 };
 
-export const STRINGS: Record<Locale, Strings> = { he, en, ar };
+export const STRINGS: Record<string, Strings> = { he, en, ar };
+
+// Machine-translated languages, loaded on demand (one small file each).
+const translations = import.meta.glob<{ default: unknown }>('./locales/*.json');
+
+/** Fills gaps in a translation with English, keeping arrays and nested tables intact. */
+function overEnglish<T>(base: T, over: unknown): T {
+  if (Array.isArray(base)) {
+    return (Array.isArray(over) && over.length === base.length ? over : base) as T;
+  }
+  if (base && typeof base === 'object') {
+    const o = (over && typeof over === 'object' ? over : {}) as Record<string, unknown>;
+    return Object.fromEntries(
+      Object.entries(base as Record<string, unknown>).map(([k, v]) => [k, overEnglish(v, o[k])]),
+    ) as T;
+  }
+  return (typeof over === 'string' && over.trim() ? over : base) as T;
+}
+
+/** The strings for a language, loading its translation file the first time. English if none. */
+export async function loadStrings(l: Locale): Promise<Strings> {
+  if (STRINGS[l]) return STRINGS[l]!;
+  const load = translations[`./locales/${l}.json`];
+  if (!load) return en;
+  try {
+    STRINGS[l] = overEnglish(en, (await load()).default);
+  } catch {
+    return en;
+  }
+  return STRINGS[l]!;
+}
+
+/** Already-loaded strings for a language (English until loadStrings has run). */
+export const stringsFor = (l: Locale): Strings => STRINGS[l] ?? en;
+
+export const languageInfo = (l: Locale) => LANGUAGES.find((x) => x[0] === l);
 
 /** Picks the best translation from the API's LocalizedText ({ he, en?, ar? }). */
 export function pick(text: { he: string; en?: string; ar?: string } | null | undefined, locale: Locale): string {
   if (!text) return '';
-  return text[locale] ?? text.he;
+  return (text as Record<string, string | undefined>)[locale] ?? text.en ?? text.he;
 }

@@ -65,6 +65,7 @@ const EnvSchema = z
     ANTHROPIC_API_KEY: z.string().optional(),
     AI_MODEL: z.string().default('claude-opus-5-5'),
     AI_DAILY_MESSAGES_PER_USER: z.coerce.number().int().positive().default(60),
+    AI_TRIAGE_DAILY_PER_VET: z.coerce.number().int().positive().default(40), // vet triage requests per day
 
     // Growth: Apollo.io company enrichment for clinic outreach (isolated module).
     GROWTH_APOLLO_ENABLED: bool.default(false),
@@ -95,6 +96,12 @@ const EnvSchema = z
     // and sponsoring, and the AI assistant are switched off (their endpoints are
     // not mounted) and the app hides them. See docs/pilot.md.
     PILOT_MODE: bool.default(false),
+    // World cities for place search (scripts/build-cities.mjs), relative to the working directory.
+    CITIES_FILE: z.string().default('data/cities.json.gz'),
+    // The app's web build (mobile/dist, see docs/mobile-app.md "Web app and PWA"),
+    // relative to the working directory. Served at /app and /clinic when the
+    // directory exists; otherwise the API serves no web app.
+    WEB_DIR: z.string().default('web'),
   })
   .superRefine((env, ctx) => {
     if (env.DEMO_MODE) {

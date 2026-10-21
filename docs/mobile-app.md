@@ -7,7 +7,10 @@ and **PetAuto Clinic** for vets, clinic teams and PetAuto admins (see
 `?variant=clinic` to the address to see the clinic app.
 
 `mobile/` is the Android app for **pet owners**, built with Capacitor and React and
-laid out like a health-fund (kupat holim) app. It talks to the PetAuto API; by
+laid out like a health-fund (kupat holim) app: white cards on a light background,
+one brand colour, large titles, a five-item tab bar, and an accessible focus
+style. The clinic app shares the code and gets a side navigation rail and
+two-pane screens on desktop-width windows (see [pilot.md](pilot.md)). It talks to the PetAuto API; by
 default that's the free test server at `https://petauto-demo-khpu.onrender.com`
 (see [free-test-deploy.md](free-test-deploy.md)).
 
@@ -36,13 +39,15 @@ default that's the free test server at `https://petauto-demo-khpu.onrender.com`
   - **Lost:** lost pets nearby ("I found this pet", "Message the owner"), your reports and finders' reports, and reporting a missing pet.
   - **Messages:** private one-to-one chat with other owners; you can block the other person.
 - **More:**
-  - your profile and pets;
+  - your profile and pets (tap a pet to edit its details and photo, or remove it);
   - your shop orders and trainers nearby;
   - plans and coverage, with a price quote for your pet, and joining a plan;
   - sponsoring a shelter pet;
   - notifications;
   - clinics, and an emergency list of clinics open now;
-  - privacy: a copy of your data and the AI assistant consent; e-mail verification, language, and log out.
+  - **My invoices:** invoices and receipts from your clinics, with online payment where the clinic allows it (test payments on the test server) and a printable copy;
+  - privacy: a copy of your data and the AI assistant consent; e-mail verification, language, and log out;
+  - **Legal and privacy:** the terms of use, privacy policy, health-file guidelines, community guidelines, the AI notice and **About** (version, server, data sources). The documents are drafts in Hebrew, English and Arabic (`mobile/src/legal/`) until a lawyer has reviewed them; the sign-up form links to them and shows a short "what happens with your data" summary. When the server's `TERMS_VERSION` or `PRIVACY_POLICY_VERSION` changes, users are asked to accept the new version before they can continue.
 
 **AI pet assistant** (per pet, opt-in):
 
@@ -59,16 +64,18 @@ default that's the free test server at `https://petauto-demo-khpu.onrender.com`
 **Also:**
 
 - **Pet profile photos:** pick one from the gallery or camera when adding a pet, or later from the medical file. The app shrinks it to at most 800 px on the longest side before uploading.
-- **Languages:** Hebrew, English and Arabic, with right-to-left layout for Hebrew and Arabic.
+- **Languages:** 120 languages, chosen under More → Language (or on the login screen); the first launch follows the phone's language when the app has it. Hebrew, English and Arabic are written by hand; the other 117 are machine translations in `mobile/src/locales/<code>.json`, loaded only when chosen, and any missing line falls back to English. Right-to-left layout for Hebrew, Arabic, Persian, Urdu, Pashto, Sindhi, Sorani Kurdish, Uyghur, Yiddish and Dhivehi. The machine-translated languages show a note saying so. To change the English text, edit `src/i18n.ts` / `src/i18nExtra.ts`, run `node scripts/export-strings.mjs`, update the translations, and check them with `node scripts/check-locales.mjs`.
+- **Anywhere in the world:** every "near" screen (vets, emergency, dog parks, trainers, lost pets) has **Near me**, the Israeli city chips (for users in Israel), the last city used, and **Other city…**, a search over 34,000 world cities (GeoNames). More → **Country and currency** sets your country and the currency prices are estimated in (charges stay in shekels; the shop delivers within Israel only). Phone numbers from any country are accepted (start with + and the country code).
 - **Phone back button:** it moves back through the app's screens.
 - **Logins:** they survive app restarts.
 - **Reminder notifications:** vaccines a week before and on the due day, and care tasks on the day, at 10:00. They are scheduled on the phone (no push service), so they arrive with the app closed and survive a restart; the app re-syncs them whenever it opens. Switch them off in More. The app asks for notification permission once, after the first login.
 - **Sleeping test server:** when the free server is waking up, the app shows "Connecting to PetAuto…" and retries reads and log-ins by itself (up to about two and a half minutes) instead of failing.
 - **Older phones:** Android 7 and later (Chrome 64+ WebView); the build includes fallbacks for older WebViews.
 
+**Disclaimers in context:** the health file, the emergency list, the AI assistant, the community composer, the trainers list and lost-pet notices each carry a short notice with a link to the relevant document.
+
 **Not in this version:**
 
-- vet and clinic-staff screens;
 - rewards for lost pets (they need real payments);
 - push notifications for messages: the app checks for new messages and notifications while it is open (reminders do arrive with the app closed).
 
@@ -110,6 +117,74 @@ npm run android:apk        # typecheck, build, sync into android/, then build bo
 so start the API with `CORS_ORIGINS=http://localhost:5173`. Inside the Android app,
 requests go through Capacitor's native HTTP layer, so the API needs no CORS entry
 for the app.
+
+## Desktop app (macOS, Windows)
+
+**PetAuto Clinic** also ships as a desktop app: an Electron window (`desktop/`)
+around the clinic web app the server serves at `https://<server>/clinic`. It
+needs the server to be reachable; nothing runs locally. If the free test server
+is asleep, the app shows a "server not reachable" page and retries every 15 s.
+
+**Download.** Open the latest successful **Desktop app** run on GitHub (Actions
+tab; it runs on every `v*` tag, or start it by hand with _Run workflow_) and
+download the artifact for your platform:
+
+- `PetAuto-Clinic-macos`: a `.dmg` and a `.zip` each for Apple Silicon (`arm64`)
+  and Intel (`x64`). Open the dmg and drag the app to Applications.
+- `PetAuto-Clinic-windows`: an installer (`PetAuto-Clinic-<version>-win-x64.exe`)
+  and a portable exe that runs without installing.
+
+**The builds are unsigned**, so the OS warns the first time:
+
+- macOS: right-click (Control-click) the app → **Open** → **Open**. Or, in a
+  terminal: `xattr -dr com.apple.quarantine "/Applications/PetAuto Clinic.app"`.
+- Windows SmartScreen: **More info** → **Run anyway**.
+
+**Server address.** The app uses `https://petauto-demo-khpu.onrender.com` unless
+told otherwise. Change it under **File → Server address…** (saved to
+`settings.json` in the app's user-data folder, then the app reloads), or set the
+`PETAUTO_SERVER` environment variable, which wins over the saved setting.
+
+**Building it yourself.** Node 22, then `cd desktop && npm ci && npm start` to
+run it; `npx electron-builder --mac` or `--win` on that OS produces the
+installers in `desktop/dist/`.
+
+## Web app and PWA
+
+The same app also runs in a browser, served by the API server itself, and can
+be installed from there like a desktop or phone app (a PWA):
+
+- **Owners:** `https://<server>/app`
+- **Clinics:** `https://<server>/clinic`
+
+On the free test deployment that is `https://petauto-demo-khpu.onrender.com/app`
+and `/clinic`; the Render server serves them after the next deploy (the Docker
+images build the web app alongside the API and set `WEB_DIR=web`). Served from
+the API's own address, the app talks to that server by default (no CORS entry
+needed); **Server: …** on the login screen still lets you point it elsewhere.
+Reminder notifications are an Android-app feature; the web app has no push.
+
+To install it:
+
+- **Chrome / Edge (desktop and Android):** open the address and click the
+  install icon at the right end of the address bar ("Install PetAuto" /
+  "Install PetAuto Clinic"); in Edge it is also under the **…** menu → **Apps →
+  Install this site as an app**. On Android, Chrome offers "Add to Home screen".
+- **Windows:** Edge → **…** → **Apps → Install this site as an app**, or Chrome's
+  install icon. The app then appears in the Start menu like any other.
+- **macOS, Safari:** **File → Add to Dock**. (Chrome and Edge on macOS: the
+  address-bar install icon, as above.)
+- **iPhone / iPad:** Safari → **Share** → **Add to Home Screen**.
+
+The installed app opens in its own window, has its own icon (petrol for owners,
+navy for clinics), keeps you logged in, and still opens when the network is
+down (it then shows the last build and reconnects when it can; data is not
+cached offline). It updates itself on the next start after a deploy.
+
+To run it yourself: `npm run build` in `mobile/` produces `mobile/dist`; start
+the API with `WEB_DIR=mobile/dist` (or copy the folder to `web/` next to the
+server, the default). The API then also redirects `/` to `/app`. Without a web
+build, the API behaves as before.
 
 ## Release builds (later)
 

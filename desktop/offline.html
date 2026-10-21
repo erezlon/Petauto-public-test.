@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="he">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'"
+    />
+    <title>PetAuto Clinic</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+      }
+      html,
+      body {
+        height: 100%;
+        margin: 0;
+      }
+      body {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-family:
+          system-ui,
+          -apple-system,
+          'Segoe UI',
+          Arial,
+          sans-serif;
+        background: #1e3a5f;
+        color: #fff;
+      }
+      .card {
+        max-width: 520px;
+        padding: 40px 36px;
+        text-align: center;
+      }
+      .mark {
+        width: 72px;
+        height: 72px;
+        margin: 0 auto 20px;
+      }
+      h1 {
+        font-size: 22px;
+        margin: 0 0 20px;
+        font-weight: 600;
+      }
+      p {
+        font-size: 16px;
+        line-height: 1.5;
+        margin: 0 0 10px;
+        opacity: 0.92;
+      }
+      p.he {
+        direction: rtl;
+      }
+      p.en {
+        direction: ltr;
+      }
+      .server {
+        font-size: 13px;
+        opacity: 0.65;
+        margin-top: 18px;
+        direction: ltr;
+        word-break: break-all;
+      }
+      button {
+        margin-top: 22px;
+        font: inherit;
+        font-size: 15px;
+        padding: 10px 26px;
+        border-radius: 8px;
+        border: 0;
+        background: #fff;
+        color: #1e3a5f;
+        cursor: pointer;
+        font-weight: 600;
+      }
+      button:hover {
+        background: #e8eef5;
+      }
+      .count {
+        font-size: 13px;
+        opacity: 0.65;
+        margin-top: 12px;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="card">
+      <svg class="mark" viewBox="0 0 64 64" aria-hidden="true">
+        <path
+          fill="#fff"
+          d="M26 8h12a3 3 0 0 1 3 3v12h12a3 3 0 0 1 3 3v12a3 3 0 0 1-3 3H41v12a3 3 0 0 1-3 3H26a3 3 0 0 1-3-3V41H11a3 3 0 0 1-3-3V26a3 3 0 0 1 3-3h12V11a3 3 0 0 1 3-3z"
+        />
+        <path
+          fill="#1E3A5F"
+          d="M32 40.5c-5.5-3.7-8.6-6.6-8.6-9.9a4.4 4.4 0 0 1 8.6-1.4 4.4 4.4 0 0 1 8.6 1.4c0 3.3-3.1 6.2-8.6 9.9z"
+        />
+      </svg>
+      <h1>PetAuto Clinic</h1>
+      <p class="he">השרת אינו זמין כרגע. ייתכן שהוא מתעורר — זה יכול לקחת עד דקה.</p>
+      <p class="en">The server is not reachable. It may be waking up — this can take up to a minute.</p>
+      <div class="server" id="server"></div>
+      <button type="button" id="retry">נסה שוב · Retry</button>
+      <div class="count" id="count"></div>
+    </div>
+    <script>
+      const params = new URLSearchParams(location.search);
+      const url = params.get('url') || '';
+      const retry = Number(params.get('retry')) || 15;
+      document.getElementById('server').textContent = params.get('server') || '';
+      document.getElementById('retry').addEventListener('click', () => {
+        if (url) location.href = url;
+      });
+      // The app itself retries every `retry` seconds; this is just a visible countdown.
+      let left = retry;
+      const count = document.getElementById('count');
+      const tick = () => {
+        count.textContent = left > 0 ? `Retrying in ${left}s · ניסיון נוסף בעוד ${left} שניות` : 'Retrying…';
+        left -= 1;
+      };
+      tick();
+      setInterval(tick, 1000);
+    </script>
+  </body>
+</html>

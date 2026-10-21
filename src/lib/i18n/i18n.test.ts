@@ -10,7 +10,8 @@ describe('resolveLocale', () => {
     ['ar-IL', 'ar'],
     ['iw', 'he'],
     ['fr-FR, en;q=0.5, ar;q=0.8', 'ar'],
-    ['ru, de', 'he'],
+    ['ru, de', 'en'], // languages only the app speaks: English
+    ['*', 'en'],
     ['en;q=0, ar', 'ar'],
   ])('%s -> %s', (header, expected) => {
     expect(resolveLocale(header)).toBe(expected);

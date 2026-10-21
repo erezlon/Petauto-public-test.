@@ -8,6 +8,7 @@ import type { LocalizedText } from '../../lib/i18n/index.js';
 import { newId } from '../../lib/ids.js';
 import type { RequestCtx } from '../../lib/request-ctx.js';
 import { writeAudit } from '../audit/writer.js';
+import { autoDraftInvoiceForVisit } from '../billing/service.js';
 import { notify } from '../notifications/service.js';
 import { custodianUserIds } from '../pets/custody.js';
 import { auditRole, canSeeVisit, resolveRecordAccess, type RecordAccess } from './access.js';
@@ -199,6 +200,8 @@ export function createVisitsService(deps: Pick<Deps, 'db' | 'cipher' | 'mailer' 
         });
       });
       const created = await db.visit.findUniqueOrThrow({ where: { id }, include: visitInclude });
+      // Billing opens a draft invoice for the desk; it never fails the visit (logs and continues).
+      await autoDraftInvoiceForVisit(deps, { id, clinicId, petId, createdById: ctx.actor.id, locale: ctx.locale });
       const pet = await db.pet.findUniqueOrThrow({
         where: { id: petId },
         select: { ownerId: true, organizationId: true, name: true },

@@ -52,6 +52,10 @@ model User {
   firstName     String
   lastName      String
   locale        Locale        @default(he)
+  /// ISO 3166-1 alpha-2; drives phone formats and the currency prices are shown in.
+  country       String        @default("IL") @db.Char(2)
+  /// ISO 4217 code prices are shown in (charges stay in ILS).
+  currency      String        @default("ILS") @db.Char(3)
   platformRole  PlatformRole  @default(USER)
   status        AccountStatus @default(ACTIVE)
   createdAt     DateTime      @default(now()) @db.Timestamptz
@@ -83,6 +87,12 @@ model User {
   groupMessages   ChatGroupMessage[]
   storeOrders     StoreOrder[]
   aiChats         AiConversation[]
+  invoicesBilled  Invoice[]           @relation("InvoiceOwner")
+  invoicesCreated Invoice[]           @relation("InvoiceAuthor")
+  clinicNotes     ClinicNote[]        @relation("NoteAuthor")
+  tasksAssigned   ClinicTask[]        @relation("TaskAssignee")
+  tasksCreated    ClinicTask[]        @relation("TaskAuthor")
+  triageNotes     TriageNote[]        @relation("TriageVet")
 }
 
 model RefreshToken {
@@ -214,6 +224,10 @@ model Pet {
   careReminders CareReminder[]
   memberships   Membership[]
   sponsorships  Sponsorship[]
+  invoices      Invoice[]
+  clinicNotes   ClinicNote[]
+  clinicTasks   ClinicTask[]
+  triageNotes   TriageNote[]
 
   @@index([ownerId])
   @@index([organizationId])
@@ -259,21 +273,24 @@ enum ClinicStatus {
 
 // Clinics are created by platform admins (onboarding is curated in the MVP).
 model Clinic {
-  id        String                                @id @db.Uuid
-  name      Json // LocalizedText
-  address   Json // LocalizedText
-  citySlug  String // e.g. "jerusalem", "tel-aviv-yafo", "haifa"
-  cityName  Json // LocalizedText
-  phoneE164 String
-  email     String?
-  website   String?
+  id          String                                @id @db.Uuid
+  name        Json // LocalizedText
+  address     Json // LocalizedText
+  citySlug    String // e.g. "jerusalem", "tel-aviv-yafo", "haifa"
+  cityName    Json // LocalizedText
+  phoneE164   String
+  email       String?
+  website     String?
   // WGS84 point. Written and read via raw SQL (see clinics/repository.ts).
-  location  Unsupported("geography(Point, 4326)")
-  is24h     Boolean                               @default(false)
-  status    ClinicStatus                          @default(ACTIVE)
-  createdAt DateTime                              @default(now()) @db.Timestamptz
-  updatedAt DateTime                              @updatedAt @db.Timestamptz
-  deletedAt DateTime?                             @db.Timestamptz
+  location    Unsupported("geography(Point, 4326)")
+  is24h       Boolean                               @default(false)
+  status      ClinicStatus                          @default(ACTIVE)
+  /// ISO 3166-1 alpha-2, and the IANA zone its opening hours are written in.
+  countryCode String                                @default("IL") @db.Char(2)
+  timeZone    String                                @default("Asia/Jerusalem")
+  createdAt   DateTime                              @default(now()) @db.Timestamptz
+  updatedAt   DateTime                              @updatedAt @db.Timestamptz
+  deletedAt   DateTime?                             @db.Timestamptz
 
   hours        ClinicHours[]
   specialHours ClinicSpecialHours[]
@@ -281,6 +298,12 @@ model Clinic {
   staff        ClinicStaff[]
   accessGrants PetAccessGrant[]
   visits       Visit[]
+  billing      ClinicBilling?
+  priceItems   ClinicPriceItem[]
+  invoices     Invoice[]
+  notes        ClinicNote[]
+  tasks        ClinicTask[]
+  triageNotes  TriageNote[]
 
   @@index([location], type: Gist)
   @@index([citySlug])
@@ -436,6 +459,7 @@ model Visit {
 
   vaccinations Vaccination[]
   attachments  Attachment[]
+  invoice      Invoice?
 
   @@index([petId, visitedAt(sort: Desc)])
   @@index([clinicId])
@@ -1239,4 +1263,197 @@ model CareReminder {
   createdAt  DateTime  @default(now()) @db.Timestamptz
 
   @@index([petId, nextDueAt])
+}
+
+// ───────────────────────────── Clinic billing ───────────────────────────────
+// Invoices are the clinic's documents: the clinic is the seller, PetAuto the
+// tool. Prices are entered as the customer pays them (VAT included); the VAT
+// share is computed from the rate on each line.
+
+model ClinicBilling {
+  clinicId         String   @id @db.Uuid
+  clinic           Clinic   @relation(fields: [clinicId], references: [id], onDelete: Cascade)
+  /// Name and tax id printed on invoices (עוסק מורשה / ח.פ.).
+  legalName        String?
+  taxId            String?
+  invoicePrefix    String   @default("INV")
+  /// Basis points: 1800 = 18% (Israel since 2025-01-01).
+  vatRateBps       Int      @default(1800)
+  /// Recording a visit opens a draft invoice for it.
+  autoDraftOnVisit Boolean  @default(true)
+  /// Owners may pay online (Stripe); off = at the desk only.
+  onlinePayments   Boolean  @default(true)
+  /// Printed under every invoice (bank details, policy).
+  footerNote       String?
+  nextNumber       Int      @default(1)
+  updatedAt        DateTime @updatedAt @db.Timestamptz
+}
+
+model ClinicPriceItem {
+  id              String   @id @db.Uuid
+  clinicId        String   @db.Uuid
+  clinic          Clinic   @relation(fields: [clinicId], references: [id], onDelete: Cascade)
+  code            String // short, unique per clinic: EXAM, RABIES, ...
+  name            Json // LocalizedText
+  /// Unit price as paid by the customer (VAT included), in agorot.
+  unitPriceAgorot Int
+  vatRateBps      Int      @default(1800)
+  active          Boolean  @default(true)
+  sortOrder       Int      @default(0)
+  createdAt       DateTime @default(now()) @db.Timestamptz
+  updatedAt       DateTime @updatedAt @db.Timestamptz
+
+  lines InvoiceLine[]
+
+  @@unique([clinicId, code])
+  @@index([clinicId, active])
+}
+
+enum InvoiceStatus {
+  DRAFT
+  ISSUED
+  PAID
+  VOID
+}
+
+enum PaymentMethod {
+  CARD_ONLINE
+  CARD_DESK
+  CASH
+  BANK_TRANSFER
+  OTHER
+}
+
+model Invoice {
+  id             String         @id @db.Uuid
+  clinicId       String         @db.Uuid
+  clinic         Clinic         @relation(fields: [clinicId], references: [id])
+  petId          String?        @db.Uuid
+  pet            Pet?           @relation(fields: [petId], references: [id])
+  ownerId        String?        @db.Uuid
+  owner          User?          @relation("InvoiceOwner", fields: [ownerId], references: [id])
+  visitId        String?        @unique @db.Uuid
+  visit          Visit?         @relation(fields: [visitId], references: [id])
+  /// Sequential per clinic, assigned when issued.
+  number         Int?
+  status         InvoiceStatus  @default(DRAFT)
+  currency       String         @default("ILS") @db.Char(3)
+  subtotalAgorot Int            @default(0) // before VAT
+  vatAgorot      Int            @default(0)
+  totalAgorot    Int            @default(0)
+  notes          String?
+  issuedAt       DateTime?      @db.Timestamptz
+  dueAt          DateTime?      @db.Date
+  paidAt         DateTime?      @db.Timestamptz
+  paymentMethod  PaymentMethod?
+  /// Provider payment id for online payments.
+  paymentId      String?        @unique
+  /// Last unpaid-invoice reminder sent to the owner.
+  remindedAt     DateTime?      @db.Timestamptz
+  createdById    String         @db.Uuid
+  createdBy      User           @relation("InvoiceAuthor", fields: [createdById], references: [id])
+  createdAt      DateTime       @default(now()) @db.Timestamptz
+  updatedAt      DateTime       @updatedAt @db.Timestamptz
+
+  lines InvoiceLine[]
+
+  @@unique([clinicId, number])
+  @@index([clinicId, status, createdAt(sort: Desc)])
+  @@index([ownerId, status])
+}
+
+model InvoiceLine {
+  id              String           @id @db.Uuid
+  invoiceId       String           @db.Uuid
+  invoice         Invoice          @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  priceItemId     String?          @db.Uuid
+  priceItem       ClinicPriceItem? @relation(fields: [priceItemId], references: [id])
+  description     String
+  quantity        Int              @default(1)
+  unitPriceAgorot Int // VAT included
+  vatRateBps      Int
+  totalAgorot     Int // quantity × unit price
+  sortOrder       Int              @default(0)
+
+  @@index([invoiceId])
+}
+
+// ───────────────────────────── Clinic CRM ───────────────────────────────────
+// The clinic's own notes and follow-up tasks about its patients. Note text is
+// encrypted under the pet's key like the medical record.
+
+model ClinicNote {
+  id        String    @id @db.Uuid
+  clinicId  String    @db.Uuid
+  clinic    Clinic    @relation(fields: [clinicId], references: [id], onDelete: Cascade)
+  petId     String    @db.Uuid
+  pet       Pet       @relation(fields: [petId], references: [id], onDelete: Cascade)
+  authorId  String    @db.Uuid
+  author    User      @relation("NoteAuthor", fields: [authorId], references: [id])
+  bodyEnc   Bytes
+  pinned    Boolean   @default(false)
+  createdAt DateTime  @default(now()) @db.Timestamptz
+  deletedAt DateTime? @db.Timestamptz
+
+  @@index([clinicId, petId, createdAt(sort: Desc)])
+}
+
+enum TaskStatus {
+  OPEN
+  DONE
+}
+
+enum TaskKind {
+  FOLLOW_UP
+  RECALL
+  CALL
+  OTHER
+}
+
+model ClinicTask {
+  id          String     @id @db.Uuid
+  clinicId    String     @db.Uuid
+  clinic      Clinic     @relation(fields: [clinicId], references: [id], onDelete: Cascade)
+  petId       String?    @db.Uuid
+  pet         Pet?       @relation(fields: [petId], references: [id], onDelete: SetNull)
+  assigneeId  String?    @db.Uuid
+  assignee    User?      @relation("TaskAssignee", fields: [assigneeId], references: [id], onDelete: SetNull)
+  createdById String     @db.Uuid
+  createdBy   User       @relation("TaskAuthor", fields: [createdById], references: [id])
+  kind        TaskKind   @default(FOLLOW_UP)
+  title       String
+  details     String?
+  dueAt       DateTime?  @db.Date
+  status      TaskStatus @default(OPEN)
+  doneAt      DateTime?  @db.Timestamptz
+  createdAt   DateTime   @default(now()) @db.Timestamptz
+  updatedAt   DateTime   @updatedAt @db.Timestamptz
+
+  @@index([clinicId, status, dueAt])
+  @@index([assigneeId, status])
+}
+
+// ───────────────────────────── Vet triage assistant ─────────────────────────
+// A verified vet sends photos and a description; the model returns structured
+// decision support that stays on the pet's file, labelled as AI assistance.
+
+model TriageNote {
+  id             String   @id @db.Uuid
+  petId          String   @db.Uuid
+  pet            Pet      @relation(fields: [petId], references: [id], onDelete: Cascade)
+  clinicId       String   @db.Uuid
+  clinic         Clinic   @relation(fields: [clinicId], references: [id])
+  vetId          String   @db.Uuid
+  vet            User     @relation("TriageVet", fields: [vetId], references: [id])
+  descriptionEnc Bytes
+  /// JSON (TriageResult), encrypted under the pet's key.
+  resultEnc      Bytes
+  /// Object keys of the photos sent, stored under the pet.
+  imageKeys      String[]
+  urgency        String // routine | soon | urgent | emergency
+  model          String
+  createdAt      DateTime @default(now()) @db.Timestamptz
+
+  @@index([petId, createdAt(sort: Desc)])
+  @@index([clinicId, createdAt(sort: Desc)])
 }

@@ -122,12 +122,27 @@ export function relTime(iso: string, locale: Locale): string {
   return rtf.format(0, 'minute');
 }
 
-export const money = (m: Money, locale: Locale) =>
-  new Intl.NumberFormat(intlLocale(locale), {
+// The user's own currency and its rate from ILS, when it differs (see App).
+let display: { currency: string; rate: number } | null = null;
+export const setDisplayCurrency = (d: { currency: string; rate: number } | null) => {
+  display = d && d.currency !== 'ILS' ? d : null;
+};
+
+/** "₪49.90", plus "(≈ €14)" in the user's currency when it isn't shekels. Charges stay in ILS. */
+export const money = (m: Money, locale: Locale) => {
+  const base = new Intl.NumberFormat(intlLocale(locale), {
     style: 'currency',
     currency: m.currency,
     maximumFractionDigits: m.amountAgorot % 100 ? 2 : 0,
   }).format(m.amountAgorot / 100);
+  if (!display || m.currency !== 'ILS') return base;
+  const approx = new Intl.NumberFormat(intlLocale(locale), {
+    style: 'currency',
+    currency: display.currency,
+    maximumFractionDigits: 0,
+  }).format((m.amountAgorot / 100) * display.rate);
+  return `${base} (≈ ${approx})`;
+};
 
 /** The pet's photo, or its species emoji when there is none (or the link expired). */
 export function PetAvatar({
@@ -156,10 +171,10 @@ export function PetAvatar({
 
 const MAX_PHOTO_SIDE = 800;
 
-/** Shrinks a picked image to a JPEG of at most 800 px per side (about 100–200 KB). */
-export async function resizeImage(file: Blob): Promise<Blob> {
+/** Shrinks a picked image to a JPEG of at most `maxSide` px per side (800 px is about 100–200 KB). */
+export async function resizeImage(file: Blob, maxSide = MAX_PHOTO_SIDE): Promise<Blob> {
   const bitmap = await createImageBitmap(file);
-  const scale = Math.min(1, MAX_PHOTO_SIDE / Math.max(bitmap.width, bitmap.height));
+  const scale = Math.min(1, maxSide / Math.max(bitmap.width, bitmap.height));
   const canvas = document.createElement('canvas');
   canvas.width = Math.round(bitmap.width * scale);
   canvas.height = Math.round(bitmap.height * scale);
@@ -175,10 +190,14 @@ export function PhotoButton({
   onPicked,
   children,
   className = 'photo-btn',
+  maxSide,
+  multiple = false,
 }: {
   onPicked: (photo: Blob) => void;
   children: ReactNode;
   className?: string;
+  maxSide?: number;
+  multiple?: boolean;
 }) {
   return (
     <label className={className}>
@@ -186,15 +205,37 @@ export function PhotoButton({
       <input
         type="file"
         accept="image/*"
+        multiple={multiple}
         hidden
         onChange={(e) => {
-          const file = e.target.files?.[0];
+          const files = [...(e.target.files ?? [])];
           e.target.value = '';
-          if (file) void resizeImage(file).then(onPicked, (err) => alert(String(err)));
+          for (const file of files) void resizeImage(file, maxSide).then(onPicked, (err) => alert(String(err)));
         }}
       />
     </label>
   );
+}
+
+/** The base64 payload of a blob (no data: prefix). */
+export const blobToBase64 = (blob: Blob) =>
+  new Promise<string>((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(String(r.result).split(',')[1] ?? '');
+    r.onerror = () => reject(r.error);
+    r.readAsDataURL(blob);
+  });
+
+/** True on a desktop-width screen (the clinic app's side-rail layout). */
+export function useWide() {
+  const [wide, setWide] = useState(() => window.matchMedia('(min-width: 900px)').matches);
+  useEffect(() => {
+    const mq = window.matchMedia('(min-width: 900px)');
+    const on = () => setWide(mq.matches);
+    mq.addEventListener('change', on);
+    return () => mq.removeEventListener('change', on);
+  }, []);
+  return wide;
 }
 
 export function Initials({ name }: { name: string }) {
@@ -238,6 +279,32 @@ export function SectionTitle({ children, action }: { children: ReactNode; action
     <div className="section-title">
       <h3>{children}</h3>
       {action}
+    </div>
+  );
+}
+
+/** An inline notice: information, a warning, a danger or an AI note, with an optional action. */
+export function Notice({
+  tone = 'info',
+  icon,
+  title,
+  children,
+  action,
+}: {
+  tone?: 'info' | 'warn' | 'danger' | 'neutral' | 'ai';
+  icon?: IconName;
+  title?: string;
+  children: ReactNode;
+  action?: ReactNode;
+}) {
+  return (
+    <div className={`notice ${tone}`} role={tone === 'danger' ? 'alert' : 'note'}>
+      {icon && <Icon name={icon} size={18} />}
+      <span className="notice-body">
+        {title && <strong>{title}</strong>}
+        <span>{children}</span>
+        {action}
+      </span>
     </div>
   );
 }

@@ -24,6 +24,8 @@ export const toUserDto = (u: Omit<UserRow, 'vetProfile'> & { vetProfile?: VetRow
   firstName: u.firstName,
   lastName: u.lastName,
   locale: u.locale,
+  country: u.country,
+  currency: u.currency,
   platformRole: u.platformRole,
   status: u.status,
   vetProfile: u.vetProfile ? toVetProfileDto(u.vetProfile) : null,
@@ -49,6 +51,8 @@ export function createUsersService({ db, config }: Deps) {
         lastName?: string;
         phone?: string | null;
         locale?: Locale;
+        country?: string;
+        currency?: string;
       },
     ) {
       if (patch.phone) {
@@ -65,6 +69,8 @@ export function createUsersService({ db, config }: Deps) {
           ...(patch.lastName !== undefined ? { lastName: patch.lastName } : {}),
           ...(patch.phone !== undefined ? { phoneE164: patch.phone } : {}),
           ...(patch.locale !== undefined ? { locale: patch.locale } : {}),
+          ...(patch.country !== undefined ? { country: patch.country } : {}),
+          ...(patch.currency !== undefined ? { currency: patch.currency } : {}),
         },
       });
       return getMe(userId);
@@ -86,18 +92,14 @@ export function createUsersService({ db, config }: Deps) {
       }));
     },
 
-    async recordConsent(
-      userId: string,
-      type: 'MEDICAL_DATA_PROCESSING' | 'MARKETING' | 'AI_ASSISTANT',
-      granted: boolean,
-    ) {
+    async recordConsent(userId: string, type: ConsentType, granted: boolean) {
       const row = await db.consent.create({
         data: {
           id: newId(),
           userId,
           type,
           granted,
-          version: config.PRIVACY_POLICY_VERSION,
+          version: type === 'TERMS_OF_SERVICE' ? config.TERMS_VERSION : config.PRIVACY_POLICY_VERSION,
         },
       });
       if (type === 'MEDICAL_DATA_PROCESSING' && !granted) {

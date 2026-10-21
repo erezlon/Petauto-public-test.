@@ -3,7 +3,7 @@ import type { Deps } from '../../deps.js';
 import { perIpLimit } from '../../lib/rate-limit.js';
 import type { ApiRouter } from '../../openapi/route.js';
 import { Timestamp } from '../../openapi/schemas.js';
-import { IsraeliPhoneSchema } from '../auth/schemas.js';
+import { PhoneSchema } from '../auth/schemas.js';
 import { SpeciesSchema } from '../pets/schemas.js';
 import { Money } from '../rewards/schemas.js';
 import { createStoreService } from './service.js';
@@ -30,7 +30,7 @@ const ProductSchema = z
 const ShippingSchema = z
   .object({
     name: z.string().trim().min(2).max(80),
-    phone: IsraeliPhoneSchema,
+    phone: PhoneSchema,
     street: z.string().trim().min(2).max(120),
     city: z.string().trim().min(2).max(60),
     notes: z.string().trim().max(300).optional(),

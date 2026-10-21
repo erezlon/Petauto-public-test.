@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { LatLngSchema } from '../../lib/geo.js';
 import { Timestamp } from '../../openapi/schemas.js';
-import { IsraeliPhoneSchema } from '../auth/schemas.js';
+import { PhoneSchema } from '../auth/schemas.js';
 import { MAX_REWARD_AGOROT, MIN_REWARD_AGOROT } from './state.js';
 
 export const Money = z
@@ -99,7 +99,7 @@ export const ClaimParams = z.object({ reportId: z.uuid(), claimId: z.uuid() });
 export const ClaimBody = z
   .object({
     message: z.string().trim().min(1).max(1000).meta({ description: 'Where and when you found the pet' }),
-    contactPhone: IsraeliPhoneSchema.optional().meta({ description: 'Shared with the owner only' }),
+    contactPhone: PhoneSchema.optional().meta({ description: 'Shared with the owner only' }),
   })
   .meta({ id: 'FinderClaimRequest' });
 

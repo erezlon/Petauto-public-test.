@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
-import { api, ApiError, settings, type Plan, type Sex, type Species } from '../api';
+import { api, ApiError, settings, type Pet, type Plan, type Sex, type Species } from '../api';
 import { useApp } from '../ctx';
-import { LOCALES, pick, type Strings, type TextKey } from '../i18n';
+import { languageInfo, pick, type Strings, type TextKey } from '../i18n';
 import { Icon } from '../icons';
 import {
   ageText,
@@ -22,14 +22,19 @@ import {
   useObjectUrl,
 } from '../ui';
 import { PetArt } from '../petArt';
-import { Clinics, Emergency } from './Clinics';
+import { fmt } from '../i18nExtra';
+import { Clinics, countryName, Emergency } from './Clinics';
+import { CountryCurrency } from './Country';
 import { remindersChanged, remindersEnabled, remindersSupported, setRemindersEnabled } from '../reminders';
 import { LocalNotifications } from '@capacitor/local-notifications';
+import { LanguagePicker, TranslationNote } from './Language';
+import { About, LegalRows } from './Legal';
+import { MyInvoices } from './Billing';
 import { Orders } from './Store';
 import { Trainers } from './Trainers';
 
 export function More() {
-  const { t, me, push, unread, logout, locale, setLocale, config, clinics } = useApp();
+  const { t, me, push, unread, logout, locale, config, clinics } = useApp();
   const on = config.features;
   const [server, setServer] = useState('');
   useEffect(() => void settings.server().then(setServer), []);
@@ -64,6 +69,11 @@ export function More() {
         {on.store && (
           <Row icon="bag" title={t.myOrders} onClick={() => push({ title: t.myOrders, render: () => <Orders /> })} />
         )}
+        <Row
+          icon="receipt"
+          title={t.myInvoices}
+          onClick={() => push({ title: t.myInvoices, render: () => <MyInvoices /> })}
+        />
         <Row
           icon="whistle"
           title={t.trainers}
@@ -100,36 +110,35 @@ export function More() {
         {config.pilot && clinics.length === 0 && (
           <Row icon="hospital" title={t.imAVet} onClick={() => push({ title: t.imAVet, render: () => <VetApply /> })} />
         )}
+        <Row
+          icon="globe"
+          title={t.countryAndCurrency}
+          subtitle={me?.country ? `${countryName(me.country, locale)} · ${me.currency ?? 'ILS'}` : undefined}
+          onClick={() => push({ title: t.countryAndCurrency, render: () => <CountryCurrency /> })}
+        />
         <Row icon="lock" title={t.privacy} onClick={() => push({ title: t.privacy, render: () => <Privacy /> })} />
-        <div className="row">
-          <span className="row-icon">
-            <Icon name="globe" />
-          </span>
-          <span className="row-text">
-            <span className="row-title">{t.language}</span>
-          </span>
-        </div>
-        <div className="chips pad-x">
-          {LOCALES.map((l) => (
-            <button
-              key={l.code}
-              className={l.code === locale ? 'chip active' : 'chip'}
-              onClick={() => setLocale(l.code)}
-            >
-              {l.label}
-            </button>
-          ))}
-        </div>
+        <Row
+          icon="globe"
+          title={t.language}
+          subtitle={languageInfo(locale)?.[1]}
+          onClick={() => push({ title: t.language, render: () => <LanguagePicker /> })}
+        />
+      </div>
+
+      <SectionTitle>{t.legalAndPrivacy}</SectionTitle>
+      <div className="card list-card menu">
+        <LegalRows only={['terms', 'privacy', 'medical', 'community', 'ai']} />
+        <Row icon="server" title={t.about} onClick={() => push({ title: t.about, render: () => <About /> })} />
       </div>
 
       <div className="card list-card menu">
         <Row icon="logout" title={t.logout} tone="danger" onClick={logout} />
       </div>
       <p className="muted tiny center">
-        {config.pilot && <span className="pill brand-soft">{t.pilotBadge}</span>} {t.server}:{' '}
-        <span dir="ltr">{server}</span> · {t.version} {__APP_VERSION__}
+        {config.pilot && <span className="pill brand-soft">{t.pilotBadge}</span>} PetAuto {__APP_VERSION__} ·{' '}
+        <span dir="ltr">{server.replace(/^https?:\/\//, '')}</span>
       </p>
-      <p className="muted tiny center">{t.demoNote}</p>
+      <TranslationNote />
     </div>
   );
 }
@@ -173,7 +182,7 @@ function Profile() {
             <input required value={form.lastName} onChange={(e) => setForm({ ...form, lastName: e.target.value })} />
           </Field>
         </div>
-        <Field label={t.phone}>
+        <Field label={t.phone} hint={t.phoneIntlHint}>
           <input
             type="tel"
             dir="ltr"
@@ -225,7 +234,7 @@ function Profile() {
 
 // ---- Pets ----
 function MyPets() {
-  const { t, pets, push, selectPet, setTab } = useApp();
+  const { t, pets, push } = useApp();
   return (
     <div className="pad">
       <div className="card list-card">
@@ -235,10 +244,7 @@ function MyPets() {
             lead={<PetAvatar species={p.species} photoUrl={p.photoUrl} size="sm" />}
             title={<span dir="auto">{p.name}</span>}
             subtitle={[t[p.species], p.breed, ageText(p, t)].filter(Boolean).join(' · ')}
-            onClick={() => {
-              selectPet(p.id);
-              setTab('medical');
-            }}
+            onClick={() => push({ title: `${t.editPet} · ${p.name}`, render: () => <EditPet pet={p} /> })}
           />
         ))}
       </div>
@@ -253,16 +259,20 @@ function MyPets() {
 const SPECIES: Species[] = ['DOG', 'CAT', 'RABBIT', 'BIRD', 'REPTILE', 'RODENT', 'OTHER'];
 const SEXES: Sex[] = ['MALE', 'FEMALE', 'UNKNOWN'];
 
-export function AddPet() {
+export const AddPet = () => <PetForm />;
+export const EditPet = ({ pet }: { pet: Pet }) => <PetForm pet={pet} />;
+
+/** Add a pet (photo required), or edit an existing one (photo optional, can be removed). */
+function PetForm({ pet }: { pet?: Pet }) {
   const { t, reloadPets, selectPet, pop } = useApp();
   const [form, setForm] = useState({
-    name: '',
-    species: 'DOG' as Species,
-    sex: 'UNKNOWN' as Sex,
-    breed: '',
-    dateOfBirth: '',
-    microchipNumber: '',
-    neutered: false,
+    name: pet?.name ?? '',
+    species: (pet?.species ?? 'DOG') as Species,
+    sex: (pet?.sex ?? 'UNKNOWN') as Sex,
+    breed: pet?.breed ?? '',
+    dateOfBirth: pet?.dateOfBirth?.slice(0, 10) ?? '',
+    microchipNumber: pet?.microchipNumber ?? '',
+    neutered: pet?.neutered ?? false,
   });
   const [photo, setPhoto] = useState<Blob | null>(null);
   const preview = useObjectUrl(photo);
@@ -272,25 +282,49 @@ export function AddPet() {
 
   async function submit(e: FormEvent) {
     e.preventDefault();
-    if (!photo) return setPhotoMissing(true);
-    const pet = await action.run(() =>
-      api.createPet({
-        name: form.name.trim(),
-        species: form.species,
-        sex: form.sex,
-        neutered: form.neutered,
-        breed: form.breed.trim() || null,
-        dateOfBirth: form.dateOfBirth || null,
-        microchipNumber: form.microchipNumber.trim() || null,
-      }),
-    );
+    const fields = {
+      name: form.name.trim(),
+      species: form.species,
+      sex: form.sex,
+      neutered: form.neutered,
+      breed: form.breed.trim() || null,
+      dateOfBirth: form.dateOfBirth || null,
+      microchipNumber: form.microchipNumber.trim() || null,
+    };
     if (pet) {
-      if (photo) await action.run(() => api.setPetPhoto(pet.id, photo));
+      const saved = await action.run(async () => {
+        await api.updatePet(pet.id, fields);
+        if (photo) await api.setPetPhoto(pet.id, photo);
+        return true;
+      });
+      if (saved) {
+        await reloadPets();
+        pop();
+      }
+      return;
+    }
+    if (!photo) return setPhotoMissing(true);
+    const created = await action.run(() => api.createPet(fields));
+    if (created) {
+      if (photo) await action.run(() => api.setPetPhoto(created.id, photo));
       await reloadPets();
-      selectPet(pet.id);
+      selectPet(created.id);
       pop();
     }
   }
+
+  async function removePhoto() {
+    if (pet && (await action.run(() => api.removePetPhoto(pet.id).then(() => true)))) await reloadPets();
+  }
+
+  async function remove() {
+    if (!pet || !confirm(fmt(t.removePetConfirm, { name: pet.name }))) return;
+    if (await action.run(() => api.deletePet(pet.id).then(() => true))) {
+      await reloadPets();
+      pop();
+    }
+  }
+  const shown = preview ?? pet?.photoUrl ?? null;
 
   return (
     <div className="pad">
@@ -303,15 +337,20 @@ export function AddPet() {
           className={photoMissing ? 'photo-pick missing' : 'photo-pick'}
         >
           <span className="pet-avatar xl">
-            {preview ? <img src={preview} alt="" /> : <PetArt species={form.species} />}
+            {shown ? <img src={shown} alt="" /> : <PetArt species={form.species} />}
           </span>
           <span className="link small">
-            <Icon name="camera" size={14} /> {preview ? t.changePhoto : t.addPhoto}
+            <Icon name="camera" size={14} /> {shown ? t.changePhoto : t.addPhoto}
           </span>
           <span className={photoMissing ? 'small danger-text center' : 'muted tiny center'}>
             {photoMissing ? t.photoRequired : t.photoHint}
           </span>
         </PhotoButton>
+        {pet?.photoUrl && !photo && (
+          <button type="button" className="link small danger-text center-self" onClick={() => void removePhoto()}>
+            <Icon name="trash" size={14} /> {t.removePhoto}
+          </button>
+        )}
         <Field label={t.petName}>
           <input
             required
@@ -380,6 +419,11 @@ export function AddPet() {
           {t.save}
         </button>
       </form>
+      {pet && (
+        <button className="btn ghost block danger-text remove-pet" disabled={action.busy} onClick={() => void remove()}>
+          <Icon name="trash" size={18} /> {t.removePet}
+        </button>
+      )}
     </div>
   );
 }
