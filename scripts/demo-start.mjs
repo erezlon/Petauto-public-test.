@@ -40,7 +40,10 @@ try {
   const posts = await client.query('SELECT 1 FROM "Post" LIMIT 1');
   const products = await client.query('SELECT 1 FROM "Product" LIMIT 1');
   const manager = await client.query('SELECT 1 FROM "User" WHERE email = $1', ['clinic.manager@example.co.il']);
-  seeded = admin.rowCount > 0 && posts.rowCount > 0 && products.rowCount > 0 && manager.rowCount > 0;
+  // Clinic billing and CRM demo data (0.9.0) for databases seeded before them.
+  const prices = await client.query('SELECT 1 FROM "ClinicPriceItem" LIMIT 1');
+  seeded =
+    admin.rowCount > 0 && posts.rowCount > 0 && products.rowCount > 0 && manager.rowCount > 0 && prices.rowCount > 0;
 } finally {
   await client.end();
 }
