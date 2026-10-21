@@ -433,7 +433,7 @@
   "markDone": "Awie",
   "everyNDays": "Nna {n} biara",
   "oneOff": "Pɛnkoro",
-  "dueOn": "{date}",
+  "dueOn": "Ne bere: {date}",
   "weightLog": "Mu duru",
   "addWeight": "Fa mu duru ka ho",
   "noWeights": "Wonkyerɛw mu duru biara da. Kari wo fiemmoa mu duru bosome biara pɛnkoro.",

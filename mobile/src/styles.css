@@ -1356,6 +1356,20 @@ button {
   display: flex;
   align-items: center;
   gap: 12px;
+  width: 100%;
+  min-width: 0;
+  text-align: start;
+}
+/* Long translations of the e-mail status wrap instead of widening the page. */
+.profile-card .pill {
+  white-space: normal;
+  max-width: 38%;
+  text-align: center;
+}
+.profile-card .row-text > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .profile-card .initials {
   width: 50px;
