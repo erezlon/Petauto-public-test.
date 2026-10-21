@@ -12,6 +12,7 @@ import { seedRecords } from './records.js';
 import { seedSocial } from './social.js';
 import { seedExtras } from './extras.js';
 import { seedClinicTeam } from './clinic-team.js';
+import { seedBilling } from './billing.js';
 
 const config = loadConfig();
 if (config.NODE_ENV === 'production' && !config.DEMO_MODE) throw new Error('Refusing to seed a production database');
@@ -111,6 +112,8 @@ try {
     lastName: 'כץ',
   });
   console.log('clinic team', await seedClinicTeam(deps, { manager, pendingVet }));
+  console.log('billing', await seedBilling(deps, { avi, vet }));
+  console.log('crm', await (await import('./crm.js')).seedCrm(deps, { vet, manager }));
   console.log('seed complete');
 } finally {
   await db.$disconnect();

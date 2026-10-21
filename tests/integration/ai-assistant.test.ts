@@ -28,6 +28,24 @@ function fakeAssistant() {
       if (this.decline) throw new AiDeclinedError();
       return `Answer #${history.length}`;
     },
+    async triage(input) {
+      if (this.decline) throw new AiDeclinedError();
+      return {
+        summary: `${input.context.pet.name}: ${input.description.slice(0, 40)}`,
+        urgency: 'soon' as const,
+        urgencyReason: 'Stable.',
+        differentials: [
+          { name: 'A', likelihood: 'high' as const, why: 'fits' },
+          { name: 'B', likelihood: 'medium' as const, why: 'possible' },
+          { name: 'C', likelihood: 'low' as const, why: 'unlikely' },
+        ],
+        redFlags: [],
+        suggestedWorkup: ['Examination'],
+        questionsToAsk: ['Since when?'],
+        imageFindings: input.images.length ? input.images.map((_, i) => `photo ${i + 1}`) : ['no photo'],
+        notes: '',
+      };
+    },
   };
   return ai;
 }

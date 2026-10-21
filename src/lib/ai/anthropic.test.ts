@@ -80,4 +80,52 @@ describe('Anthropic assistant', () => {
     const ai2 = createAnthropicAssistant({ apiKey: 'k', model: 'claude-opus-5-5', fetch: refused.fn });
     await expect(ai2.reply(ctx, [{ role: 'user', content: 'x' }])).rejects.toBeInstanceOf(AiDeclinedError);
   });
+
+  it('sends the triage case with photos as image blocks and parses the structured result', async () => {
+    const result = {
+      summary: 'Acute non-weight-bearing lameness of the right hind limb.',
+      urgency: 'soon',
+      urgencyReason: 'Painful but stable; no systemic signs.',
+      differentials: [
+        { name: 'Cranial cruciate ligament rupture', likelihood: 'high', why: 'Breed, age and positive drawer' },
+        { name: 'Patellar luxation', likelihood: 'medium', why: 'Intermittent skipping gait' },
+        { name: 'Hip dysplasia', likelihood: 'low', why: 'Age makes it less likely' },
+      ],
+      redFlags: ['Fever or swelling of the joint'],
+      suggestedWorkup: ['Orthopaedic exam under sedation', 'Stifle radiographs'],
+      questionsToAsk: ['Any trauma?'],
+      imageFindings: ['Mild swelling of the right stifle'],
+      notes: '',
+    };
+    const f = fakeFetch([{ type: 'text', text: JSON.stringify(result) }]);
+    const ai = createAnthropicAssistant({ apiKey: 'k', model: 'claude-opus-5-5', fetch: f.fn });
+    const out = await ai.triage({
+      locale: 'en',
+      context: ctx,
+      description: 'Limping on the right hind leg since yesterday',
+      images: [{ mediaType: 'image/jpeg', dataBase64: 'AAAA' }],
+    });
+    expect(out).toEqual(result);
+    const { body } = f.calls[0]!;
+    expect(body).toMatchObject({
+      fallbacks: 'default',
+      output_config: { effort: 'high', format: { type: 'json_schema' } },
+    });
+    const system = body.system as { text: string; cache_control?: unknown }[];
+    expect(system[0]!.cache_control).toEqual({ type: 'ephemeral' });
+    expect(system[0]!.text).toContain('licensed veterinarian');
+    expect(system[1]!.text).toContain('Write in English');
+    const content = (body.messages as { content: { type: string; source?: unknown; text?: string }[] }[])[0]!.content;
+    expect(content[0]).toEqual({
+      type: 'image',
+      source: { type: 'base64', media_type: 'image/jpeg', data: 'AAAA' },
+    });
+    expect(content[1]!.text).toContain('Limping on the right hind leg');
+
+    const refused = fakeFetch([], 'refusal');
+    const ai2 = createAnthropicAssistant({ apiKey: 'k', model: 'claude-opus-5-5', fetch: refused.fn });
+    await expect(ai2.triage({ locale: 'he', context: ctx, description: 'x', images: [] })).rejects.toBeInstanceOf(
+      AiDeclinedError,
+    );
+  });
 });

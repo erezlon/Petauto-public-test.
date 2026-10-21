@@ -7,7 +7,11 @@ const h = useHarness({ PILOT_MODE: 'true' });
 describe('pilot mode', () => {
   it('reports the pilot and leaves the shop, plans and AI unmounted', async () => {
     const cfg = await request(h.app).get('/v1/app-config').expect(200);
-    expect(cfg.body).toEqual({ pilot: true, features: { store: false, plans: false, ai: false } });
+    expect(cfg.body).toEqual({
+      pilot: true,
+      features: { store: false, plans: false, ai: false },
+      policies: { terms: '2026-10', privacy: '2026-10' },
+    });
 
     const owner = await registerUser(h);
     const pet = await request(h.app).post('/v1/pets').set(owner.auth).send({ name: 'Rex', species: 'DOG' }).expect(201);

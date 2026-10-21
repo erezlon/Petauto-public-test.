@@ -1,6 +1,14 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { betaZodOutputFormat } from '@anthropic-ai/sdk/helpers/beta/zod';
-import { AiDeclinedError, InsightsSchema, type AiAssistant, type ChatTurn, type PetContext } from './provider.js';
+import {
+  AiDeclinedError,
+  InsightsSchema,
+  TriageResultSchema,
+  type AiAssistant,
+  type ChatTurn,
+  type PetContext,
+  type TriageInput,
+} from './provider.js';
 
 const LANGUAGE = { he: 'Hebrew', en: 'English', ar: 'Arabic' } as const;
 
@@ -14,6 +22,18 @@ How to help:
 - Lifestyle advice should be practical in Israel: hot summers, apartment living, ticks and leishmaniasis, the rabies vaccination requirement for dogs, and municipal licensing.
 - If the record is empty or thin, say what information would help instead of guessing.
 - Write in a warm, plain, professional tone. Keep chat answers short: a few sentences or a short list.`;
+
+// Decision support for a licensed vet, inside the clinic app. Stable, so cached.
+const TRIAGE_INSTRUCTIONS = `You are the PetAuto triage assistant. The reader is a licensed veterinarian examining or about to examine the pet described; you give concise clinical decision support, as an experienced colleague would in a corridor consult.
+
+Rules:
+- Never give a definitive diagnosis. Present differential diagnoses (three to six, most likely first) with the reasoning for each: which findings in the description, the images or the record support or weaken it.
+- Set the urgency honestly: "emergency" when the picture suggests a condition that is life-threatening within hours, such as gastric dilatation-volvulus, urethral obstruction, dyspnoea or respiratory distress, toxin ingestion, severe or uncontrolled bleeding, heat stroke, collapse, shock, seizures that do not stop, dystocia, anaphylaxis or severe trauma; "urgent" for same-day assessment; "soon" within days; "routine" otherwise. Always list the red flags that would change the urgency.
+- Use the pet's profile and record (species, breed, age, sex, neuter status, weight trend, past diagnoses, treatments and vaccinations) when they matter to a differential, and say so.
+- Never invent findings. Describe only what the text states or the images actually show; when an image is unclear, say what is unclear. If no photo was sent, write "no photo" as the only image finding.
+- Suggest a focused workup (examination points, tests, imaging) and the questions to ask the owner that would most narrow the list.
+- Do not give drug doses. Do not address the owner; the vet decides what to tell them.
+- Write in the language requested. Be precise and brief: clinical terms are fine, filler is not.`;
 
 function contextText(ctx: PetContext) {
   return `Reply in ${LANGUAGE[ctx.locale]}. Today is ${ctx.today}.
@@ -75,6 +95,43 @@ export function createAnthropicAssistant(opts: { apiKey: string; model: string; 
         .trim();
       if (!text) throw new AiDeclinedError('empty reply');
       return text;
+    },
+
+    async triage(input: TriageInput) {
+      const { context: ctx } = input;
+      const images: Anthropic.Beta.BetaImageBlockParam[] = input.images.map((img) => ({
+        type: 'image',
+        source: { type: 'base64', media_type: img.mediaType, data: img.dataBase64 },
+      }));
+      const res = await client.beta.messages.parse({
+        ...common,
+        max_tokens: 16000,
+        output_config: { effort: 'high', format: betaZodOutputFormat(TriageResultSchema) },
+        system: [
+          { type: 'text', text: TRIAGE_INSTRUCTIONS, cache_control: { type: 'ephemeral' } },
+          {
+            type: 'text',
+            text: `Write in ${LANGUAGE[input.locale]}.\n\n${contextText({ ...ctx, locale: input.locale })}`,
+          },
+        ],
+        messages: [
+          {
+            role: 'user',
+            content: [
+              ...images,
+              {
+                type: 'text',
+                text:
+                  `${images.length ? `${images.length} photo(s) of the pet are attached above, in order. ` : 'No photo was sent. '}` +
+                  `The vet's description of the case:\n\n${input.description}\n\n` +
+                  'Give the triage: summary, urgency with its reason, differentials with reasoning, red flags, suggested workup, questions for the owner, image findings and notes.',
+              },
+            ],
+          },
+        ],
+      });
+      if (res.stop_reason === 'refusal' || !res.parsed_output) throw new AiDeclinedError('triage declined');
+      return res.parsed_output;
     },
   };
 }

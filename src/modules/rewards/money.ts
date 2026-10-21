@@ -5,6 +5,7 @@ import { AppError } from '../../lib/errors.js';
 import { newId } from '../../lib/ids.js';
 import type { NormalizedEvent } from '../../lib/payments/provider.js';
 import { notify } from '../notifications/service.js';
+import { markInvoicePaidOnline } from '../billing/service.js';
 import { markStoreOrderPaid } from '../store/service.js';
 import { nextStatus, type RewardEventName } from './state.js';
 
@@ -167,7 +168,8 @@ async function handle(deps: MoneyDeps, event: NormalizedEvent) {
     case 'payment.succeeded': {
       const reward = await db.reward.findUnique({ where: { paymentId: event.paymentId }, include: { report: true } });
       if (!reward) {
-        await markStoreOrderPaid(db, event.paymentId);
+        // Not a reward: a clinic invoice paid online, else a store order.
+        if (!(await markInvoicePaidOnline(deps, event.paymentId))) await markStoreOrderPaid(db, event.paymentId);
         return;
       }
       if (reward.status === 'CANCELLED') {

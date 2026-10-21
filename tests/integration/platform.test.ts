@@ -107,6 +107,28 @@ describe('OpenAPI', () => {
       'DELETE /v1/pets/{petId}/access-grants/{grantId}',
       'GET /v1/pets/{petId}/access-log',
       'GET /v1/pets/{petId}/visits',
+      'DELETE /v1/clinics/{clinicId}/price-items/{id}',
+      'GET /v1/clinics/{clinicId}/billing',
+      'GET /v1/clinics/{clinicId}/invoices',
+      'GET /v1/clinics/{clinicId}/invoices/{id}',
+      'GET /v1/clinics/{clinicId}/invoices/{id}/html',
+      'GET /v1/clinics/{clinicId}/price-items',
+      'GET /v1/me/invoices',
+      'GET /v1/me/invoices/{id}',
+      'GET /v1/me/invoices/{id}/html',
+      'GET /v1/pets/{petId}/triage',
+      'GET /v1/pets/{petId}/triage/{triageId}',
+      'PATCH /v1/clinics/{clinicId}/invoices/{id}',
+      'PATCH /v1/clinics/{clinicId}/price-items/{id}',
+      'POST /v1/clinics/{clinicId}/invoices',
+      'POST /v1/clinics/{clinicId}/invoices/{id}/issue',
+      'POST /v1/clinics/{clinicId}/invoices/{id}/payments',
+      'POST /v1/clinics/{clinicId}/invoices/{id}/void',
+      'POST /v1/clinics/{clinicId}/price-items',
+      'POST /v1/me/invoices/{id}/pay',
+      'POST /v1/me/invoices/{id}/test-pay',
+      'POST /v1/pets/{petId}/triage',
+      'PUT /v1/clinics/{clinicId}/billing',
       'POST /v1/pets/{petId}/visits',
       'GET /v1/pets/{petId}/visits/{visitId}',
       'POST /v1/pets/{petId}/visits/{visitId}/amend',
@@ -222,6 +244,19 @@ describe('OpenAPI', () => {
       'POST /v1/pets/{petId}/care',
       'POST /v1/pets/{petId}/care/{careId}/done',
       'DELETE /v1/pets/{petId}/care/{careId}',
+      // Clinic CRM
+      'GET /v1/clinics/{clinicId}/pets/{petId}/notes',
+      'POST /v1/clinics/{clinicId}/pets/{petId}/notes',
+      'PATCH /v1/clinics/{clinicId}/pets/{petId}/notes/{id}',
+      'DELETE /v1/clinics/{clinicId}/pets/{petId}/notes/{id}',
+      'GET /v1/clinics/{clinicId}/tasks',
+      'POST /v1/clinics/{clinicId}/tasks',
+      'PATCH /v1/clinics/{clinicId}/tasks/{id}',
+      'DELETE /v1/clinics/{clinicId}/tasks/{id}',
+      'GET /v1/clinics/{clinicId}/recalls',
+      'POST /v1/clinics/{clinicId}/recalls',
+      'GET /v1/clinics/{clinicId}/dashboard',
+      'GET /v1/admin/dashboard',
     ];
     expect(documented.sort()).toEqual(expected.sort());
     // The isolated growth integration is not mounted unless enabled.
@@ -237,6 +272,10 @@ describe('OpenAPI', () => {
 describe('app config', () => {
   it('offers every feature outside the pilot', async () => {
     const res = await request(h.app).get('/v1/app-config').expect(200);
-    expect(res.body).toEqual({ pilot: false, features: { store: true, plans: true, ai: false } });
+    expect(res.body).toEqual({
+      pilot: false,
+      features: { store: true, plans: true, ai: false },
+      policies: { terms: '2026-10', privacy: '2026-10' },
+    });
   });
 });

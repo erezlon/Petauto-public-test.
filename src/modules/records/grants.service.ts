@@ -7,6 +7,7 @@ import { newId } from '../../lib/ids.js';
 import type { RequestCtx } from '../../lib/request-ctx.js';
 import { SYSTEM_CTX, writeAudit } from '../audit/writer.js';
 import { assertCustodian, custodySelect } from '../pets/custody.js';
+import { patientStats } from '../crm/patient-stats.js';
 import { activeGrantWhere } from './access.js';
 
 type GrantRow = Prisma.PetAccessGrantGetPayload<{ include: { clinic: { select: { id: true; name: true } } } }>;
@@ -169,18 +170,22 @@ export function createGrantsService({ db, cipher }: Pick<Deps, 'db' | 'cipher'>)
     },
 
     /** Pets with an active grant to the clinic, for its vets and clinic admins. */
-    async patients(ctx: RequestCtx, clinicId: string) {
+    async patients(
+      ctx: RequestCtx,
+      clinicId: string,
+      q: { q?: string | undefined; sort?: 'name' | 'lastVisit' | 'due' | undefined } = {},
+    ) {
       const staff = await db.clinicStaff.findMany({
         where: { clinicId, userId: ctx.actor.id },
         select: { role: true },
       });
       if (staff.length === 0) throw forbidden();
-      const grants = await db.petAccessGrant.findMany({
+      const all = await db.petAccessGrant.findMany({
         where: { clinicId, ...activeGrantWhere(), pet: { deletedAt: null } },
         include: {
           pet: {
             include: {
-              owner: { select: { firstName: true, lastName: true, phoneE164: true } },
+              owner: { select: { firstName: true, lastName: true, phoneE164: true, email: true } },
               organization: { select: { name: true, phoneE164: true } },
             },
           },
@@ -188,34 +193,67 @@ export function createGrantsService({ db, cipher }: Pick<Deps, 'db' | 'cipher'>)
         orderBy: { createdAt: 'desc' },
         take: 500,
       });
+      const needle = q.q?.toLowerCase().replace(/[\s-]/g, '');
+      const grants = needle
+        ? all.filter(
+            (g) =>
+              g.pet.name.toLowerCase().includes(needle) ||
+              g.pet.microchipNumber?.includes(needle) ||
+              g.pet.owner?.phoneE164?.replace(/[\s-]/g, '').includes(needle.replace(/^0/, '')),
+          )
+        : all;
       await writeAudit(db, ctx, {
         actorRole: staff.some((s) => s.role === 'VET') ? 'VET' : 'CLINIC_STAFF',
         action: 'LIST',
         outcome: 'ALLOWED',
         resourceType: 'PATIENT_LIST',
         clinicId,
-        reason: `${grants.length} patients`,
+        reason: `${grants.length} patients${needle ? ' (search)' : ''}`,
       });
-      return grants.map((g) => ({
-        petId: g.pet.id,
-        name: g.pet.name,
-        species: g.pet.species,
-        breed: g.pet.breed,
-        dateOfBirth: g.pet.dateOfBirth?.toISOString().slice(0, 10) ?? null,
-        microchipNumber: g.pet.microchipNumber,
-        owner: g.pet.owner
-          ? { firstName: g.pet.owner.firstName, lastName: g.pet.owner.lastName, phone: g.pet.owner.phoneE164 }
-          : null,
-        organization: g.pet.organization
-          ? { name: g.pet.organization.name as LocalizedText, phone: g.pet.organization.phoneE164 }
-          : null,
-        grant: {
-          id: g.id,
-          canWrite: g.canWrite,
-          expiresAt: g.expiresAt?.toISOString() ?? null,
-          createdAt: g.createdAt.toISOString(),
-        },
-      }));
+      const stats = await patientStats(
+        db,
+        clinicId,
+        grants.map((g) => g.pet.id),
+      );
+      const items = grants.map((g) => {
+        const s = stats.get(g.pet.id)!;
+        return {
+          petId: g.pet.id,
+          name: g.pet.name,
+          species: g.pet.species,
+          breed: g.pet.breed,
+          dateOfBirth: g.pet.dateOfBirth?.toISOString().slice(0, 10) ?? null,
+          microchipNumber: g.pet.microchipNumber,
+          owner: g.pet.owner
+            ? {
+                firstName: g.pet.owner.firstName,
+                lastName: g.pet.owner.lastName,
+                phone: g.pet.owner.phoneE164,
+                email: g.pet.owner.email,
+              }
+            : null,
+          organization: g.pet.organization
+            ? { name: g.pet.organization.name as LocalizedText, phone: g.pet.organization.phoneE164 }
+            : null,
+          grant: {
+            id: g.id,
+            canWrite: g.canWrite,
+            expiresAt: g.expiresAt?.toISOString() ?? null,
+            createdAt: g.createdAt.toISOString(),
+          },
+          lastVisitAt: s.lastVisitAt?.toISOString() ?? null,
+          nextVaccineDueAt: s.nextVaccineDueAt?.toISOString() ?? null,
+          openTasks: s.openTasks,
+          balanceDueAgorot: s.balanceDueAgorot,
+        };
+      });
+      // Nulls sort last for the date orders.
+      const time = (v: string | null, missing: number) => (v ? new Date(v).getTime() : missing);
+      if (q.sort === 'name') items.sort((a, b) => a.name.localeCompare(b.name, 'he'));
+      else if (q.sort === 'lastVisit') items.sort((a, b) => time(b.lastVisitAt, -1) - time(a.lastVisitAt, -1));
+      else if (q.sort === 'due')
+        items.sort((a, b) => time(a.nextVaccineDueAt, Infinity) - time(b.nextVaccineDueAt, Infinity));
+      return items;
     },
   };
 }

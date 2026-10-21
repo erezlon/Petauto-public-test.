@@ -12,6 +12,7 @@ import { newId } from '../../lib/ids.js';
 export const NOTIFICATION_TYPES = [
   'EMERGENCY_ACCESS', // a vet opened the pet's records in an emergency
   'VISIT_RECORDED', // a clinic added a visit to the pet's history
+  'TRIAGE_RECORDED', // a vet consulted the triage assistant about the pet
   'REWARD_CLAIM_RECEIVED',
   'REWARD_CLAIM_ACCEPTED',
   'REWARD_RELEASED',
@@ -21,6 +22,11 @@ export const NOTIFICATION_TYPES = [
   'REWARD_PAYOUT_EXPIRED', // ...and was refunded to the owner after the deadline
   'SPONSORSHIP_STARTED',
   'PET_ADOPTED',
+  'TASK_ASSIGNED', // a clinic colleague assigned a task to the user
+  'VACCINE_RECALL', // the clinic reminds the owner a vaccine is due
+  'INVOICE_ISSUED', // the clinic issued an invoice to the owner
+  'INVOICE_PAID', // ...and it was paid (online or at the desk)
+  'INVOICE_REMINDER', // an issued invoice is past its due date
 ] as const;
 export type NotificationType = (typeof NOTIFICATION_TYPES)[number];
 
@@ -49,6 +55,12 @@ const SAFE_KEYS = new Set([
   'currency',
   'organizationName',
   'expiresAt',
+  'invoiceId',
+  'totalAgorot',
+  'taskId',
+  'title',
+  'vaccineCode',
+  'nextDueAt',
 ]);
 
 /** Sends an in-app notification (and e-mail for important types). Never throws: delivery is best-effort. */
