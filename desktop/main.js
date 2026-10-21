@@ -278,7 +278,14 @@ function buildMenu() {
     submenu: [
       { label: 'Server address…', accelerator: 'CmdOrCtrl+,', click: openServerDialog },
       { type: 'separator' },
-      { label: 'Reload', accelerator: 'CmdOrCtrl+R', click: () => { stopRetry(); loadApp(); } },
+      {
+        label: 'Reload',
+        accelerator: 'CmdOrCtrl+R',
+        click: () => {
+          stopRetry();
+          loadApp();
+        },
+      },
       { type: 'separator' },
       { role: 'zoomIn' },
       { role: 'zoomOut' },
@@ -305,11 +312,7 @@ function buildMenu() {
 
   const viewMenu = {
     label: 'View',
-    submenu: [
-      { role: 'togglefullscreen' },
-      { type: 'separator' },
-      { role: 'toggleDevTools' },
-    ],
+    submenu: [{ role: 'togglefullscreen' }, { type: 'separator' }, { role: 'toggleDevTools' }],
   };
 
   const helpMenu = {
@@ -335,18 +338,20 @@ function buildMenu() {
 
   const template = [
     ...(isMac
-      ? [{
-          label: app.name,
-          submenu: [
-            { role: 'about' },
-            { type: 'separator' },
-            { role: 'hide' },
-            { role: 'hideOthers' },
-            { role: 'unhide' },
-            { type: 'separator' },
-            { role: 'quit' },
-          ],
-        }]
+      ? [
+          {
+            label: app.name,
+            submenu: [
+              { role: 'about' },
+              { type: 'separator' },
+              { role: 'hide' },
+              { role: 'hideOthers' },
+              { role: 'unhide' },
+              { type: 'separator' },
+              { role: 'quit' },
+            ],
+          },
+        ]
       : []),
     fileMenu,
     editMenu,

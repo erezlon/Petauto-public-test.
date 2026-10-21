@@ -4,7 +4,11 @@
 import { readdirSync, readFileSync } from 'node:fs';
 
 const en = JSON.parse(readFileSync('i18n/en.source.json', 'utf8'));
-const holes = (s) => [...s.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort().join(',');
+const holes = (s) =>
+  [...s.matchAll(/\{(\w+)\}/g)]
+    .map((m) => m[1])
+    .sort()
+    .join(',');
 const only = process.argv.slice(2);
 let bad = 0;
 for (const file of readdirSync('src/locales').filter((f) => f.endsWith('.json'))) {
