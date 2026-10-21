@@ -4,6 +4,7 @@ import { api, type NearbyClinic, type WorldPlace } from '../api';
 import { useApp } from '../ctx';
 import type { Strings, TextKey } from '../i18n';
 import { Icon } from '../icons';
+import { Disclaimer } from './Legal';
 import { Empty, ErrorBox, Loading } from '../ui';
 
 export interface Place {
@@ -267,6 +268,9 @@ export function Emergency() {
         <Icon name="alert" size={28} />
         <p>{t.emergencyText}</p>
       </div>
+      <Disclaimer doc="medical" tone="neutral">
+        {t.emergencyNotice}
+      </Disclaimer>
       <ClinicList openNow />
     </div>
   );

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'rea
 import { api, type AiMessage, type Insights, type Lifestyle, type Pet } from '../api';
 import { useApp } from '../ctx';
 import { Icon } from '../icons';
+import { Disclaimer } from './Legal';
 import { fmt } from '../i18nExtra';
 import { Empty, ErrorBox, Field, Loading, PetAvatar, SectionTitle, useAction, useLoad } from '../ui';
 
@@ -97,7 +98,9 @@ export function Assistant({ pet }: { pet: Pet }) {
             <Icon name="lock" size={18} /> {t.aiConsentTitle}
           </h3>
           <p className="small">{t.aiConsentText}</p>
-          <p className="muted small">{t.assistantDisclaimer}</p>
+          <Disclaimer doc="ai" tone="ai" icon="sparkle">
+            {t.assistantDisclaimer}
+          </Disclaimer>
           <ErrorBox error={action.error} />
           <button className="btn primary block" disabled={action.busy} onClick={() => void consent()}>
             {t.aiConsentAgree}
@@ -110,9 +113,9 @@ export function Assistant({ pet }: { pet: Pet }) {
     <div className="chat with-bottom-bar ai">
       <div className="pad ai-scroll">
         {intro}
-        <p className="disclaimer tiny">
-          <Icon name="alert" size={14} /> {t.assistantDisclaimer}
-        </p>
+        <Disclaimer doc="ai" tone="ai" icon="sparkle">
+          {t.assistantDisclaimer}
+        </Disclaimer>
 
         <SectionTitle
           action={

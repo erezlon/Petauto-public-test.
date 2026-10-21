@@ -28,6 +28,7 @@ import { CountryCurrency } from './Country';
 import { remindersChanged, remindersEnabled, remindersSupported, setRemindersEnabled } from '../reminders';
 import { LocalNotifications } from '@capacitor/local-notifications';
 import { LanguagePicker, TranslationNote } from './Language';
+import { About, LegalRows } from './Legal';
 import { Orders } from './Store';
 import { Trainers } from './Trainers';
 
@@ -118,14 +119,19 @@ export function More() {
         />
       </div>
 
+      <SectionTitle>{t.legalAndPrivacy}</SectionTitle>
+      <div className="card list-card menu">
+        <LegalRows only={['terms', 'privacy', 'medical', 'community', 'ai']} />
+        <Row icon="server" title={t.about} onClick={() => push({ title: t.about, render: () => <About /> })} />
+      </div>
+
       <div className="card list-card menu">
         <Row icon="logout" title={t.logout} tone="danger" onClick={logout} />
       </div>
       <p className="muted tiny center">
-        {config.pilot && <span className="pill brand-soft">{t.pilotBadge}</span>} {t.server}:{' '}
-        <span dir="ltr">{server}</span> · {t.version} {__APP_VERSION__}
+        {config.pilot && <span className="pill brand-soft">{t.pilotBadge}</span>} PetAuto {__APP_VERSION__} ·{' '}
+        <span dir="ltr">{server.replace(/^https?:\/\//, '')}</span>
       </p>
-      <p className="muted tiny center">{t.demoNote}</p>
       <TranslationNote />
     </div>
   );

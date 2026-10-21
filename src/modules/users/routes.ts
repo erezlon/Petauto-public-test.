@@ -17,9 +17,12 @@ import {
   VetReviewBody,
 } from './schemas.js';
 import { createUsersService } from './service.js';
+import { AdminDashboardSchema } from '../crm/schemas.js';
+import { createCrmService } from '../crm/service.js';
 
 export function registerUserRoutes(api: ApiRouter, deps: Deps) {
   const users = createUsersService(deps);
+  const crm = createCrmService(deps);
   const UserIdParams = z.object({ userId: z.uuid() });
 
   api.route({
@@ -83,6 +86,17 @@ export function registerUserRoutes(api: ApiRouter, deps: Deps) {
     response: VetProfileSchema,
     errors: [409],
     handler: ({ actor, body }) => users.submitVetProfile(actor.id, body),
+  });
+
+  api.route({
+    method: 'get',
+    path: '/v1/admin/dashboard',
+    tags: ['admin'],
+    summary: 'Platform counts for the admin home screen',
+    auth: 'admin',
+    status: 200,
+    response: AdminDashboardSchema,
+    handler: ({ actor }) => crm.adminDashboard(actor),
   });
 
   api.route({

@@ -17,11 +17,15 @@ export function registerAppConfigRoutes(api: ApiRouter, deps: Deps, features: Fe
       .object({
         pilot: z.boolean().meta({ description: 'Clinic pilot: only the health file and what supports it' }),
         features: z.object({ store: z.boolean(), plans: z.boolean(), ai: z.boolean() }),
+        policies: z
+          .object({ terms: z.string(), privacy: z.string() })
+          .meta({ description: 'Current versions; the app asks users on older ones to accept again' }),
       })
       .meta({ id: 'AppConfig' }),
     handler: async () => ({
       pilot: deps.config.PILOT_MODE,
       features: { ...features, ai: features.ai && !!deps.ai },
+      policies: { terms: deps.config.TERMS_VERSION, privacy: deps.config.PRIVACY_POLICY_VERSION },
     }),
   });
 }

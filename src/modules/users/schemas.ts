@@ -75,8 +75,12 @@ export const ConsentSchema = z
 
 export const ConsentUpdateBody = z
   .object({
-    type: z.enum(['MEDICAL_DATA_PROCESSING', 'MARKETING', 'AI_ASSISTANT']),
+    type: ConsentTypeSchema,
     granted: z.boolean(),
+  })
+  .refine((b) => b.granted || (b.type !== 'TERMS_OF_SERVICE' && b.type !== 'PRIVACY_POLICY'), {
+    message: 'The terms and the privacy policy can only be accepted; delete the account to withdraw',
+    path: ['granted'],
   })
   .meta({
     id: 'ConsentUpdate',

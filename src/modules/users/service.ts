@@ -92,18 +92,14 @@ export function createUsersService({ db, config }: Deps) {
       }));
     },
 
-    async recordConsent(
-      userId: string,
-      type: 'MEDICAL_DATA_PROCESSING' | 'MARKETING' | 'AI_ASSISTANT',
-      granted: boolean,
-    ) {
+    async recordConsent(userId: string, type: ConsentType, granted: boolean) {
       const row = await db.consent.create({
         data: {
           id: newId(),
           userId,
           type,
           granted,
-          version: config.PRIVACY_POLICY_VERSION,
+          version: type === 'TERMS_OF_SERVICE' ? config.TERMS_VERSION : config.PRIVACY_POLICY_VERSION,
         },
       });
       if (type === 'MEDICAL_DATA_PROCESSING' && !granted) {

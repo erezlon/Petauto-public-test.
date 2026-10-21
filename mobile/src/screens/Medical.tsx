@@ -3,6 +3,7 @@ import { api, type Pet, type Vaccination, type Visit } from '../api';
 import { useApp } from '../ctx';
 import { pick } from '../i18n';
 import { Icon } from '../icons';
+import { Disclaimer } from './Legal';
 import {
   ageText,
   Empty,
@@ -88,6 +89,9 @@ export function Medical() {
           <Icon name="scale" size={20} /> {t.care}
         </button>
       </div>
+      <Disclaimer doc="medical" tone="neutral" icon="alert">
+        {t.healthFileNotice}
+      </Disclaimer>
       <Segmented
         value={section}
         onChange={setSection}

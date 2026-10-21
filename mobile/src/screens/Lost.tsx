@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { api, type LostReport } from '../api';
 import { useApp } from '../ctx';
 import { Icon } from '../icons';
+import { Disclaimer } from './Legal';
 import {
   Empty,
   ErrorBox,
@@ -30,6 +31,9 @@ export function Lost({ embedded = false }: { embedded?: boolean }) {
   ];
   return (
     <div className={embedded ? '' : 'pad'}>
+      <Disclaimer doc="medical" tone="neutral" icon="eye">
+        {t.lostPublicNotice}
+      </Disclaimer>
       {embedded ? (
         <div className="chips">
           {options.map((o) => (

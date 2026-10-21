@@ -25,6 +25,8 @@ import { More } from './screens/More';
 import { Store } from './screens/Store';
 import { ClinicHome } from './screens/Clinic';
 import { AdminTab, ClinicMore, StaffWelcome, TeamTab } from './screens/ClinicApp';
+import { PolicyGate } from './screens/Legal';
+import { Logo } from './Logo';
 
 const TABS: { id: Tab; icon: IconName }[] = [
   { id: 'home', icon: 'home' },
@@ -46,6 +48,7 @@ const CLINIC_TABS: { id: Tab; icon: IconName }[] = [
 async function detectVariant(): Promise<Variant> {
   const q = new URLSearchParams(window.location.search).get('variant');
   if (q === 'clinic' || q === 'owner') return q;
+  if (/^\/clinic(\/|$)/.test(window.location.pathname)) return 'clinic'; // web app served by the API
   try {
     return (await CapApp.getInfo()).id.endsWith('.clinic') ? 'clinic' : 'owner';
   } catch {
@@ -70,6 +73,8 @@ export function App() {
   const [waking, setWaking] = useState(false);
   const [variant, setVariant] = useState<Variant>('owner');
   const [resumed, setResumed] = useState(0);
+  // Documents the user still has to accept (a newer terms or privacy version).
+  const [policyNeed, setPolicyNeed] = useState<('TERMS_OF_SERVICE' | 'PRIVACY_POLICY')[]>([]);
   const scrollRef = useRef<HTMLElement>(null);
 
   // Loads the language's strings first (one small file for machine-translated ones).
@@ -114,12 +119,25 @@ export function App() {
   useEffect(() => {
     if (!loggedIn) return;
     void api.me().then(setMe, () => {});
+    // Older servers don't report policy versions: nothing to re-accept there.
+    void api.consents().then(
+      (list) => {
+        const p = config.policies;
+        if (!p) return;
+        const current = (type: string) => list.find((c) => c.type === type && c.granted)?.version;
+        const need: ('TERMS_OF_SERVICE' | 'PRIVACY_POLICY')[] = [];
+        if (current('TERMS_OF_SERVICE') !== p.terms) need.push('TERMS_OF_SERVICE');
+        if (current('PRIVACY_POLICY') !== p.privacy) need.push('PRIVACY_POLICY');
+        setPolicyNeed(need);
+      },
+      () => {},
+    );
     void reloadPets().catch(() => {});
     void api.myClinics().then(setClinics, () => setClinics([]));
     refreshUnread();
     const id = setInterval(refreshUnread, UNREAD_POLL_MS);
     return () => clearInterval(id);
-  }, [loggedIn, reloadPets, refreshUnread]);
+  }, [loggedIn, reloadPets, refreshUnread, config.policies]);
 
   // Prices get an estimate in the user's currency when it isn't shekels.
   const [, setFxVersion] = useState(0);
@@ -294,39 +312,47 @@ export function App() {
       )}
       {!loggedIn ? (
         <AuthScreen onLoggedIn={() => setLoggedIn(true)} />
-      ) : page ? (
-        <div className="shell">
-          <header className="appbar">
-            <button className="icon-btn" onClick={state.pop} aria-label={t.back}>
-              <Icon name="back" className="flip-rtl" />
-            </button>
-            <h1>{page.title}</h1>
-          </header>
-          <main className="content page" ref={scrollRef}>
-            <ErrorBoundary resetKey={stack.length}>{page.render()}</ErrorBoundary>
-          </main>
-        </div>
+      ) : policyNeed.length ? (
+        <PolicyGate need={policyNeed} onAccepted={() => setPolicyNeed([])} />
       ) : (
-        <div className="shell">
-          <main className={tab === 'home' ? 'content home' : 'content'} ref={scrollRef}>
-            {tab !== 'home' && (
-              <header className="appbar plain">
-                <h1>{tabLabel[tab]}</h1>
+        <div className={`shell${variant === 'clinic' ? ' wide' : ''}${page ? ' paged' : ''}`}>
+          {page ? (
+            <main className="content page" ref={scrollRef}>
+              <header className="appbar">
+                <button className="icon-btn" onClick={state.pop} aria-label={t.back}>
+                  <Icon name="back" className="flip-rtl" />
+                </button>
+                <h1>{page.title}</h1>
               </header>
-            )}
-            <ErrorBoundary resetKey={tab}>
-              {tab === 'home' && <Home />}
-              {tab === 'medical' && <Medical />}
-              {tab === 'community' && <Community />}
-              {tab === 'store' && <Store />}
-              {tab === 'clinic' && clinics.length > 0 && <ClinicHome clinics={clinics} />}
-              {tab === 'more' && (variant === 'clinic' ? <ClinicMore /> : <More />)}
-              {tab === 'team' && <TeamTab />}
-              {tab === 'admin' && <AdminTab />}
-              {tab === 'welcome' && <StaffWelcome />}
-            </ErrorBoundary>
-          </main>
+              <ErrorBoundary resetKey={stack.length}>{page.render()}</ErrorBoundary>
+            </main>
+          ) : (
+            <main className={tab === 'home' ? 'content home' : 'content'} ref={scrollRef}>
+              {tab !== 'home' && (
+                <header className="appbar plain">
+                  <h1>{tabLabel[tab]}</h1>
+                </header>
+              )}
+              <ErrorBoundary resetKey={tab}>
+                {tab === 'home' && <Home />}
+                {tab === 'medical' && <Medical />}
+                {tab === 'community' && <Community />}
+                {tab === 'store' && <Store />}
+                {tab === 'clinic' && clinics.length > 0 && <ClinicHome clinics={clinics} />}
+                {tab === 'more' && (variant === 'clinic' ? <ClinicMore /> : <More />)}
+                {tab === 'team' && <TeamTab />}
+                {tab === 'admin' && <AdminTab />}
+                {tab === 'welcome' && <StaffWelcome />}
+              </ErrorBoundary>
+            </main>
+          )}
           <nav className="tabbar">
+            {variant === 'clinic' && (
+              <div className="rail-brand">
+                <Logo size={30} />
+                <span className="rail-sub">{t.tabClinic}</span>
+              </div>
+            )}
             {visibleTabs.map(({ id, icon }) => {
               const badge =
                 id === 'community' ? unread.messages + unread.groups : id === 'more' ? unread.notifications : 0;
@@ -336,7 +362,7 @@ export function App() {
                     <Icon name={icon} size={24} />
                     {badge > 0 && <span className="tab-badge">{badge > 9 ? '9+' : badge}</span>}
                   </span>
-                  <span>{tabLabel[id]}</span>
+                  <span className="tab-label">{tabLabel[id]}</span>
                 </button>
               );
             })}

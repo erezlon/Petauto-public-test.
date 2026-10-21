@@ -189,6 +189,8 @@ export interface CareReminder {
 export interface AppConfig {
   pilot: boolean;
   features: { store: boolean; plans: boolean; ai: boolean };
+  /** Current document versions; absent on older servers. */
+  policies?: { terms: string; privacy: string };
 }
 export interface MyClinic {
   clinicId: string;
@@ -476,7 +478,10 @@ async function get(key: string) {
 export const settings = {
   get: (key: string) => get(key),
   set: (key: string, value: string) => Preferences.set({ key, value }),
-  server: async () => (await get(KEYS.server)) ?? DEFAULT_SERVER,
+  // Served by the API itself (web app at /app or /clinic): talk to that server.
+  server: async () =>
+    (await get(KEYS.server)) ??
+    (/^\/(app|clinic)(\/|$)/.test(window.location.pathname) ? window.location.origin : DEFAULT_SERVER),
   setServer: (url: string) => Preferences.set({ key: KEYS.server, value: url.trim().replace(/\/+$/, '') }),
   // First launch: the phone's language when the app has it, else Hebrew.
   locale: async () => ((await get(KEYS.locale)) as Locale | null) ?? matchLanguage(navigator.language) ?? 'he',
@@ -809,8 +814,10 @@ export const api = {
   ask: (petId: string, text: string) =>
     request<{ question: AiMessage; answer: AiMessage }>('POST', `/v1/pets/${petId}/assistant/messages`, { text }),
   clearAssistant: (petId: string) => request<void>('DELETE', `/v1/pets/${petId}/assistant`),
-  consents: () => items(request<{ items: { type: string; granted: boolean }[] }>('GET', '/v1/me/consents')),
+  consents: () =>
+    items(request<{ items: { type: string; version: string; granted: boolean }[] }>('GET', '/v1/me/consents')),
   setAiConsent: (granted: boolean) => request<unknown>('POST', '/v1/me/consents', { type: 'AI_ASSISTANT', granted }),
+  setConsent: (type: string, granted: boolean) => request<unknown>('POST', '/v1/me/consents', { type, granted }),
   lifestyle: (petId: string) => request<Lifestyle>('GET', `/v1/pets/${petId}/lifestyle`),
   setLifestyle: (petId: string, l: Lifestyle) => request<Lifestyle>('PUT', `/v1/pets/${petId}/lifestyle`, l),
 

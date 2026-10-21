@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { api } from '../api';
 import { useApp } from '../ctx';
 import { Icon } from '../icons';
+import { Disclaimer } from './Legal';
 import { fmt } from '../i18nExtra';
 import { PlacePicker, startPlace, type Place } from './Clinics';
 import { Empty, ErrorBox, Initials, Loading, money, useLoad } from '../ui';
@@ -22,6 +23,9 @@ export function Trainers() {
     <div className="pad">
       <PlacePicker value={place?.key ?? null} onPick={setPlace} />
       {!place && <p className="muted small">{t.choosePlace}</p>}
+      <Disclaimer doc="terms" tone="neutral" icon="eye">
+        {t.trainersNotice}
+      </Disclaimer>
       <div className="chips scroll-x">
         <button className={specialty === null ? 'chip active' : 'chip'} onClick={() => setSpecialty(null)}>
           {t.anySpecialty}

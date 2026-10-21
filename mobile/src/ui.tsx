@@ -257,6 +257,32 @@ export function SectionTitle({ children, action }: { children: ReactNode; action
   );
 }
 
+/** An inline notice: information, a warning, a danger or an AI note, with an optional action. */
+export function Notice({
+  tone = 'info',
+  icon,
+  title,
+  children,
+  action,
+}: {
+  tone?: 'info' | 'warn' | 'danger' | 'neutral' | 'ai';
+  icon?: IconName;
+  title?: string;
+  children: ReactNode;
+  action?: ReactNode;
+}) {
+  return (
+    <div className={`notice ${tone}`} role={tone === 'danger' ? 'alert' : 'note'}>
+      {icon && <Icon name={icon} size={18} />}
+      <span className="notice-body">
+        {title && <strong>{title}</strong>}
+        <span>{children}</span>
+        {action}
+      </span>
+    </div>
+  );
+}
+
 export function Empty({ icon, text }: { icon: IconName; text: string }) {
   return (
     <div className="empty">
