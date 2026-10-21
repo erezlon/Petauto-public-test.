@@ -29,6 +29,7 @@ import { remindersChanged, remindersEnabled, remindersSupported, setRemindersEna
 import { LocalNotifications } from '@capacitor/local-notifications';
 import { LanguagePicker, TranslationNote } from './Language';
 import { About, LegalRows } from './Legal';
+import { MyInvoices } from './Billing';
 import { Orders } from './Store';
 import { Trainers } from './Trainers';
 
@@ -68,6 +69,11 @@ export function More() {
         {on.store && (
           <Row icon="bag" title={t.myOrders} onClick={() => push({ title: t.myOrders, render: () => <Orders /> })} />
         )}
+        <Row
+          icon="receipt"
+          title={t.myInvoices}
+          onClick={() => push({ title: t.myInvoices, render: () => <MyInvoices /> })}
+        />
         <Row
           icon="whistle"
           title={t.trainers}

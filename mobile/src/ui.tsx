@@ -171,10 +171,10 @@ export function PetAvatar({
 
 const MAX_PHOTO_SIDE = 800;
 
-/** Shrinks a picked image to a JPEG of at most 800 px per side (about 100–200 KB). */
-export async function resizeImage(file: Blob): Promise<Blob> {
+/** Shrinks a picked image to a JPEG of at most `maxSide` px per side (800 px is about 100–200 KB). */
+export async function resizeImage(file: Blob, maxSide = MAX_PHOTO_SIDE): Promise<Blob> {
   const bitmap = await createImageBitmap(file);
-  const scale = Math.min(1, MAX_PHOTO_SIDE / Math.max(bitmap.width, bitmap.height));
+  const scale = Math.min(1, maxSide / Math.max(bitmap.width, bitmap.height));
   const canvas = document.createElement('canvas');
   canvas.width = Math.round(bitmap.width * scale);
   canvas.height = Math.round(bitmap.height * scale);
@@ -190,10 +190,14 @@ export function PhotoButton({
   onPicked,
   children,
   className = 'photo-btn',
+  maxSide,
+  multiple = false,
 }: {
   onPicked: (photo: Blob) => void;
   children: ReactNode;
   className?: string;
+  maxSide?: number;
+  multiple?: boolean;
 }) {
   return (
     <label className={className}>
@@ -201,15 +205,37 @@ export function PhotoButton({
       <input
         type="file"
         accept="image/*"
+        multiple={multiple}
         hidden
         onChange={(e) => {
-          const file = e.target.files?.[0];
+          const files = [...(e.target.files ?? [])];
           e.target.value = '';
-          if (file) void resizeImage(file).then(onPicked, (err) => alert(String(err)));
+          for (const file of files) void resizeImage(file, maxSide).then(onPicked, (err) => alert(String(err)));
         }}
       />
     </label>
   );
+}
+
+/** The base64 payload of a blob (no data: prefix). */
+export const blobToBase64 = (blob: Blob) =>
+  new Promise<string>((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(String(r.result).split(',')[1] ?? '');
+    r.onerror = () => reject(r.error);
+    r.readAsDataURL(blob);
+  });
+
+/** True on a desktop-width screen (the clinic app's side-rail layout). */
+export function useWide() {
+  const [wide, setWide] = useState(() => window.matchMedia('(min-width: 900px)').matches);
+  useEffect(() => {
+    const mq = window.matchMedia('(min-width: 900px)');
+    const on = () => setWide(mq.matches);
+    mq.addEventListener('change', on);
+    return () => mq.removeEventListener('change', on);
+  }, []);
+  return wide;
 }
 
 export function Initials({ name }: { name: string }) {

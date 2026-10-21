@@ -1,10 +1,37 @@
-import { useState, type FormEvent } from 'react';
-import { api, ApiError, type ChipLookup, type MyClinic, type NewVisit, type Patient, type VaccineCode } from '../api';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
+import {
+  api,
+  ApiError,
+  type ChipLookup,
+  type ClinicNote,
+  type MyClinic,
+  type NewVisit,
+  type Patient,
+  type VaccineCode,
+} from '../api';
 import { useApp } from '../ctx';
 import { pick } from '../i18n';
 import { Icon } from '../icons';
-import { Empty, ErrorBox, Field, Loading, PetAvatar, SectionTitle, useAction, useLoad } from '../ui';
+import { fmt } from '../i18nExtra';
+import {
+  Empty,
+  ErrorBox,
+  Field,
+  formatDate,
+  formatDateTime,
+  Loading,
+  money,
+  PetAvatar,
+  SectionTitle,
+  Segmented,
+  useAction,
+  useLoad,
+  useWide,
+} from '../ui';
 import { VisitCard } from './Medical';
+import { ClinicPicker, NewTaskForm, startClinic, TaskList } from './Dashboard';
+import { TriageForm, TriageList, TriageView } from './Triage';
+import { InvoiceList } from './Billing';
 
 const VACCINE_CODES: VaccineCode[] = [
   'RABIES',
@@ -17,8 +44,12 @@ const VACCINE_CODES: VaccineCode[] = [
   'MYXOMATOSIS',
   'OTHER',
 ];
-// Remembered while the app runs, for staff who work at more than one clinic.
-let lastClinicId: string | null = null;
+/** The usual vaccines per species, offered as one-tap chips when recording a visit. */
+const QUICK_VACCINES: Partial<Record<Patient['species'], VaccineCode[]>> = {
+  DOG: ['RABIES', 'DHPP', 'LEPTO', 'BORDETELLA'],
+  CAT: ['FVRCP', 'FELV', 'RABIES'],
+  RABBIT: ['RHDV', 'MYXOMATOSIS'],
+};
 
 const digits = (s: string) => s.replace(/\D/g, '');
 const localNow = () => {
@@ -27,91 +58,172 @@ const localNow = () => {
   return d.toISOString().slice(0, 16); // value for <input type="datetime-local">
 };
 const inOneYear = () => new Date(Date.now() + 365 * 86_400_000).toISOString().slice(0, 10);
+const today = () => new Date().toISOString().slice(0, 10);
+const ils = (agorot: number) => ({ amountAgorot: agorot, currency: 'ILS' as const });
 
-/** The clinic tab: the clinic's patients, a microchip lookup, and each patient's file. */
+type Sort = 'name' | 'lastVisit' | 'due';
+
+/** The Patients tab: search, a microchip lookup, and each patient's file (beside the list on wide screens). */
 export function ClinicHome({ clinics }: { clinics: MyClinic[] }) {
   const { t, locale, push } = useApp();
-  const [clinicId, setClinicId] = useState(
-    clinics.find((c) => c.clinicId === lastClinicId)?.clinicId ?? clinics[0]!.clinicId,
-  );
+  const wide = useWide();
+  const [clinicId, setClinicId] = useState(() => startClinic(clinics));
   const [q, setQ] = useState('');
+  const [sort, setSort] = useState<Sort>('name');
+  const [selected, setSelected] = useState<string | null>(null);
   const patients = useLoad(() => api.patients(clinicId), [clinicId]);
-  const pickClinic = (id: string) => {
-    lastClinicId = id;
-    setClinicId(id);
-  };
+  const searchRef = useRef<HTMLInputElement>(null);
+
+  // On a desktop the search box is the first thing a receptionist needs.
+  useEffect(() => {
+    if (wide) searchRef.current?.focus();
+  }, [wide, clinicId]);
 
   const needle = q.trim().toLocaleLowerCase();
   const num = digits(q);
-  const shown = patients.data?.filter(
-    (p) =>
-      !needle ||
-      p.name.toLocaleLowerCase().includes(needle) ||
-      (num.length >= 3 && (p.microchipNumber?.includes(num) || digits(p.owner?.phone ?? '').includes(num))) ||
-      `${p.owner?.firstName ?? ''} ${p.owner?.lastName ?? ''}`.toLocaleLowerCase().includes(needle),
-  );
-  const open = (p: Patient) =>
-    push({ title: p.name, render: () => <PatientFile clinicId={clinicId} patient={p} onChanged={patients.reload} /> });
+  const shown = (patients.data ?? [])
+    .filter(
+      (p) =>
+        !needle ||
+        p.name.toLocaleLowerCase().includes(needle) ||
+        (num.length >= 3 && (p.microchipNumber?.includes(num) || digits(p.owner?.phone ?? '').includes(num))) ||
+        `${p.owner?.firstName ?? ''} ${p.owner?.lastName ?? ''}`.toLocaleLowerCase().includes(needle),
+    )
+    .sort((a, b) =>
+      sort === 'name'
+        ? a.name.localeCompare(b.name, locale)
+        : sort === 'lastVisit'
+          ? (b.lastVisitAt ?? '').localeCompare(a.lastVisitAt ?? '')
+          : (a.nextVaccineDueAt ?? '9999').localeCompare(b.nextVaccineDueAt ?? '9999'),
+    );
+  const open = (p: Patient) => {
+    if (wide) setSelected(p.petId);
+    else
+      push({
+        title: p.name,
+        render: () => <PatientFile clinicId={clinicId} patient={p} onChanged={patients.reload} />,
+      });
+  };
+  const current = shown.find((p) => p.petId === selected) ?? patients.data?.find((p) => p.petId === selected);
+  const now = today();
 
-  return (
-    <div className="pad">
-      {clinics.length > 1 ? (
-        <div className="chips scroll-x">
-          {clinics.map((c) => (
-            <button
-              key={c.clinicId}
-              className={c.clinicId === clinicId ? 'chip active' : 'chip'}
-              onClick={() => pickClinic(c.clinicId)}
-            >
-              <Icon name="hospital" size={16} /> {pick(c.name, locale)}
-            </button>
-          ))}
-        </div>
-      ) : (
-        <p className="clinic-name">
-          <Icon name="hospital" size={18} /> {pick(clinics[0]!.name, locale)}
-        </p>
-      )}
-
+  const list = (
+    <div className="split-side">
+      <ClinicPicker
+        clinics={clinics}
+        value={clinicId}
+        onChange={(id) => {
+          setClinicId(id);
+          setSelected(null);
+        }}
+      />
       <ChipSearch clinicId={clinicId} patients={patients.data ?? []} onOpen={open} />
-
-      <SectionTitle>
+      <SectionTitle
+        action={
+          <select
+            className="sort-select"
+            value={sort}
+            onChange={(e) => setSort(e.target.value as Sort)}
+            aria-label={t.sortBy}
+          >
+            {(['name', 'lastVisit', 'due'] as Sort[]).map((s) => (
+              <option key={s} value={s}>
+                {t.sortOptions[s]}
+              </option>
+            ))}
+          </select>
+        }
+      >
         {t.clinicPatients}
         {patients.data ? ` (${patients.data.length})` : ''}
       </SectionTitle>
       <input
+        ref={searchRef}
         className="search-input"
         type="search"
         dir="auto"
         placeholder={t.searchPatients}
         value={q}
         onChange={(e) => setQ(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' && shown[0]) open(shown[0]);
+        }}
       />
       {patients.loading && !patients.data && <Loading />}
       <ErrorBox error={patients.error} onRetry={patients.reload} />
       {patients.data?.length === 0 && <Empty icon="paw" text={t.noPatients} />}
-      {!!shown?.length && (
+      {!!shown.length && (
         <div className="card list-card">
-          {shown.map((p) => (
-            <button key={p.petId} className="chat-row" onClick={() => open(p)}>
-              <PetAvatar species={p.species} size="sm" />
-              <span className="row-text">
-                <span className="chat-row-top">
-                  <strong dir="auto">{p.name}</strong>
-                  {!p.grant.canWrite && <span className="pill">{t.readOnly}</span>}
+          {shown.map((p) => {
+            const due = p.nextVaccineDueAt?.slice(0, 10);
+            return (
+              <button
+                key={p.petId}
+                className={`chat-row${p.petId === selected && wide ? ' selected' : ''}`}
+                onClick={() => open(p)}
+              >
+                <PetAvatar species={p.species} size="sm" />
+                <span className="row-text">
+                  <span className="chat-row-top">
+                    <strong dir="auto">{p.name}</strong>
+                    {!p.grant.canWrite && <span className="pill">{t.readOnly}</span>}
+                  </span>
+                  <span className="muted small" dir="auto">
+                    {t[p.species]}
+                    {p.breed ? ` · ${p.breed}` : ''}
+                    {p.owner ? ` · ${p.owner.firstName} ${p.owner.lastName}` : ''}
+                    {p.organization ? ` · ${pick(p.organization.name, locale)}` : ''}
+                  </span>
+                  <span className="patient-meta">
+                    {p.lastVisitAt && (
+                      <span>
+                        {t.lastVisit}: {formatDate(p.lastVisitAt, locale)}
+                      </span>
+                    )}
+                    {due && (
+                      <span className={due < now ? 'late' : 'due'}>
+                        {t.nextDueShort}: {formatDate(due, locale)}
+                      </span>
+                    )}
+                    {!!p.openTasks && (
+                      <span>
+                        {t.openTasks}: {p.openTasks}
+                      </span>
+                    )}
+                    {!!p.balanceDueAgorot && (
+                      <span className="balance">
+                        {t.balanceDue}: {money(ils(p.balanceDueAgorot), locale)}
+                      </span>
+                    )}
+                  </span>
                 </span>
-                <span className="muted small" dir="auto">
-                  {t[p.species]}
-                  {p.breed ? ` · ${p.breed}` : ''}
-                  {p.owner ? ` · ${p.owner.firstName} ${p.owner.lastName}` : ''}
-                  {p.organization ? ` · ${pick(p.organization.name, locale)}` : ''}
-                </span>
-              </span>
-              <Icon name="chevron" size={18} className="chev flip-rtl" />
-            </button>
-          ))}
+                <Icon name="chevron" size={18} className="chev flip-rtl" />
+              </button>
+            );
+          })}
         </div>
       )}
+    </div>
+  );
+
+  if (!wide) return <div className="pad">{list}</div>;
+  return (
+    <div className="pad">
+      <div className="split">
+        {list}
+        <div className="split-main">
+          {current ? (
+            <PatientFile key={current.petId} clinicId={clinicId} patient={current} onChanged={patients.reload} />
+          ) : (
+            <div className="split-empty">
+              <span>
+                <Icon name="paw" size={32} />
+                <p>{t.openInNewPane}</p>
+              </span>
+            </div>
+          )}
+        </div>
+      </div>
     </div>
   );
 }
@@ -176,7 +288,10 @@ function ChipSearch({
   );
 }
 
-function PatientFile({
+type FileSection = 'visits' | 'notes' | 'tasks' | 'triage' | 'billing';
+
+/** One patient: owner contact, the actions a vet needs, and the file's sections. */
+export function PatientFile({
   clinicId,
   patient: p,
   onChanged,
@@ -185,17 +300,48 @@ function PatientFile({
   patient: Patient;
   onChanged: () => void;
 }) {
-  const { t, locale, push, clinics } = useApp();
-  // Only vets record visits; clinic admins see the file.
+  const { t, locale, push, clinics, config } = useApp();
+  const [section, setSection] = useState<FileSection>('visits');
+  // Only vets record visits and run triage; clinic admins see the file.
   const isVet = clinics.some((c) => c.clinicId === clinicId && c.roles.includes('VET'));
+  const canRecord = p.grant.canWrite && isVet;
   const visits = useLoad(() => api.clinicVisits(p.petId, clinicId), [p.petId, clinicId]);
   const contact = p.owner
-    ? { name: `${p.owner.firstName} ${p.owner.lastName}`, phone: p.owner.phone }
+    ? { name: `${p.owner.firstName} ${p.owner.lastName}`, phone: p.owner.phone, email: p.owner.email }
     : p.organization
-      ? { name: pick(p.organization.name, locale), phone: p.organization.phone }
+      ? { name: pick(p.organization.name, locale), phone: p.organization.phone, email: undefined }
       : null;
+  const openVisitForm = () =>
+    push({
+      title: `${t.recordVisit} · ${p.name}`,
+      render: () => (
+        <RecordVisit
+          clinicId={clinicId}
+          patient={p}
+          onSaved={() => {
+            visits.reload();
+            onChanged();
+          }}
+        />
+      ),
+    });
+  const openTriage = () =>
+    push({
+      title: `${t.triageTitle} · ${p.name}`,
+      render: () => (
+        <TriageForm
+          clinicId={clinicId}
+          patient={p}
+          onDone={(note) => {
+            setSection('triage');
+            push({ title: t.triageTitle, render: () => <TriageView note={note} /> });
+          }}
+        />
+      ),
+    });
+
   return (
-    <div className="pad">
+    <div className="pad patient-file">
       <div className="card patient-head">
         <PetAvatar species={p.species} size="lg" />
         <div className="row-text">
@@ -212,51 +358,160 @@ function PatientFile({
           {contact && (
             <span className="small">
               {t.owner}: <span dir="auto">{contact.name}</span>
+              {contact.phone && (
+                <>
+                  {' · '}
+                  <a href={`tel:${contact.phone}`} dir="ltr">
+                    {contact.phone}
+                  </a>
+                </>
+              )}
+              {contact.email && (
+                <>
+                  {' · '}
+                  <a href={`mailto:${contact.email}`} dir="ltr">
+                    {contact.email}
+                  </a>
+                </>
+              )}
             </span>
           )}
         </div>
         {contact?.phone && (
-          <a className="btn small ghost" href={`tel:${contact.phone}`} aria-label={t.call}>
+          <a className="btn small ghost no-print" href={`tel:${contact.phone}`} aria-label={t.call}>
             <Icon name="phone" size={16} />
           </a>
         )}
       </div>
-      {p.grant.canWrite && isVet ? (
-        <button
-          className="btn primary block"
-          onClick={() =>
-            push({
-              title: `${t.recordVisit} · ${p.name}`,
-              render: () => (
-                <RecordVisit
-                  clinicId={clinicId}
-                  patient={p}
-                  onSaved={() => {
-                    visits.reload();
-                    onChanged();
-                  }}
-                />
-              ),
-            })
-          }
-        >
-          <Icon name="plus" size={18} /> {t.recordVisit}
+
+      <div className="file-actions no-print">
+        {canRecord && (
+          <button className="btn primary" onClick={openVisitForm}>
+            <Icon name="plus" size={18} /> {t.recordVisit}
+          </button>
+        )}
+        {canRecord && config.features.ai && (
+          <button className="btn ghost" onClick={openTriage}>
+            <Icon name="sparkle" size={18} /> {t.triageTitle}
+          </button>
+        )}
+        <button className="btn ghost" onClick={() => window.print()}>
+          <Icon name="printer" size={18} /> {t.print}
         </button>
-      ) : (
-        !p.grant.canWrite && <p className="notice small">{t.readOnly}</p>
+      </div>
+      {!p.grant.canWrite && <p className="notice small">{t.readOnly}</p>}
+
+      <Segmented
+        value={section}
+        onChange={setSection}
+        options={[
+          { value: 'visits', label: t.visits },
+          { value: 'notes', label: t.clinicNotes },
+          { value: 'tasks', label: t.tasks },
+          ...(config.features.ai ? [{ value: 'triage' as const, label: t.triageTitle }] : []),
+          { value: 'billing', label: t.invoices },
+        ]}
+      />
+      {section === 'visits' && (
+        <>
+          {visits.loading && !visits.data && <Loading />}
+          <ErrorBox error={visits.error} onRetry={visits.reload} />
+          {visits.data?.length === 0 && <Empty icon="file" text={t.noVisits} />}
+          <ol className="timeline">
+            {visits.data?.map((v) => (
+              <li key={v.id}>
+                <VisitCard visit={v} />
+              </li>
+            ))}
+          </ol>
+        </>
       )}
-      <SectionTitle>{t.visits}</SectionTitle>
-      {visits.loading && !visits.data && <Loading />}
-      <ErrorBox error={visits.error} onRetry={visits.reload} />
-      {visits.data?.length === 0 && <Empty icon="file" text={t.noVisits} />}
-      <ol className="timeline">
-        {visits.data?.map((v) => (
-          <li key={v.id}>
-            <VisitCard visit={v} />
-          </li>
-        ))}
-      </ol>
+      {section === 'notes' && <PatientNotes clinicId={clinicId} petId={p.petId} />}
+      {section === 'tasks' && <PatientTasks clinicId={clinicId} petId={p.petId} />}
+      {section === 'triage' && <TriageList petId={p.petId} clinicId={clinicId} />}
+      {section === 'billing' && <InvoiceList clinicId={clinicId} petId={p.petId} />}
     </div>
+  );
+}
+
+/** The clinic's own notes about a patient: pinned first, with a quick add. */
+function PatientNotes({ clinicId, petId }: { clinicId: string; petId: string }) {
+  const { t, locale } = useApp();
+  const notes = useLoad(() => api.clinicNotes(clinicId, petId), [clinicId, petId]);
+  const [body, setBody] = useState('');
+  const action = useAction();
+  async function add(e: FormEvent) {
+    e.preventDefault();
+    if (await action.run(() => api.addClinicNote(clinicId, petId, body.trim()))) {
+      setBody('');
+      notes.reload();
+    }
+  }
+  const pin = async (n: ClinicNote) => {
+    if (await action.run(() => api.pinClinicNote(clinicId, petId, n.id, !n.pinned))) notes.reload();
+  };
+  const remove = async (n: ClinicNote) => {
+    if (!confirm(`${t.delete}?`)) return;
+    if (await action.run(() => api.deleteClinicNote(clinicId, petId, n.id).then(() => true))) notes.reload();
+  };
+  return (
+    <>
+      <p className="muted small">{t.clinicNotesHint}</p>
+      <form className="card form" onSubmit={add}>
+        <textarea
+          dir="auto"
+          rows={2}
+          maxLength={4000}
+          placeholder={t.addNote}
+          value={body}
+          onChange={(e) => setBody(e.target.value)}
+          onKeyDown={(e) => {
+            if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') e.currentTarget.form?.requestSubmit();
+          }}
+        />
+        <ErrorBox error={action.error} />
+        <button className="btn primary small" disabled={action.busy || !body.trim()}>
+          <Icon name="plus" size={16} /> {t.addNote}
+        </button>
+      </form>
+      {notes.loading && !notes.data && <Loading />}
+      <ErrorBox error={notes.error} onRetry={notes.reload} />
+      {notes.data?.length === 0 && <Empty icon="edit" text={t.noNotes} />}
+      {!!notes.data?.length && (
+        <div className="card list-card">
+          {notes.data.map((n) => (
+            <div key={n.id} className={`note${n.pinned ? ' pinned' : ''}`}>
+              <div className="note-head">
+                <span>
+                  {n.author.firstName} {n.author.lastName} · {formatDateTime(n.createdAt, locale)}
+                </span>
+                <span>
+                  <button className="link tiny" onClick={() => void pin(n)}>
+                    {n.pinned ? t.unpin : t.pin}
+                  </button>{' '}
+                  <button className="link tiny danger-text" onClick={() => void remove(n)}>
+                    {t.delete}
+                  </button>
+                </span>
+              </div>
+              <p dir="auto">{n.body}</p>
+            </div>
+          ))}
+        </div>
+      )}
+    </>
+  );
+}
+
+function PatientTasks({ clinicId, petId }: { clinicId: string; petId: string }) {
+  const tasks = useLoad(() => api.clinicTasks(clinicId, { status: 'OPEN', petId }), [clinicId, petId]);
+  return (
+    <>
+      {tasks.loading && !tasks.data && <Loading />}
+      <ErrorBox error={tasks.error} onRetry={tasks.reload} />
+      {tasks.data && <TaskList clinicId={clinicId} tasks={tasks.data} onChanged={tasks.reload} />}
+      <NewTaskForm clinicId={clinicId} petId={petId} onAdded={tasks.reload} />
+    </>
   );
 }
 
@@ -277,9 +532,12 @@ function RecordVisit({ clinicId, patient: p, onSaved }: { clinicId: string; pati
   const setVaccine = (i: number, patch: Partial<VaccineRow>) =>
     setVaccines(vaccines.map((v, j) => (j === i ? { ...v, ...patch } : v)));
   const defaultCode: VaccineCode = p.species === 'CAT' ? 'FVRCP' : p.species === 'RABBIT' ? 'RHDV' : 'RABIES';
+  const addVaccine = (code: VaccineCode = defaultCode) =>
+    setVaccines((cur) => [...cur, { code, nextDue: inOneYear(), product: '', batch: '' }]);
 
-  async function submit(e: FormEvent) {
-    e.preventDefault();
+  async function submit(e?: FormEvent) {
+    e?.preventDefault();
+    if (action.busy) return;
     // A visit "now" must not be in the future by the time it reaches the server.
     const visitedAt = new Date(Math.min(new Date(when).getTime(), Date.now() - 60_000)).toISOString();
     const kg = Number(form.kg.replace(',', '.'));
@@ -309,87 +567,108 @@ function RecordVisit({ clinicId, patient: p, onSaved }: { clinicId: string; pati
 
   const forbidden = action.error instanceof ApiError && action.error.status === 403;
   return (
-    <form className="pad form" onSubmit={submit}>
-      <Field label={t.visitDate}>
-        <input type="datetime-local" required value={when} max={localNow()} onChange={(e) => setWhen(e.target.value)} />
-      </Field>
-      <Field label={t.reason}>
-        <input dir="auto" maxLength={500} value={form.reason} onChange={set('reason')} />
-      </Field>
-      <Field label={t.diagnosis}>
-        <textarea dir="auto" rows={2} maxLength={5000} value={form.diagnosis} onChange={set('diagnosis')} />
-      </Field>
-      <Field label={t.treatment}>
-        <textarea dir="auto" rows={2} maxLength={5000} value={form.treatment} onChange={set('treatment')} />
-      </Field>
-      <Field label={t.notes}>
-        <textarea dir="auto" rows={2} maxLength={10000} value={form.notes} onChange={set('notes')} />
-      </Field>
-      <Field label={t.weightKg}>
-        <input
-          inputMode="decimal"
-          dir="ltr"
-          value={form.kg}
-          onChange={(e) => setForm({ ...form, kg: e.target.value.replace(/[^\d.,]/g, '') })}
-        />
-      </Field>
-
-      <SectionTitle>{t.vaccinations}</SectionTitle>
-      {vaccines.map((v, i) => (
-        <div key={i} className="card vaccine-input">
-          <div className="vaccine-input-top">
-            <select value={v.code} onChange={(e) => setVaccine(i, { code: e.target.value as VaccineCode })}>
-              {VACCINE_CODES.map((c) => (
-                <option key={c} value={c}>
-                  {t.vaccineCodes[c]}
-                </option>
-              ))}
-            </select>
-            <button
-              type="button"
-              className="icon-btn"
-              onClick={() => setVaccines(vaccines.filter((_, j) => j !== i))}
-              aria-label={t.delete}
-            >
-              <Icon name="trash" size={18} />
-            </button>
-          </div>
-          <Field label={t.nextDue}>
-            <input type="date" value={v.nextDue} onChange={(e) => setVaccine(i, { nextDue: e.target.value })} />
+    <form
+      className="pad form"
+      onSubmit={submit}
+      onKeyDown={(e) => {
+        if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') void submit();
+      }}
+    >
+      <div className="wide-grid">
+        <div className="form">
+          <Field label={t.visitDate}>
+            <input
+              type="datetime-local"
+              required
+              value={when}
+              max={localNow()}
+              onChange={(e) => setWhen(e.target.value)}
+            />
           </Field>
-          <div className="row2">
-            <Field label={t.productName}>
-              <input
-                dir="auto"
-                maxLength={120}
-                value={v.product}
-                onChange={(e) => setVaccine(i, { product: e.target.value })}
-              />
-            </Field>
-            <Field label={t.batch}>
-              <input
-                dir="ltr"
-                maxLength={60}
-                value={v.batch}
-                onChange={(e) => setVaccine(i, { batch: e.target.value })}
-              />
-            </Field>
-          </div>
+          <Field label={t.reason}>
+            <input dir="auto" maxLength={500} autoFocus value={form.reason} onChange={set('reason')} />
+          </Field>
+          <Field label={t.diagnosis}>
+            <textarea dir="auto" rows={2} maxLength={5000} value={form.diagnosis} onChange={set('diagnosis')} />
+          </Field>
+          <Field label={t.treatment}>
+            <textarea dir="auto" rows={2} maxLength={5000} value={form.treatment} onChange={set('treatment')} />
+          </Field>
+          <Field label={t.notes}>
+            <textarea dir="auto" rows={2} maxLength={10000} value={form.notes} onChange={set('notes')} />
+          </Field>
+          <Field label={t.weightKg}>
+            <input
+              inputMode="decimal"
+              dir="ltr"
+              value={form.kg}
+              onChange={(e) => setForm({ ...form, kg: e.target.value.replace(/[^\d.,]/g, '') })}
+            />
+          </Field>
         </div>
-      ))}
-      <button
-        type="button"
-        className="btn ghost block"
-        onClick={() => setVaccines([...vaccines, { code: defaultCode, nextDue: inOneYear(), product: '', batch: '' }])}
-      >
-        <Icon name="syringe" size={18} /> {t.addVaccine}
-      </button>
+        <div className="form">
+          <SectionTitle>{t.vaccinations}</SectionTitle>
+          <div className="chips">
+            {(QUICK_VACCINES[p.species] ?? ['RABIES']).map((c) => (
+              <button type="button" key={c} className="chip" onClick={() => addVaccine(c)}>
+                <Icon name="plus" size={14} /> {t.vaccineCodes[c]}
+              </button>
+            ))}
+          </div>
+          {vaccines.map((v, i) => (
+            <div key={i} className="card vaccine-input">
+              <div className="vaccine-input-top">
+                <select value={v.code} onChange={(e) => setVaccine(i, { code: e.target.value as VaccineCode })}>
+                  {VACCINE_CODES.map((c) => (
+                    <option key={c} value={c}>
+                      {t.vaccineCodes[c]}
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  className="icon-btn"
+                  onClick={() => setVaccines(vaccines.filter((_, j) => j !== i))}
+                  aria-label={t.delete}
+                >
+                  <Icon name="trash" size={18} />
+                </button>
+              </div>
+              <Field label={t.nextDue}>
+                <input type="date" value={v.nextDue} onChange={(e) => setVaccine(i, { nextDue: e.target.value })} />
+              </Field>
+              <div className="row2">
+                <Field label={t.productName}>
+                  <input
+                    dir="auto"
+                    maxLength={120}
+                    value={v.product}
+                    onChange={(e) => setVaccine(i, { product: e.target.value })}
+                  />
+                </Field>
+                <Field label={t.batch}>
+                  <input
+                    dir="ltr"
+                    maxLength={60}
+                    value={v.batch}
+                    onChange={(e) => setVaccine(i, { batch: e.target.value })}
+                  />
+                </Field>
+              </div>
+            </div>
+          ))}
+          <button type="button" className="btn ghost block" onClick={() => addVaccine()}>
+            <Icon name="syringe" size={18} /> {t.addVaccine}
+          </button>
+        </div>
+      </div>
 
       {forbidden && <p className="notice small">{t.vetNotVerified}</p>}
       <ErrorBox error={action.error} />
       <button className="btn primary block" disabled={action.busy}>
         {action.busy ? t.loading : t.save}
       </button>
+      <p className="muted tiny center">{t.ctrlEnterHint}</p>
     </form>
   );
 }

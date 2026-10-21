@@ -4,6 +4,7 @@ import { useApp } from '../ctx';
 import { pick } from '../i18n';
 import { Icon } from '../icons';
 import { Disclaimer } from './Legal';
+import { TriageList } from './Triage';
 import {
   ageText,
   Empty,
@@ -169,13 +170,14 @@ function PetSummary({ pet }: { pet: Pet }) {
 }
 
 function VisitsPanel({ pet }: { pet: Pet }) {
-  const { t } = useApp();
+  const { t, config } = useApp();
   const visits = useLoad(() => api.visits(pet.id), [pet.id]);
   if (visits.loading) return <Loading />;
   return (
     <>
       <ErrorBox error={visits.error} onRetry={visits.reload} />
       {visits.data?.length === 0 && <Empty icon="file" text={t.noVisits} />}
+      {config.features.ai && <TriageList petId={pet.id} forOwner />}
       <ol className="timeline">
         {visits.data?.map((v) => (
           <li key={v.id}>

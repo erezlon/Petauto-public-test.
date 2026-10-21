@@ -18,6 +18,8 @@ import { CitySearch, countryName, myLocation, type Place } from './Clinics';
 import { CountryCurrency } from './Country';
 import { LanguagePicker, TranslationNote } from './Language';
 import { VetApply } from './More';
+import { AdminDashboard } from './Dashboard';
+import { About, LegalRows } from './Legal';
 import {
   Empty,
   ErrorBox,
@@ -166,9 +168,9 @@ export function TeamTab() {
   );
 }
 
-type AdminSection = 'vets' | 'clinics' | 'reports';
+type AdminSection = 'overview' | 'vets' | 'clinics' | 'reports';
 // Kept while the app runs, so coming back from a clinic's team returns to Clinics.
-let lastAdminSection: AdminSection = 'vets';
+let lastAdminSection: AdminSection = 'overview';
 
 /** PetAuto's own admin area: vet licences, clinics and their teams, reported posts. */
 export function AdminTab() {
@@ -184,11 +186,13 @@ export function AdminTab() {
         value={section}
         onChange={setSection}
         options={[
+          { value: 'overview', label: t.platformOverview },
           { value: 'vets', label: t.vetApplications },
           { value: 'clinics', label: t.clinicsAdmin },
           { value: 'reports', label: t.reports },
         ]}
       />
+      {section === 'overview' && <AdminDashboard />}
       {section === 'vets' && <VetReview />}
       {section === 'clinics' && <ClinicAdmin />}
       {section === 'reports' && <Reports />}
@@ -485,11 +489,16 @@ export function ClinicMore() {
           onClick={() => push({ title: t.countryAndCurrency, render: () => <CountryCurrency /> })}
         />
       </div>
+      <SectionTitle>{t.legalAndPrivacy}</SectionTitle>
+      <div className="card list-card menu">
+        <LegalRows only={['clinic', 'ai', 'privacy', 'terms']} />
+        <Row icon="server" title={t.about} onClick={() => push({ title: t.about, render: () => <About /> })} />
+      </div>
       <div className="card list-card menu">
         <Row icon="logout" title={t.logout} tone="danger" onClick={logout} />
       </div>
       <p className="muted tiny center">
-        {t.server}: <span dir="ltr">{server}</span> · {t.version} {__APP_VERSION__}
+        PetAuto Clinic {__APP_VERSION__} · <span dir="ltr">{server.replace(/^https?:\/\//, '')}</span>
       </p>
       <p className="muted tiny center">{t.ownerAppNote}</p>
       <TranslationNote />

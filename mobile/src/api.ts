@@ -204,9 +204,14 @@ export interface Patient {
   breed: string | null;
   dateOfBirth: string | null;
   microchipNumber: string | null;
-  owner: { firstName: string; lastName: string; phone: string | null } | null;
+  owner: { firstName: string; lastName: string; phone: string | null; email?: string } | null;
   organization: { name: LocalizedText; phone: string } | null;
   grant: { id: string; canWrite: boolean; expiresAt: string | null; createdAt: string };
+  /** CRM fields; absent on older servers. */
+  lastVisitAt?: string | null;
+  nextVaccineDueAt?: string | null;
+  openTasks?: number;
+  balanceDueAgorot?: number;
 }
 export interface ChipLookup {
   petId: string;
@@ -233,6 +238,172 @@ export interface NewVisit {
     productName?: string;
     batchNumber?: string;
   }[];
+}
+export type TriageUrgency = 'routine' | 'soon' | 'urgent' | 'emergency';
+export interface TriageResult {
+  summary: string;
+  urgency: TriageUrgency;
+  urgencyReason: string;
+  differentials: { name: string; likelihood: 'high' | 'medium' | 'low'; why: string }[];
+  redFlags: string[];
+  suggestedWorkup: string[];
+  questionsToAsk: string[];
+  imageFindings: string[];
+  notes: string;
+}
+export interface TriageNote {
+  id: string;
+  petId: string;
+  clinicId: string;
+  vet: { id: string; firstName: string; lastName: string };
+  description: string;
+  result: TriageResult;
+  images: { url: string }[];
+  urgency: TriageUrgency;
+  model: string;
+  createdAt: string;
+  disclaimer: string;
+}
+export interface ClinicNote {
+  id: string;
+  body: string;
+  author: { id: string; firstName: string; lastName: string };
+  pinned: boolean;
+  createdAt: string;
+}
+export type TaskKind = 'FOLLOW_UP' | 'RECALL' | 'CALL' | 'OTHER';
+export interface ClinicTask {
+  id: string;
+  kind: TaskKind;
+  title: string;
+  details: string | null;
+  dueAt: string | null;
+  status: 'OPEN' | 'DONE';
+  doneAt: string | null;
+  pet: { id: string; name: string; species: Species } | null;
+  assignee: { id: string; firstName: string; lastName: string } | null;
+  createdBy: { id: string; firstName: string; lastName: string };
+  createdAt: string;
+}
+export interface RecallRow {
+  pet: { id: string; name: string; species: Species; photoUrl?: string | null };
+  owner: { id: string; firstName: string; lastName: string; phone: string | null; email: string } | null;
+  vaccineCode: VaccineCode;
+  vaccineName: string;
+  nextDueAt: string;
+  overdue: boolean;
+  lastRecallAt: string | null;
+}
+export interface ClinicDashboard {
+  visitsToday: number;
+  visitsThisMonth: number;
+  patients: number;
+  vaccinesDue30d: number;
+  openTasks: number;
+  overdueTasks: number;
+  unpaidInvoices: { count: number; totalAgorot: number };
+  revenueThisMonthAgorot: number;
+  recentVisits: {
+    id: string;
+    visitedAt: string;
+    pet: { id: string; name: string; species: Species };
+    vet: { firstName: string; lastName: string };
+    reason: string | null;
+  }[];
+  upcomingTasks: ClinicTask[];
+  recallsDue: RecallRow[];
+}
+export interface AdminDashboard {
+  users: number;
+  newUsers7d: number;
+  pets: number;
+  clinics: { active: number; total: number };
+  vetsPendingReview: number;
+  reportsOpen: number;
+  visits7d: number;
+  invoicesIssuedThisMonth: number;
+  revenueThisMonthAgorot: number;
+  triageNotes7d: number;
+}
+// Clinic billing
+export type InvoiceStatus = 'DRAFT' | 'ISSUED' | 'PAID' | 'VOID';
+export type PaymentMethod = 'CARD_ONLINE' | 'CARD_DESK' | 'CASH' | 'BANK_TRANSFER' | 'OTHER';
+export interface BillingSettings {
+  clinicId: string;
+  legalName: string | null;
+  taxId: string | null;
+  invoicePrefix: string;
+  vatRateBps: number;
+  autoDraftOnVisit: boolean;
+  onlinePayments: boolean;
+  footerNote: string | null;
+  nextNumber: number;
+}
+export interface PriceItem {
+  id: string;
+  clinicId: string;
+  code: string;
+  name: LocalizedText;
+  displayName: string;
+  unitPriceAgorot: number;
+  vatRateBps: number;
+  active: boolean;
+  sortOrder: number;
+}
+export interface InvoiceSummary {
+  id: string;
+  clinicId: string;
+  clinicName: LocalizedText;
+  number: number | null;
+  numberLabel: string | null;
+  status: InvoiceStatus;
+  currency: string;
+  petId: string | null;
+  petName: string | null;
+  ownerId: string | null;
+  ownerName: string | null;
+  visitId: string | null;
+  subtotalAgorot: number;
+  vatAgorot: number;
+  totalAgorot: number;
+  issuedAt: string | null;
+  dueAt: string | null;
+  paidAt: string | null;
+  paymentMethod: PaymentMethod | null;
+  createdAt: string;
+}
+export interface InvoiceLine {
+  id: string;
+  priceItemId: string | null;
+  description: string;
+  quantity: number;
+  unitPriceAgorot: number;
+  vatRateBps: number;
+  totalAgorot: number;
+}
+export interface Invoice extends InvoiceSummary {
+  notes: string | null;
+  paymentId: string | null;
+  canPayOnline: boolean;
+  lines: InvoiceLine[];
+  clinic: {
+    id: string;
+    name: LocalizedText;
+    legalName: string | null;
+    taxId: string | null;
+    address: LocalizedText;
+    phone: string;
+    footerNote: string | null;
+  };
+  pet: { id: string; name: string; species: Species } | null;
+  owner: { id: string; displayName: string } | null;
+}
+export interface NewInvoiceLine {
+  priceItemId?: string;
+  description?: string;
+  quantity: number;
+  unitPriceAgorot?: number;
+  vatRateBps?: number;
 }
 export interface AdminVet {
   userId: string;
@@ -843,6 +1014,99 @@ export const api = {
   clinicVaccinations: (petId: string, clinicId: string) =>
     items(request<{ items: Vaccination[] }>('GET', `/v1/pets/${petId}/vaccinations${qs({ clinicId })}`)),
   recordVisit: (petId: string, v: NewVisit) => request<Visit>('POST', `/v1/pets/${petId}/visits`, v),
+  triage: (
+    petId: string,
+    body: { clinicId: string; description: string; images: { contentType: string; dataBase64: string }[] },
+  ) => request<TriageNote>('POST', `/v1/pets/${petId}/triage`, body),
+  // Clinic CRM and dashboards
+  clinicDashboard: (clinicId: string) => request<ClinicDashboard>('GET', `/v1/clinics/${clinicId}/dashboard`),
+  adminDashboard: () => request<AdminDashboard>('GET', '/v1/admin/dashboard'),
+  clinicNotes: (clinicId: string, petId: string) =>
+    items(request<{ items: ClinicNote[] }>('GET', `/v1/clinics/${clinicId}/pets/${petId}/notes`)),
+  addClinicNote: (clinicId: string, petId: string, body: string) =>
+    request<ClinicNote>('POST', `/v1/clinics/${clinicId}/pets/${petId}/notes`, { body }),
+  pinClinicNote: (clinicId: string, petId: string, id: string, pinned: boolean) =>
+    request<ClinicNote>('PATCH', `/v1/clinics/${clinicId}/pets/${petId}/notes/${id}`, { pinned }),
+  deleteClinicNote: (clinicId: string, petId: string, id: string) =>
+    request<void>('DELETE', `/v1/clinics/${clinicId}/pets/${petId}/notes/${id}`),
+  clinicTasks: (
+    clinicId: string,
+    f: { status?: 'OPEN' | 'DONE'; petId?: string; due?: 'overdue' | 'today' | 'week' } = {},
+  ) => items(request<{ items: ClinicTask[] }>('GET', `/v1/clinics/${clinicId}/tasks${qs(f)}`)),
+  addClinicTask: (
+    clinicId: string,
+    tsk: { title: string; details?: string; kind: TaskKind; dueAt?: string; petId?: string; assigneeId?: string },
+  ) => request<ClinicTask>('POST', `/v1/clinics/${clinicId}/tasks`, tsk),
+  updateClinicTask: (
+    clinicId: string,
+    id: string,
+    patch: Partial<{ status: 'OPEN' | 'DONE'; title: string; dueAt: string | null; assigneeId: string | null }>,
+  ) => request<ClinicTask>('PATCH', `/v1/clinics/${clinicId}/tasks/${id}`, patch),
+  deleteClinicTask: (clinicId: string, id: string) => request<void>('DELETE', `/v1/clinics/${clinicId}/tasks/${id}`),
+  recalls: (clinicId: string, days = 30) =>
+    items(request<{ items: RecallRow[] }>('GET', `/v1/clinics/${clinicId}/recalls${qs({ days })}`)),
+  sendRecall: (clinicId: string, petId: string, vaccineCode: VaccineCode) =>
+    request<unknown>('POST', `/v1/clinics/${clinicId}/recalls`, { petId, vaccineCode }),
+  // Billing (clinic side)
+  billingSettings: (clinicId: string) => request<BillingSettings>('GET', `/v1/clinics/${clinicId}/billing`),
+  updateBillingSettings: (clinicId: string, patch: Partial<Omit<BillingSettings, 'clinicId' | 'nextNumber'>>) =>
+    request<BillingSettings>('PUT', `/v1/clinics/${clinicId}/billing`, patch),
+  priceItems: (clinicId: string, includeInactive = false) =>
+    items(
+      request<{ items: PriceItem[] }>(
+        'GET',
+        `/v1/clinics/${clinicId}/price-items${qs(includeInactive ? { includeInactive: 'true' } : {})}`,
+      ),
+    ),
+  addPriceItem: (
+    clinicId: string,
+    item: { code: string; name: LocalizedText; unitPriceAgorot: number; vatRateBps?: number; sortOrder?: number },
+  ) => request<PriceItem>('POST', `/v1/clinics/${clinicId}/price-items`, item),
+  updatePriceItem: (
+    clinicId: string,
+    id: string,
+    patch: Partial<{ code: string; name: LocalizedText; unitPriceAgorot: number; vatRateBps: number; active: boolean }>,
+  ) => request<PriceItem>('PATCH', `/v1/clinics/${clinicId}/price-items/${id}`, patch),
+  invoices: (clinicId: string, f: { status?: InvoiceStatus; petId?: string } = {}) =>
+    items(request<{ items: InvoiceSummary[] }>('GET', `/v1/clinics/${clinicId}/invoices${qs({ ...f, limit: 100 })}`)),
+  invoice: (clinicId: string, id: string) => request<Invoice>('GET', `/v1/clinics/${clinicId}/invoices/${id}`),
+  createInvoice: (
+    clinicId: string,
+    body: { petId?: string; visitId?: string; lines: NewInvoiceLine[]; notes?: string; dueAt?: string },
+  ) => request<Invoice>('POST', `/v1/clinics/${clinicId}/invoices`, body),
+  updateInvoice: (clinicId: string, id: string, body: { lines?: NewInvoiceLine[]; notes?: string; dueAt?: string }) =>
+    request<Invoice>('PATCH', `/v1/clinics/${clinicId}/invoices/${id}`, body),
+  issueInvoice: (clinicId: string, id: string) =>
+    request<Invoice>('POST', `/v1/clinics/${clinicId}/invoices/${id}/issue`),
+  payInvoiceAtDesk: (clinicId: string, id: string, method: Exclude<PaymentMethod, 'CARD_ONLINE'>, reference?: string) =>
+    request<Invoice>('POST', `/v1/clinics/${clinicId}/invoices/${id}/payments`, {
+      method,
+      ...(reference ? { reference } : {}),
+    }),
+  voidInvoice: (clinicId: string, id: string, reason: string) =>
+    request<Invoice>('POST', `/v1/clinics/${clinicId}/invoices/${id}/void`, { reason }),
+  /** A printable server page (an invoice): fetched with the session, opened in a new tab for printing. */
+  openHtml: async (path: string) => {
+    const res = await fetch(`${await settings.server()}${path}`, {
+      headers: {
+        ...(tokens ? { Authorization: `Bearer ${tokens.accessToken}` } : {}),
+        'Accept-Language': currentLocale,
+      },
+    });
+    if (!res.ok) throw new ApiError(res.status, res.statusText);
+    const url = URL.createObjectURL(await res.blob());
+    const w = window.open(url, '_blank');
+    if (!w) window.location.assign(url);
+    setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  },
+  // Billing (owner side)
+  myInvoices: () => items(request<{ items: InvoiceSummary[] }>('GET', '/v1/me/invoices')),
+  myInvoice: (id: string) => request<Invoice>('GET', `/v1/me/invoices/${id}`),
+  payInvoice: (id: string) =>
+    request<{ paymentId: string; clientSecret: string; testMode: boolean }>('POST', `/v1/me/invoices/${id}/pay`),
+  testPayInvoice: (id: string) => request<unknown>('POST', `/v1/me/invoices/${id}/test-pay`),
+  triageNotes: (petId: string, clinicId?: string) =>
+    items(request<{ items: TriageNote[] }>('GET', `/v1/pets/${petId}/triage${qs({ clinicId })}`)),
 
   // Clinic staff and PetAuto admins
   clinicStaff: (clinicId: string) => items(request<{ items: StaffMember[] }>('GET', `/v1/clinics/${clinicId}/staff`)),

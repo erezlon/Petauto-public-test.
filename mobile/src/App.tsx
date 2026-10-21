@@ -25,6 +25,8 @@ import { More } from './screens/More';
 import { Store } from './screens/Store';
 import { ClinicHome } from './screens/Clinic';
 import { AdminTab, ClinicMore, StaffWelcome, TeamTab } from './screens/ClinicApp';
+import { ClinicDashboard } from './screens/Dashboard';
+import { BillingTab } from './screens/Billing';
 import { PolicyGate } from './screens/Legal';
 import { Logo } from './Logo';
 
@@ -38,7 +40,9 @@ const TABS: { id: Tab; icon: IconName }[] = [
 ];
 const CLINIC_TABS: { id: Tab; icon: IconName }[] = [
   { id: 'welcome', icon: 'hospital' },
+  { id: 'dashboard', icon: 'grid' },
   { id: 'clinic', icon: 'paw' },
+  { id: 'billing', icon: 'receipt' },
   { id: 'team', icon: 'users' },
   { id: 'admin', icon: 'shield' },
   { id: 'more', icon: 'menu' },
@@ -260,7 +264,7 @@ export function App() {
       ? CLINIC_TABS.filter(({ id }) =>
           id === 'welcome'
             ? clinics.length === 0 && !isAdmin
-            : id === 'clinic'
+            : id === 'clinic' || id === 'dashboard' || id === 'billing'
               ? clinics.length > 0
               : id === 'team'
                 ? isClinicAdmin
@@ -292,6 +296,8 @@ export function App() {
     medical: t.tabMedical,
     store: t.tabStore,
     clinic: variant === 'clinic' ? t.tabPatients : t.tabClinic,
+    dashboard: t.tabDashboard,
+    billing: t.tabBilling,
     team: t.tabStaff,
     admin: t.tabAdmin,
     welcome: t.tabClinic,
@@ -339,6 +345,8 @@ export function App() {
                 {tab === 'community' && <Community />}
                 {tab === 'store' && <Store />}
                 {tab === 'clinic' && clinics.length > 0 && <ClinicHome clinics={clinics} />}
+                {tab === 'dashboard' && clinics.length > 0 && <ClinicDashboard clinics={clinics} />}
+                {tab === 'billing' && clinics.length > 0 && <BillingTab clinics={clinics} />}
                 {tab === 'more' && (variant === 'clinic' ? <ClinicMore /> : <More />)}
                 {tab === 'team' && <TeamTab />}
                 {tab === 'admin' && <AdminTab />}
