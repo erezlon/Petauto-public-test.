@@ -527,15 +527,7 @@
   "clinicActive": "Redzama katalogā",
   "clinicActiveHint": "Izslēdziet, lai paslēptu klīniku no īpašniekiem. To var mainīt tikai PetAuto administratori.",
   "clinicSaved": "Saglabāts",
-  "days": [
-    "Svētdiena",
-    "Pirmdiena",
-    "Otrdiena",
-    "Trešdiena",
-    "Ceturtdiena",
-    "Piektdiena",
-    "Sestdiena"
-  ],
+  "days": ["Svētdiena", "Pirmdiena", "Otrdiena", "Trešdiena", "Ceturtdiena", "Piektdiena", "Sestdiena"],
   "closedDay": "Slēgts",
   "addHours": "Pievienot laiku",
   "hoursHint": "Izraēlas laiks. Diena bez darba laika ir slēgta. Svētku dienas un atsevišķas dienas iestata atsevišķi.",

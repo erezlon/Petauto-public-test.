@@ -527,15 +527,7 @@
   "clinicActive": "Liostaithe san eolaire",
   "clinicActiveHint": "Múch chun an clinic a cheilt ar úinéirí. Ní féidir ach le riarthóirí PetAuto é seo a athrú.",
   "clinicSaved": "Sábháilte",
-  "days": [
-    "Dé Domhnaigh",
-    "Dé Luain",
-    "Dé Máirt",
-    "Dé Céadaoin",
-    "Déardaoin",
-    "Dé hAoine",
-    "Dé Sathairn"
-  ],
+  "days": ["Dé Domhnaigh", "Dé Luain", "Dé Máirt", "Dé Céadaoin", "Déardaoin", "Dé hAoine", "Dé Sathairn"],
   "closedDay": "Dúnta",
   "addHours": "Cuir uaireanta leis",
   "hoursHint": "Am Iosrael. Tá lá gan uaireanta dúnta. Socraítear laethanta saoire agus laethanta aonuaire ar leith.",

@@ -527,15 +527,7 @@
   "clinicActive": "Birt í skránni",
   "clinicActiveHint": "Slökktu til að fela stofuna fyrir eigendum. Aðeins stjórnendur PetAuto geta breytt þessu.",
   "clinicSaved": "Vistað",
-  "days": [
-    "Sunnudagur",
-    "Mánudagur",
-    "Þriðjudagur",
-    "Miðvikudagur",
-    "Fimmtudagur",
-    "Föstudagur",
-    "Laugardagur"
-  ],
+  "days": ["Sunnudagur", "Mánudagur", "Þriðjudagur", "Miðvikudagur", "Fimmtudagur", "Föstudagur", "Laugardagur"],
   "closedDay": "Lokað",
   "addHours": "Bæta við tíma",
   "hoursHint": "Ísraelskur tími. Dagur án opnunartíma er lokaður. Frídagar og stakir dagar eru stilltir sérstaklega.",

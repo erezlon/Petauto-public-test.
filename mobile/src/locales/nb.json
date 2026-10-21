@@ -527,15 +527,7 @@
   "clinicActive": "Oppført i katalogen",
   "clinicActiveHint": "Slå av for å skjule klinikken for eiere. Bare PetAuto-administratorer kan endre dette.",
   "clinicSaved": "Lagret",
-  "days": [
-    "Søndag",
-    "Mandag",
-    "Tirsdag",
-    "Onsdag",
-    "Torsdag",
-    "Fredag",
-    "Lørdag"
-  ],
+  "days": ["Søndag", "Mandag", "Tirsdag", "Onsdag", "Torsdag", "Fredag", "Lørdag"],
   "closedDay": "Stengt",
   "addHours": "Legg til tider",
   "hoursHint": "Israelsk tid. En dag uten tider er stengt. Helligdager og enkeltdager angis separat.",

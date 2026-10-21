@@ -527,15 +527,7 @@
   "clinicActive": "Kataloogis nähtav",
   "clinicActiveHint": "Lülita välja, et peita kliinik omanike eest. Seda saavad muuta ainult PetAuto administraatorid.",
   "clinicSaved": "Salvestatud",
-  "days": [
-    "Pühapäev",
-    "Esmaspäev",
-    "Teisipäev",
-    "Kolmapäev",
-    "Neljapäev",
-    "Reede",
-    "Laupäev"
-  ],
+  "days": ["Pühapäev", "Esmaspäev", "Teisipäev", "Kolmapäev", "Neljapäev", "Reede", "Laupäev"],
   "closedDay": "Suletud",
   "addHours": "Lisa aeg",
   "hoursHint": "Iisraeli aeg. Päev ilma lahtiolekuaegadeta on suletud. Pühad ja üksikud päevad määratakse eraldi.",

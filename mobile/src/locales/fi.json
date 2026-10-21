@@ -527,15 +527,7 @@
   "clinicActive": "Näkyy hakemistossa",
   "clinicActiveHint": "Poista käytöstä piilottaaksesi klinikan omistajilta. Vain PetAuto-ylläpitäjät voivat muuttaa tätä.",
   "clinicSaved": "Tallennettu",
-  "days": [
-    "Sunnuntai",
-    "Maanantai",
-    "Tiistai",
-    "Keskiviikko",
-    "Torstai",
-    "Perjantai",
-    "Lauantai"
-  ],
+  "days": ["Sunnuntai", "Maanantai", "Tiistai", "Keskiviikko", "Torstai", "Perjantai", "Lauantai"],
   "closedDay": "Suljettu",
   "addHours": "Lisää aukioloaika",
   "hoursHint": "Israelin aikaa. Päivä ilman aukioloaikoja on suljettu. Juhlapyhät ja yksittäiset päivät asetetaan erikseen.",

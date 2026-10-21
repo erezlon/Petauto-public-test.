@@ -527,15 +527,7 @@
   "clinicActive": "Air an liosta san eòlaire",
   "clinicActiveHint": "Cuir dheth gus a' chlionaig fhalach air sealbhadairean. Chan urrainn ach do rianairean PetAuto seo atharrachadh.",
   "clinicSaved": "Air a shàbhaladh",
-  "days": [
-    "Didòmhnaich",
-    "Diluain",
-    "Dimàirt",
-    "Diciadain",
-    "Diardaoin",
-    "Dihaoine",
-    "Disathairne"
-  ],
+  "days": ["Didòmhnaich", "Diluain", "Dimàirt", "Diciadain", "Diardaoin", "Dihaoine", "Disathairne"],
   "closedDay": "Dùinte",
   "addHours": "Cuir uairean ris",
   "hoursHint": "Àm Israeil. Tha latha gun uairean dùinte. Thèid làithean-fèille agus làithean singilte a shuidheachadh air leth.",

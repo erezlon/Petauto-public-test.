@@ -527,15 +527,7 @@
   "clinicActive": "Wedi'i restru yn y cyfeiriadur",
   "clinicActiveHint": "Diffoddwch i guddio'r clinig rhag perchnogion. Dim ond gweinyddwyr PetAuto sy'n gallu newid hyn.",
   "clinicSaved": "Wedi'i gadw",
-  "days": [
-    "Dydd Sul",
-    "Dydd Llun",
-    "Dydd Mawrth",
-    "Dydd Mercher",
-    "Dydd Iau",
-    "Dydd Gwener",
-    "Dydd Sadwrn"
-  ],
+  "days": ["Dydd Sul", "Dydd Llun", "Dydd Mawrth", "Dydd Mercher", "Dydd Iau", "Dydd Gwener", "Dydd Sadwrn"],
   "closedDay": "Ar gau",
   "addHours": "Ychwanegu oriau",
   "hoursHint": "Amser Israel. Mae diwrnod heb oriau ar gau. Caiff gwyliau a diwrnodau unigol eu gosod ar wahân.",
