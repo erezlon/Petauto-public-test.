@@ -1,0 +1,62 @@
+{
+  "name": "petauto-clinic-desktop",
+  "productName": "PetAuto Clinic",
+  "version": "0.9.0",
+  "description": "PetAuto Clinic desktop app: wraps the clinic web app in an Electron window.",
+  "private": true,
+  "license": "UNLICENSED",
+  "main": "main.js",
+  "author": "PetAuto",
+  "scripts": {
+    "start": "electron .",
+    "pack:win": "electron-packager . \"PetAuto Clinic\" --platform=win32 --arch=x64 --out=out --overwrite --asar --icon=build/icon.ico",
+    "pack:mac": "electron-packager . \"PetAuto Clinic\" --platform=darwin --arch=arm64,x64 --out=out --overwrite --asar",
+    "dist": "electron-builder --mac --win",
+    "dist:mac": "electron-builder --mac",
+    "dist:win": "electron-builder --win"
+  },
+  "devDependencies": {
+    "@electron/packager": "20.3.0",
+    "electron": "44.9.3",
+    "electron-builder": "26.15.3"
+  },
+  "build": {
+    "appId": "com.petauto.clinic.desktop",
+    "productName": "PetAuto Clinic",
+    "artifactName": "PetAuto-Clinic-${version}-${os}-${arch}.${ext}",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "server-dialog-preload.js",
+      "server-dialog.html",
+      "offline.html",
+      "package.json"
+    ],
+    "mac": {
+      "category": "public.app-category.medical",
+      "identity": null,
+      "target": [
+        { "target": "dmg", "arch": ["arm64", "x64"] },
+        { "target": "zip", "arch": ["arm64", "x64"] }
+      ]
+    },
+    "dmg": {
+      "sign": false
+    },
+    "win": {
+      "target": [
+        { "target": "nsis", "arch": ["x64"] },
+        { "target": "portable", "arch": ["x64"] }
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "shortcutName": "PetAuto Clinic"
+    }
+  }
+}

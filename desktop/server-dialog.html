@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+  <title>Server address</title>
+  <style>
+    :root { color-scheme: light dark; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
+    body { margin: 0; padding: 20px 24px; font-size: 14px; }
+    h1 { font-size: 15px; margin: 0 0 6px; }
+    p { margin: 0 0 12px; opacity: .8; }
+    label { display: block; font-weight: 600; margin-bottom: 6px; }
+    input { width: 100%; box-sizing: border-box; font: inherit; padding: 8px 10px; border: 1px solid #8a8a8a; border-radius: 6px; direction: ltr; }
+    .row { display: flex; gap: 8px; justify-content: flex-end; margin-top: 16px; }
+    button { font: inherit; padding: 7px 16px; border-radius: 6px; border: 1px solid #8a8a8a; background: transparent; cursor: pointer; }
+    button.primary { background: #1E3A5F; color: #fff; border-color: #1E3A5F; }
+    button:disabled { opacity: .5; cursor: default; }
+    .error { color: #b00020; min-height: 1.2em; margin-top: 8px; }
+    .hint { font-size: 12px; opacity: .7; margin-top: 6px; }
+  </style>
+</head>
+<body>
+  <h1>Server address · כתובת השרת</h1>
+  <p>The PetAuto API this app connects to. Must start with https://</p>
+  <label for="url">Server</label>
+  <input id="url" type="url" spellcheck="false" autocomplete="off" placeholder="https://example.com">
+  <div class="hint">Default: <span id="default"></span> · <a href="#" id="useDefault">use default</a></div>
+  <div class="error" id="error"></div>
+  <div class="row">
+    <button type="button" id="cancel">Cancel</button>
+    <button type="button" id="save" class="primary">Save &amp; reload</button>
+  </div>
+  <script>
+    const params = new URLSearchParams(location.search);
+    const input = document.getElementById('url');
+    const error = document.getElementById('error');
+    const save = document.getElementById('save');
+    const def = params.get('default') || '';
+    input.value = params.get('current') || def;
+    document.getElementById('default').textContent = def;
+    document.getElementById('useDefault').addEventListener('click', (e) => { e.preventDefault(); input.value = def; input.focus(); });
+    if (params.get('locked')) {
+      input.disabled = true; save.disabled = true;
+      error.textContent = 'Set by the PETAUTO_SERVER environment variable; cannot be changed here.';
+    }
+    async function submit() {
+      error.textContent = '';
+      const res = await window.serverDialog.save(input.value);
+      if (!res.ok) {
+        error.textContent = res.error === 'invalid'
+          ? 'Enter a valid address, e.g. https://petauto.example.com'
+          : (res.error === 'locked' ? 'Locked by PETAUTO_SERVER.' : 'Could not save: ' + res.error);
+      }
+    }
+    save.addEventListener('click', submit);
+    input.addEventListener('keydown', (e) => { if (e.key === 'Enter') submit(); if (e.key === 'Escape') window.serverDialog.cancel(); });
+    document.getElementById('cancel').addEventListener('click', () => window.serverDialog.cancel());
+    input.focus(); input.select();
+  </script>
+</body>
+</html>

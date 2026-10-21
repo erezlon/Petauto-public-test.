@@ -6,3 +6,9 @@ coverage
 src/generated
 tests
 docs
+# The web build stage needs mobile/ sources only, not its installed modules,
+# the Android project or an earlier build.
+mobile/node_modules
+mobile/android
+mobile/dist
+desktop

@@ -112,6 +112,74 @@ so start the API with `CORS_ORIGINS=http://localhost:5173`. Inside the Android a
 requests go through Capacitor's native HTTP layer, so the API needs no CORS entry
 for the app.
 
+## Desktop app (macOS, Windows)
+
+**PetAuto Clinic** also ships as a desktop app: an Electron window (`desktop/`)
+around the clinic web app the server serves at `https://<server>/clinic`. It
+needs the server to be reachable; nothing runs locally. If the free test server
+is asleep, the app shows a "server not reachable" page and retries every 15 s.
+
+**Download.** Open the latest successful **Desktop app** run on GitHub (Actions
+tab; it runs on every `v*` tag, or start it by hand with _Run workflow_) and
+download the artifact for your platform:
+
+- `PetAuto-Clinic-macos`: a `.dmg` and a `.zip` each for Apple Silicon (`arm64`)
+  and Intel (`x64`). Open the dmg and drag the app to Applications.
+- `PetAuto-Clinic-windows`: an installer (`PetAuto-Clinic-<version>-win-x64.exe`)
+  and a portable exe that runs without installing.
+
+**The builds are unsigned**, so the OS warns the first time:
+
+- macOS: right-click (Control-click) the app → **Open** → **Open**. Or, in a
+  terminal: `xattr -dr com.apple.quarantine "/Applications/PetAuto Clinic.app"`.
+- Windows SmartScreen: **More info** → **Run anyway**.
+
+**Server address.** The app uses `https://petauto-demo-khpu.onrender.com` unless
+told otherwise. Change it under **File → Server address…** (saved to
+`settings.json` in the app's user-data folder, then the app reloads), or set the
+`PETAUTO_SERVER` environment variable, which wins over the saved setting.
+
+**Building it yourself.** Node 22, then `cd desktop && npm ci && npm start` to
+run it; `npx electron-builder --mac` or `--win` on that OS produces the
+installers in `desktop/dist/`.
+
+## Web app and PWA
+
+The same app also runs in a browser, served by the API server itself, and can
+be installed from there like a desktop or phone app (a PWA):
+
+- **Owners:** `https://<server>/app`
+- **Clinics:** `https://<server>/clinic`
+
+On the free test deployment that is `https://petauto-demo-khpu.onrender.com/app`
+and `/clinic`; the Render server serves them after the next deploy (the Docker
+images build the web app alongside the API and set `WEB_DIR=web`). Served from
+the API's own address, the app talks to that server by default (no CORS entry
+needed); **Server: …** on the login screen still lets you point it elsewhere.
+Reminder notifications are an Android-app feature; the web app has no push.
+
+To install it:
+
+- **Chrome / Edge (desktop and Android):** open the address and click the
+  install icon at the right end of the address bar ("Install PetAuto" /
+  "Install PetAuto Clinic"); in Edge it is also under the **…** menu → **Apps →
+  Install this site as an app**. On Android, Chrome offers "Add to Home screen".
+- **Windows:** Edge → **…** → **Apps → Install this site as an app**, or Chrome's
+  install icon. The app then appears in the Start menu like any other.
+- **macOS, Safari:** **File → Add to Dock**. (Chrome and Edge on macOS: the
+  address-bar install icon, as above.)
+- **iPhone / iPad:** Safari → **Share** → **Add to Home Screen**.
+
+The installed app opens in its own window, has its own icon (petrol for owners,
+navy for clinics), keeps you logged in, and still opens when the network is
+down (it then shows the last build and reconnects when it can; data is not
+cached offline). It updates itself on the next start after a deploy.
+
+To run it yourself: `npm run build` in `mobile/` produces `mobile/dist`; start
+the API with `WEB_DIR=mobile/dist` (or copy the folder to `web/` next to the
+server, the default). The API then also redirects `/` to `/app`. Without a web
+build, the API behaves as before.
+
 ## Release builds (later)
 
 For Google Play you need:
