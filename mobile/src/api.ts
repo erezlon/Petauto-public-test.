@@ -62,6 +62,8 @@ export interface NewPet {
 }
 export interface Vaccination {
   id: string;
+  /** Absent on older servers; the visit form's "repeat last visit" uses it. */
+  vaccineCode?: VaccineCode;
   vaccineName: LocalizedText;
   administeredAt: string;
   nextDueAt: string | null;
@@ -191,6 +193,15 @@ export interface AppConfig {
   features: { store: boolean; plans: boolean; ai: boolean };
   /** Current document versions; absent on older servers. */
   policies?: { terms: string; privacy: string };
+  /** Presentations only: one-tap logins as the seeded demo accounts; absent on older servers. */
+  demoLogin?: boolean;
+  demoAccounts?: DemoAccount[];
+}
+export type DemoRole = 'OWNER' | 'OWNER_INVOICES' | 'VET' | 'CLINIC_ADMIN' | 'ADMIN';
+export interface DemoAccount {
+  email: string;
+  role: DemoRole;
+  name: string;
 }
 export interface MyClinic {
   clinicId: string;
@@ -289,7 +300,7 @@ export interface RecallRow {
   pet: { id: string; name: string; species: Species; photoUrl?: string | null };
   owner: { id: string; firstName: string; lastName: string; phone: string | null; email: string } | null;
   vaccineCode: VaccineCode;
-  vaccineName: string;
+  vaccineName: LocalizedText;
   nextDueAt: string;
   overdue: boolean;
   lastRecallAt: string | null;
@@ -303,6 +314,8 @@ export interface ClinicDashboard {
   overdueTasks: number;
   unpaidInvoices: { count: number; totalAgorot: number };
   revenueThisMonthAgorot: number;
+  /** The last 6 calendar months in the clinic's time zone, oldest first; quiet months are zeros. */
+  history: { month: string; visits: number; newPatients: number; revenueAgorot: number }[];
   recentVisits: {
     id: string;
     visitedAt: string;
@@ -469,6 +482,9 @@ export interface ClinicFull {
   is24h: boolean;
   status: 'ACTIVE' | 'INACTIVE';
   hours: WeeklyHours[];
+  /** Booking settings; absent on older servers. */
+  onlineBooking?: boolean;
+  slotMinutes?: number;
 }
 export interface NearbyClinic {
   id: string;
@@ -477,6 +493,8 @@ export interface NearbyClinic {
   is24h: boolean;
   openNow: boolean;
   distanceMeters: number;
+  onlineBooking?: boolean;
+  slotMinutes?: number;
 }
 export interface ClinicHit {
   id: string;
@@ -484,6 +502,39 @@ export interface ClinicHit {
   phone: string;
   is24h: boolean;
   openNow: boolean;
+  onlineBooking?: boolean;
+}
+export type AppointmentStatus = 'REQUESTED' | 'CONFIRMED' | 'CANCELLED' | 'COMPLETED' | 'NO_SHOW';
+export interface AvailabilitySlot {
+  startsAt: string;
+  endsAt: string;
+  available: boolean;
+}
+export interface Availability {
+  date: string;
+  timeZone: string;
+  slotMinutes: number;
+  onlineBooking: boolean;
+  slots: AvailabilitySlot[];
+}
+export interface Appointment {
+  id: string;
+  clinicId: string;
+  clinicName: LocalizedText;
+  timeZone: string;
+  petId: string;
+  pet: { id: string; name: string; species: Species };
+  owner: { id: string; firstName: string; lastName: string; phone: string | null };
+  vet: { id: string; firstName: string; lastName: string } | null;
+  bookedById: string;
+  bookedByStaff: boolean;
+  startsAt: string;
+  endsAt: string;
+  reason: string | null;
+  status: AppointmentStatus;
+  cancelReason: string | null;
+  visitId: string | null;
+  createdAt: string;
 }
 export interface AccessGrant {
   id: string;
@@ -803,11 +854,34 @@ const qs = (params: Record<string, string | number | undefined>) => {
   return s ? `?${s}` : '';
 };
 
+/** Fetches a file with the session and hands it to the browser as a download (a CSV export). */
+export async function downloadFile(path: string, fileName: string) {
+  const res = await fetch(`${await settings.server()}${path}`, {
+    headers: {
+      ...(tokens ? { Authorization: `Bearer ${tokens.accessToken}` } : {}),
+      'Accept-Language': currentLocale,
+    },
+  });
+  if (!res.ok) throw new ApiError(res.status, res.statusText);
+  const url = URL.createObjectURL(await res.blob());
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = fileName;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
+}
+
 // ---- Endpoints ----
 export const api = {
   // Account
   async login(email: string, password: string) {
     await saveTokens(await request<TokenPair>('POST', '/v1/auth/login', { email, password }, false));
+  },
+  /** Presentations only: logs in as a seeded demo account (see AppConfig.demoAccounts). */
+  async demoLogin(email: string) {
+    await saveTokens(await request<TokenPair>('POST', '/v1/auth/demo-login', { email }, false));
   },
   async register(input: { email: string; password: string; firstName: string; lastName: string; phone?: string }) {
     const res = await request<{ tokens: TokenPair }>(
@@ -1009,6 +1083,12 @@ export const api = {
   patients: (clinicId: string) => items(request<{ items: Patient[] }>('GET', `/v1/clinics/${clinicId}/patients`)),
   lookupChip: (chip: string, clinicId: string) =>
     request<ChipLookup>('GET', `/v1/pets/lookup${qs({ chip, clinicId })}`),
+  /** Finds or opens the chat between me and the owner of a pet shared with the clinic (409 if they blocked me). */
+  contactOwner: (clinicId: string, petId: string) =>
+    request<{ conversationId: string }>('POST', `/v1/clinics/${clinicId}/pets/${petId}/contact`),
+  /** Finds a pet by the 8-character member number printed on the owner's card (and in its QR code). */
+  lookupMember: (member: string, clinicId: string) =>
+    request<ChipLookup>('GET', `/v1/pets/lookup${qs({ member, clinicId })}`),
   clinicVisits: (petId: string, clinicId: string) =>
     items(request<{ items: Visit[] }>('GET', `/v1/pets/${petId}/visits${qs({ clinicId, limit: 50 })}`)),
   clinicVaccinations: (petId: string, clinicId: string) =>
@@ -1047,6 +1127,9 @@ export const api = {
     items(request<{ items: RecallRow[] }>('GET', `/v1/clinics/${clinicId}/recalls${qs({ days })}`)),
   sendRecall: (clinicId: string, petId: string, vaccineCode: VaccineCode) =>
     request<unknown>('POST', `/v1/clinics/${clinicId}/recalls`, { petId, vaccineCode }),
+  /** Sends every due recall not reminded in the last 14 days. */
+  sendAllRecalls: (clinicId: string, days = 30) =>
+    request<{ sent: number; skipped: number }>('POST', `/v1/clinics/${clinicId}/recalls/send-all`, { days }),
   // Billing (clinic side)
   billingSettings: (clinicId: string) => request<BillingSettings>('GET', `/v1/clinics/${clinicId}/billing`),
   updateBillingSettings: (clinicId: string, patch: Partial<Omit<BillingSettings, 'clinicId' | 'nextNumber'>>) =>
@@ -1099,6 +1182,12 @@ export const api = {
     if (!w) window.location.assign(url);
     setTimeout(() => URL.revokeObjectURL(url), 60_000);
   },
+  /** Path of the printable vaccination certificate, for openHtml. Staff pass the clinic that issues it. */
+  certificateUrl: (petId: string, clinicId?: string) => `/v1/pets/${petId}/certificate${qs({ clinicId })}`,
+  // CSV exports for the desk and the accountant (downloaded with the session)
+  exportPatientsCsv: (clinicId: string) => downloadFile(`/v1/clinics/${clinicId}/patients.csv`, 'patients.csv'),
+  exportInvoicesCsv: (clinicId: string, f: { status?: InvoiceStatus; from?: string; to?: string } = {}) =>
+    downloadFile(`/v1/clinics/${clinicId}/invoices.csv${qs(f)}`, 'invoices.csv'),
   // Billing (owner side)
   myInvoices: () => items(request<{ items: InvoiceSummary[] }>('GET', '/v1/me/invoices')),
   myInvoice: (id: string) => request<Invoice>('GET', `/v1/me/invoices/${id}`),
@@ -1107,6 +1196,31 @@ export const api = {
   testPayInvoice: (id: string) => request<unknown>('POST', `/v1/me/invoices/${id}/test-pay`),
   triageNotes: (petId: string, clinicId?: string) =>
     items(request<{ items: TriageNote[] }>('GET', `/v1/pets/${petId}/triage${qs({ clinicId })}`)),
+
+  // Appointments (owner side)
+  availability: (clinicId: string, date: string) =>
+    request<Availability>('GET', `/v1/clinics/${clinicId}/availability${qs({ date })}`),
+  book: (body: { clinicId: string; petId: string; startsAt: string; reason?: string }) =>
+    request<Appointment>('POST', '/v1/appointments', body),
+  myAppointments: (f: { from?: string; to?: string } = {}) =>
+    items(request<{ items: Appointment[] }>('GET', `/v1/me/appointments${qs(f)}`)),
+  cancelMyAppointment: (id: string, reason?: string) =>
+    request<Appointment>('POST', `/v1/me/appointments/${id}/cancel`, reason ? { reason } : {}),
+  // Appointments (clinic side)
+  clinicAppointments: (
+    clinicId: string,
+    f: { date?: string; from?: string; to?: string; status?: AppointmentStatus } = {},
+  ) => items(request<{ items: Appointment[] }>('GET', `/v1/clinics/${clinicId}/appointments${qs(f)}`)),
+  bookForPatient: (clinicId: string, body: { petId: string; startsAt: string; reason?: string }) =>
+    request<Appointment>('POST', `/v1/clinics/${clinicId}/appointments`, body),
+  confirmAppointment: (clinicId: string, id: string) =>
+    request<Appointment>('POST', `/v1/clinics/${clinicId}/appointments/${id}/confirm`),
+  cancelAppointment: (clinicId: string, id: string, reason: string) =>
+    request<Appointment>('POST', `/v1/clinics/${clinicId}/appointments/${id}/cancel`, { reason }),
+  noShow: (clinicId: string, id: string) =>
+    request<Appointment>('POST', `/v1/clinics/${clinicId}/appointments/${id}/no-show`),
+  completeAppointment: (clinicId: string, id: string, visitId: string) =>
+    request<Appointment>('POST', `/v1/clinics/${clinicId}/appointments/${id}/complete`, { visitId }),
 
   // Clinic staff and PetAuto admins
   clinicStaff: (clinicId: string) => items(request<{ items: StaffMember[] }>('GET', `/v1/clinics/${clinicId}/staff`)),
@@ -1125,7 +1239,12 @@ export const api = {
   clinic: (id: string) => request<ClinicFull>('GET', `/v1/clinics/${id}`),
   updateClinic: (
     id: string,
-    patch: Partial<Pick<ClinicFull, 'name' | 'address' | 'phone' | 'email' | 'website' | 'is24h' | 'status'>>,
+    patch: Partial<
+      Pick<
+        ClinicFull,
+        'name' | 'address' | 'phone' | 'email' | 'website' | 'is24h' | 'status' | 'onlineBooking' | 'slotMinutes'
+      >
+    >,
   ) => request<ClinicFull>('PATCH', `/v1/clinics/${id}`, patch),
   setClinicHours: (id: string, hours: WeeklyHours[]) =>
     request<ClinicFull>('PUT', `/v1/clinics/${id}/hours`, { hours }),

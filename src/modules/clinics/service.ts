@@ -63,6 +63,8 @@ export function createClinicsService({ db }: Pick<Deps, 'db'>) {
       countryCode: c.countryCode,
       timeZone: c.timeZone,
       openNow: isOpenAt({ is24h: c.is24h, weekly: c.hours, special }, now),
+      onlineBooking: c.onlineBooking,
+      slotMinutes: c.slotMinutes,
       hours: c.hours.map(({ dayOfWeek, opensAt, closesAt }) => ({ dayOfWeek, opensAt, closesAt })),
       specialHours: special,
       services: c.services

@@ -1,8 +1,10 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
-import { api, settings } from '../api';
+import { api, settings, type DemoAccount, type DemoRole } from '../api';
 import { useApp, useI18n } from '../ctx';
 import { Logo } from '../Logo';
 import { LOCALES } from '../i18n';
+import { fmt } from '../i18nExtra';
+import { type IconName, Icon } from '../icons';
 import { LANGUAGES } from '../languages';
 import { ErrorBox, Field, Notice } from '../ui';
 import { DataSummary, LegalSheet, type LegalDocKey } from './Legal';
@@ -15,9 +17,91 @@ function interpolate(template: string, parts: Record<string, ReactNode>): ReactN
   });
 }
 
+const DEMO_ROLE_ICON: Record<DemoRole, IconName> = {
+  OWNER: 'paw',
+  OWNER_INVOICES: 'receipt',
+  VET: 'syringe',
+  CLINIC_ADMIN: 'hospital',
+  ADMIN: 'shield',
+};
+
+/**
+ * Presentations only: the server lists seeded demo accounts (DEMO_LOGIN_ENABLED)
+ * and one tap logs in as one of them, no password typed on stage.
+ */
+function DemoLoginCard({
+  accounts,
+  variant,
+  onLoggedIn,
+}: {
+  accounts: DemoAccount[];
+  variant: string;
+  onLoggedIn: () => void;
+}) {
+  const { t } = useI18n();
+  const [busyEmail, setBusyEmail] = useState<string | null>(null);
+  const [error, setError] = useState<unknown>();
+  const roleLabel: Record<DemoRole, string> = {
+    OWNER: t.demoRoleOwner,
+    OWNER_INVOICES: t.demoRoleOwnerInvoices,
+    VET: t.demoRoleVet,
+    CLINIC_ADMIN: t.demoRoleClinicAdmin,
+    ADMIN: t.demoRoleAdmin,
+  };
+  // The clinic app shows its own people first; the owner app the owners.
+  const staffFirst = variant === 'clinic';
+  const ordered = [...accounts].sort((a, b) => {
+    const staff = (r: DemoRole) => (r === 'OWNER' || r === 'OWNER_INVOICES' ? 0 : 1);
+    return staffFirst ? staff(b.role) - staff(a.role) : staff(a.role) - staff(b.role);
+  });
+  const busy = ordered.find((a) => a.email === busyEmail);
+
+  async function enter(account: DemoAccount) {
+    setBusyEmail(account.email);
+    setError(undefined);
+    try {
+      await api.demoLogin(account.email);
+      onLoggedIn();
+    } catch (err) {
+      setError(err);
+      setBusyEmail(null);
+    }
+  }
+
+  return (
+    <section className="card demo-card" aria-label={t.demoTryAs}>
+      <h3>
+        <Icon name="sparkle" size={18} /> {t.demoTryAs}
+      </h3>
+      <p className="muted small">{t.demoTryAsHint}</p>
+      <div className="chips demo-chips">
+        {ordered.map((a) => (
+          <button
+            key={a.email}
+            type="button"
+            className={`chip demo-chip${a.email === busyEmail ? ' active' : ''}`}
+            disabled={busyEmail !== null}
+            onClick={() => void enter(a)}
+            title={a.email}
+          >
+            <Icon name={DEMO_ROLE_ICON[a.role]} size={16} />
+            <span className="demo-chip-text">
+              <strong>{a.name}</strong>
+              <span className="tiny">{roleLabel[a.role]}</span>
+            </span>
+          </button>
+        ))}
+      </div>
+      {busy && <p className="muted small center">{fmt(t.demoLoggingIn, { name: busy.name })}</p>}
+      <ErrorBox error={error} />
+    </section>
+  );
+}
+
 export function AuthScreen({ onLoggedIn }: { onLoggedIn: () => void }) {
   const { t, locale, setLocale } = useI18n();
-  const { variant } = useApp();
+  const { variant, config } = useApp();
+  const demoAccounts = config?.demoLogin ? (config.demoAccounts ?? []) : [];
   const [mode, setMode] = useState<'login' | 'register'>('login');
   const [form, setForm] = useState({ email: '', password: '', firstName: '', lastName: '', phone: '' });
   const [accept, setAccept] = useState(false);
@@ -105,6 +189,7 @@ export function AuthScreen({ onLoggedIn }: { onLoggedIn: () => void }) {
       </div>
 
       <div className="auth-body">
+        {demoAccounts.length > 0 && <DemoLoginCard accounts={demoAccounts} variant={variant} onLoggedIn={onLoggedIn} />}
         <form className="card" onSubmit={submit}>
           <h2>{mode === 'login' ? t.welcomeBack : t.createYourAccount}</h2>
           <Notice tone="warn" icon="alert">

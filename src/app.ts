@@ -11,8 +11,10 @@ import { requestContext } from './middleware/request-context.js';
 import { loadWebApp, registerWebApp } from './middleware/web-app.js';
 import { registerAuthRoutes } from './modules/auth/routes.js';
 import { registerBillingRoutes } from './modules/billing/routes.js';
+import { registerAppointmentRoutes } from './modules/appointments/routes.js';
 import { registerClinicRoutes } from './modules/clinics/routes.js';
 import { registerCrmRoutes } from './modules/crm/routes.js';
+import { registerDocumentRoutes } from './modules/documents/routes.js';
 import { registerMembershipRoutes } from './modules/membership/routes.js';
 import { registerNotificationRoutes } from './modules/notifications/routes.js';
 import { registerOrganizationRoutes } from './modules/organizations/routes.js';
@@ -130,6 +132,8 @@ export function createApp(
   registerClinicRoutes(api, deps);
   registerCrmRoutes(api, deps);
   registerBillingRoutes(api, deps); // stays on in pilot mode: it supports clinics
+  registerDocumentRoutes(api, deps); // certificate, CSV exports, reception shortcuts
+  registerAppointmentRoutes(api, deps);
   registerNotificationRoutes(api, deps);
   registerRewardRoutes(api, deps);
   registerOrganizationRoutes(api, deps);

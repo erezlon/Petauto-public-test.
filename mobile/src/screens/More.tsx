@@ -30,6 +30,7 @@ import { LocalNotifications } from '@capacitor/local-notifications';
 import { LanguagePicker, TranslationNote } from './Language';
 import { About, LegalRows } from './Legal';
 import { MyInvoices } from './Billing';
+import { MyAppointments } from './Appointments';
 import { Orders } from './Store';
 import { Trainers } from './Trainers';
 
@@ -69,6 +70,11 @@ export function More() {
         {on.store && (
           <Row icon="bag" title={t.myOrders} onClick={() => push({ title: t.myOrders, render: () => <Orders /> })} />
         )}
+        <Row
+          icon="calendar"
+          title={t.apptMine}
+          onClick={() => push({ title: t.apptMine, render: () => <MyAppointments /> })}
+        />
         <Row
           icon="receipt"
           title={t.myInvoices}

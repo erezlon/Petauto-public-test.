@@ -25,12 +25,23 @@ export function createOversightService({ db }: Pick<Deps, 'db'>) {
     };
   }
 
+  /** The member number the app prints ("XXXX XXXX") is the last 8 hex characters of the pet id. */
+  async function findByMemberNo(member: string) {
+    const rows = await db.$queryRaw<{ id: string }[]>`
+      SELECT id FROM "Pet" WHERE RIGHT(REPLACE(id::text, '-', ''), 8) = ${member.toLowerCase()} LIMIT 1`;
+    return rows[0] ? db.pet.findUnique({ where: { id: rows[0].id } }) : null;
+  }
+
   return {
     /**
      * Microchip lookup for a found animal: verified vets acting for a clinic
      * and platform admins. Minimal result, no owner details. Audited.
      */
-    async lookupChip(ctx: RequestCtx, chip: string, clinicId: string | undefined) {
+    async lookupChip(
+      ctx: RequestCtx,
+      key: { chip?: string | undefined; member?: string | undefined },
+      clinicId: string | undefined,
+    ) {
       let role: 'VET' | 'PLATFORM_ADMIN';
       if (clinicId) {
         const [staff, profile] = await Promise.all([
@@ -46,7 +57,9 @@ export function createOversightService({ db }: Pick<Deps, 'db'>) {
       } else {
         throw forbidden();
       }
-      const pet = await db.pet.findUnique({ where: { microchipNumber: chip } });
+      const pet = key.chip
+        ? await db.pet.findUnique({ where: { microchipNumber: key.chip } })
+        : await findByMemberNo(key.member ?? '');
       await writeAudit(db, ctx, {
         actorRole: role,
         action: 'LOOKUP',
@@ -55,7 +68,7 @@ export function createOversightService({ db }: Pick<Deps, 'db'>) {
         resourceId: pet?.id,
         petId: pet?.id,
         clinicId,
-        reason: pet && !pet.deletedAt ? 'microchip lookup' : 'no match',
+        reason: pet && !pet.deletedAt ? (key.chip ? 'microchip lookup' : 'member number lookup') : 'no match',
       });
       if (!pet || pet.deletedAt) throw notFound();
       const grant = clinicId

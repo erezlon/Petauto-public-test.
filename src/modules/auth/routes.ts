@@ -5,6 +5,7 @@ import type { Deps } from '../../deps.js';
 import { perIpLimit } from '../../lib/rate-limit.js';
 import {
   AcceptedSchema,
+  DemoLoginBody,
   ForgotPasswordBody,
   LoginBody,
   RefreshBody,
@@ -53,6 +54,22 @@ export function registerAuthRoutes(api: ApiRouter, deps: Deps) {
     errors: [403],
     middleware: [limiter],
     handler: ({ body, req }) => auth.login(body.email, body.password, client(req)),
+  });
+
+  api.route({
+    method: 'post',
+    path: '/v1/auth/demo-login',
+    tags,
+    summary: 'Log in as a seeded demo account (presentations only)',
+    description:
+      'Only when DEMO_MODE and DEMO_LOGIN_ENABLED are on, and only for the accounts GET /v1/app-config lists under demoAccounts. 404 otherwise.',
+    auth: 'public',
+    body: DemoLoginBody,
+    status: 200,
+    response: TokenPairSchema,
+    errors: [404],
+    middleware: [limiter],
+    handler: ({ body, req }) => auth.demoLogin(body.email, { ...client(req), requestId: req.ctx?.requestId }),
   });
 
   api.route({

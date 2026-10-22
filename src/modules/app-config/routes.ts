@@ -2,6 +2,7 @@ import { z } from 'zod';
 import type { Deps } from '../../deps.js';
 import type { Features } from '../../lib/features.js';
 import type { ApiRouter } from '../../openapi/route.js';
+import { DEMO_ROLES, demoAccounts } from '../auth/demo-accounts.js';
 
 /** What the app should show on this server. Public: read before login. */
 export function registerAppConfigRoutes(api: ApiRouter, deps: Deps, features: Features) {
@@ -20,12 +21,18 @@ export function registerAppConfigRoutes(api: ApiRouter, deps: Deps, features: Fe
         policies: z
           .object({ terms: z.string(), privacy: z.string() })
           .meta({ description: 'Current versions; the app asks users on older ones to accept again' }),
+        demoLogin: z.boolean().meta({ description: 'One-tap demo logins are on (presentations only)' }),
+        demoAccounts: z
+          .array(z.object({ email: z.string(), role: z.enum(DEMO_ROLES), name: z.string() }))
+          .meta({ description: 'Accounts POST /v1/auth/demo-login accepts; empty unless demoLogin' }),
       })
       .meta({ id: 'AppConfig' }),
     handler: async () => ({
       pilot: deps.config.PILOT_MODE,
       features: { ...features, ai: features.ai && !!deps.ai },
       policies: { terms: deps.config.TERMS_VERSION, privacy: deps.config.PRIVACY_POLICY_VERSION },
+      demoLogin: deps.config.DEMO_MODE && deps.config.DEMO_LOGIN_ENABLED,
+      demoAccounts: demoAccounts(deps.config),
     }),
   });
 }

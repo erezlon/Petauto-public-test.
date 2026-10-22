@@ -55,6 +55,8 @@ export const LoginBody = z
   .object({ email: EmailSchema, password: z.string().min(1).max(128) })
   .meta({ id: 'LoginRequest' });
 
+export const DemoLoginBody = z.object({ email: EmailSchema }).meta({ id: 'DemoLoginRequest' });
+
 export const RefreshBody = z.object({ refreshToken: z.string().min(20).max(200) }).meta({ id: 'RefreshRequest' });
 
 export const TokenBody = z.object({ token: z.string().min(20).max(200) });

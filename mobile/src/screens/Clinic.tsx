@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import {
   api,
   ApiError,
+  type Appointment,
   type ChipLookup,
   type ClinicNote,
   type MyClinic,
@@ -13,13 +14,16 @@ import { useApp } from '../ctx';
 import { pick } from '../i18n';
 import { Icon } from '../icons';
 import { fmt } from '../i18nExtra';
+import { mergeTemplateText, missingVaccines, templatesFor, type TemplateText } from '../visitTemplates';
 import {
   Empty,
   ErrorBox,
+  errorText,
   Field,
   formatDate,
   formatDateTime,
   Loading,
+  memberNo,
   money,
   PetAvatar,
   SectionTitle,
@@ -29,6 +33,7 @@ import {
   useWide,
 } from '../ui';
 import { VisitCard } from './Medical';
+import { ChatScreen } from './Community';
 import { ClinicPicker, NewTaskForm, startClinic, TaskList } from './Dashboard';
 import { TriageForm, TriageList, TriageView } from './Triage';
 import { InvoiceList } from './Billing';
@@ -61,7 +66,18 @@ const inOneYear = () => new Date(Date.now() + 365 * 86_400_000).toISOString().sl
 const today = () => new Date().toISOString().slice(0, 10);
 const ils = (agorot: number) => ({ amountAgorot: agorot, currency: 'ILS' as const });
 
+/** The 8-character member number from the owner's card ("AB12 CD34", or "PETAUTO:AB12CD34" from its QR code), or null. */
+const memberQuery = (s: string) => {
+  const m = s
+    .replace(/^\s*PETAUTO:/i, '')
+    .replace(/\s/g, '')
+    .toUpperCase();
+  return /^[0-9A-F]{8}$/.test(m) ? m : null;
+};
+const sameMember = (petId: string, member: string) => memberNo(petId).replace(/\s/g, '') === member;
+
 type Sort = 'name' | 'lastVisit' | 'due';
+let lastSelectedPatient: string | null = null;
 
 /** The Patients tab: search, a microchip lookup, and each patient's file (beside the list on wide screens). */
 export function ClinicHome({ clinics }: { clinics: MyClinic[] }) {
@@ -70,7 +86,12 @@ export function ClinicHome({ clinics }: { clinics: MyClinic[] }) {
   const [clinicId, setClinicId] = useState(() => startClinic(clinics));
   const [q, setQ] = useState('');
   const [sort, setSort] = useState<Sort>('name');
-  const [selected, setSelected] = useState<string | null>(null);
+  // Remembered while the app runs: coming back from a pushed page (a recorded visit) keeps the file open.
+  const [selected, setSelectedState] = useState<string | null>(() => lastSelectedPatient);
+  const setSelected = (id: string | null) => {
+    lastSelectedPatient = id;
+    setSelectedState(id);
+  };
   const patients = useLoad(() => api.patients(clinicId), [clinicId]);
   const searchRef = useRef<HTMLInputElement>(null);
 
@@ -81,11 +102,13 @@ export function ClinicHome({ clinics }: { clinics: MyClinic[] }) {
 
   const needle = q.trim().toLocaleLowerCase();
   const num = digits(q);
+  const member = memberQuery(q);
   const shown = (patients.data ?? [])
     .filter(
       (p) =>
         !needle ||
         p.name.toLocaleLowerCase().includes(needle) ||
+        (member !== null && sameMember(p.petId, member)) ||
         (num.length >= 3 && (p.microchipNumber?.includes(num) || digits(p.owner?.phone ?? '').includes(num))) ||
         `${p.owner?.firstName ?? ''} ${p.owner?.lastName ?? ''}`.toLocaleLowerCase().includes(needle),
     )
@@ -106,6 +129,12 @@ export function ClinicHome({ clinics }: { clinics: MyClinic[] }) {
   };
   const current = shown.find((p) => p.petId === selected) ?? patients.data?.find((p) => p.petId === selected);
   const now = today();
+  // A member number that no patient here matches: ask the server (the owner may not have shared the file yet).
+  const memberMiss = member !== null && !!patients.data && shown.length === 0;
+  const lookup = useLoad(
+    () => (memberMiss && member ? api.lookupMember(member, clinicId) : Promise.resolve(null)),
+    [memberMiss, member, clinicId],
+  );
 
   const list = (
     <div className="split-side">
@@ -120,18 +149,27 @@ export function ClinicHome({ clinics }: { clinics: MyClinic[] }) {
       <ChipSearch clinicId={clinicId} patients={patients.data ?? []} onOpen={open} />
       <SectionTitle
         action={
-          <select
-            className="sort-select"
-            value={sort}
-            onChange={(e) => setSort(e.target.value as Sort)}
-            aria-label={t.sortBy}
-          >
-            {(['name', 'lastVisit', 'due'] as Sort[]).map((s) => (
-              <option key={s} value={s}>
-                {t.sortOptions[s]}
-              </option>
-            ))}
-          </select>
+          <span className="title-actions">
+            <button
+              className="link small"
+              disabled={!patients.data?.length}
+              onClick={() => void api.exportPatientsCsv(clinicId).catch((e) => alert(errorText(e, t)))}
+            >
+              {t.exportCsv}
+            </button>
+            <select
+              className="sort-select"
+              value={sort}
+              onChange={(e) => setSort(e.target.value as Sort)}
+              aria-label={t.sortBy}
+            >
+              {(['name', 'lastVisit', 'due'] as Sort[]).map((s) => (
+                <option key={s} value={s}>
+                  {t.sortOptions[s]}
+                </option>
+              ))}
+            </select>
+          </span>
         }
       >
         {t.clinicPatients}
@@ -142,13 +180,14 @@ export function ClinicHome({ clinics }: { clinics: MyClinic[] }) {
         className="search-input"
         type="search"
         dir="auto"
-        placeholder={t.searchPatients}
+        placeholder={t.searchPatientsMember}
         value={q}
         onChange={(e) => setQ(e.target.value)}
         onKeyDown={(e) => {
           if (e.key === 'Enter' && shown[0]) open(shown[0]);
         }}
       />
+      {memberMiss && <MemberLookup lookup={lookup} />}
       {patients.loading && !patients.data && <Loading />}
       <ErrorBox error={patients.error} onRetry={patients.reload} />
       {patients.data?.length === 0 && <Empty icon="paw" text={t.noPatients} />}
@@ -271,19 +310,44 @@ function ChipSearch({
       ) : (
         <ErrorBox error={action.error} />
       )}
-      {found && (
-        <div className="lookup-result">
-          <PetAvatar species={found.species} size="sm" />
-          <div className="row-text">
-            <strong dir="auto">{found.name}</strong>
-            <span className="muted small">
-              {t[found.species]}
-              {found.breed ? ` · ${found.breed}` : ''}
-            </span>
-            <p className="notice small">{t.noAccessYet}</p>
-          </div>
-        </div>
-      )}
+      {found && <LookupCard found={found} />}
+    </div>
+  );
+}
+
+/** A pet found by microchip or member number that the clinic cannot open yet. */
+function LookupCard({ found }: { found: ChipLookup }) {
+  const { t } = useApp();
+  return (
+    <div className="lookup-result">
+      <PetAvatar species={found.species} size="sm" />
+      <div className="row-text">
+        <strong dir="auto">{found.name}</strong>
+        <span className="muted small">
+          {t[found.species]}
+          {found.breed ? ` · ${found.breed}` : ''}
+        </span>
+        <p className="notice small">{t.noAccessYet}</p>
+      </div>
+    </div>
+  );
+}
+
+/** The server's answer for a member number that matched none of the clinic's patients. */
+function MemberLookup({
+  lookup,
+}: {
+  lookup: { loading: boolean; error: unknown; data: ChipLookup | null | undefined };
+}) {
+  const { t } = useApp();
+  if (lookup.loading) return <Loading />;
+  if (lookup.error instanceof ApiError && lookup.error.status === 404)
+    return <p className="notice small">{t.memberNotFound}</p>;
+  if (lookup.error) return <ErrorBox error={lookup.error} />;
+  if (!lookup.data) return null;
+  return (
+    <div className="card chip-search">
+      <LookupCard found={lookup.data} />
     </div>
   );
 }
@@ -306,6 +370,7 @@ export function PatientFile({
   const isVet = clinics.some((c) => c.clinicId === clinicId && c.roles.includes('VET'));
   const canRecord = p.grant.canWrite && isVet;
   const visits = useLoad(() => api.clinicVisits(p.petId, clinicId), [p.petId, clinicId]);
+  const docs = useAction();
   const contact = p.owner
     ? { name: `${p.owner.firstName} ${p.owner.lastName}`, phone: p.owner.phone, email: p.owner.email }
     : p.organization
@@ -325,6 +390,10 @@ export function PatientFile({
         />
       ),
     });
+  const messageOwner = async () => {
+    const r = await docs.run(() => api.contactOwner(clinicId, p.petId));
+    if (r) push({ title: contact?.name ?? t.messageOwner, render: () => <ChatScreen id={r.conversationId} /> });
+  };
   const openTriage = () =>
     push({
       title: `${t.triageTitle} · ${p.name}`,
@@ -398,7 +467,22 @@ export function PatientFile({
         <button className="btn ghost" onClick={() => window.print()}>
           <Icon name="printer" size={18} /> {t.print}
         </button>
+        {isVet && (
+          <button
+            className="btn ghost"
+            disabled={docs.busy}
+            onClick={() => void docs.run(() => api.openHtml(api.certificateUrl(p.petId, clinicId)))}
+          >
+            <Icon name="file" size={18} /> {t.certificate}
+          </button>
+        )}
+        {p.owner && (
+          <button className="btn ghost" disabled={docs.busy} onClick={() => void messageOwner()}>
+            <Icon name="chat" size={18} /> {t.messageOwner}
+          </button>
+        )}
       </div>
+      <ErrorBox error={docs.error} />
       {!p.grant.canWrite && <p className="notice small">{t.readOnly}</p>}
 
       <Segmented
@@ -522,7 +606,18 @@ interface VaccineRow {
   batch: string;
 }
 
-function RecordVisit({ clinicId, patient: p, onSaved }: { clinicId: string; patient: Patient; onSaved: () => void }) {
+function RecordVisit({
+  clinicId,
+  patient: p,
+  onSaved,
+  appointmentId,
+}: {
+  clinicId: string;
+  patient: Patient;
+  onSaved: () => void;
+  /** When the visit is for a booked appointment: the saved visit completes it. */
+  appointmentId?: string;
+}) {
   const { t, pop } = useApp();
   const [when, setWhen] = useState(localNow());
   const [form, setForm] = useState({ reason: '', diagnosis: '', treatment: '', notes: '', kg: '' });
@@ -534,6 +629,24 @@ function RecordVisit({ clinicId, patient: p, onSaved }: { clinicId: string; pati
   const defaultCode: VaccineCode = p.species === 'CAT' ? 'FVRCP' : p.species === 'RABBIT' ? 'RHDV' : 'RABIES';
   const addVaccine = (code: VaccineCode = defaultCode) =>
     setVaccines((cur) => [...cur, { code, nextDue: inOneYear(), product: '', batch: '' }]);
+  // Templates and "repeat last visit" fill empty fields and add the vaccine rows still missing (next dose
+  // in a year); text the vet already typed is replaced only after a confirm().
+  const visits = useLoad(() => api.clinicVisits(p.petId, clinicId), [p.petId, clinicId]);
+  const lastVisit = (visits.data ?? [])
+    .filter((v) => v.contentAvailable && v.status !== 'ENTERED_IN_ERROR')
+    .sort((a, b) => b.visitedAt.localeCompare(a.visitedAt))[0];
+  const applyTemplate = (text: TemplateText, codes: VaccineCode[]) => {
+    const { clashes } = mergeTemplateText(form, text, false);
+    const replace =
+      clashes.length > 0 && confirm(fmt(t.templateOverwrite, { fields: clashes.map((k) => t[k]).join(', ') }));
+    setForm({ ...form, ...mergeTemplateText(form, text, replace).next });
+    const add = missingVaccines(
+      vaccines.map((v) => v.code),
+      codes,
+    );
+    if (add.length)
+      setVaccines([...vaccines, ...add.map((code) => ({ code, nextDue: inOneYear(), product: '', batch: '' }))]);
+  };
 
   async function submit(e?: FormEvent) {
     e?.preventDefault();
@@ -558,7 +671,10 @@ function RecordVisit({ clinicId, patient: p, onSaved }: { clinicId: string; pati
       ...(opt(form.notes) ? { notes: opt(form.notes) } : {}),
       ...(kg > 0 && kg <= 200 ? { weightGrams: Math.round(kg * 1000) } : {}),
     };
-    if (await action.run(() => api.recordVisit(p.petId, body))) {
+    const visit = await action.run(() => api.recordVisit(p.petId, body));
+    if (visit) {
+      // The appointment is a convenience; the visit stands even if linking it fails.
+      if (appointmentId) await api.completeAppointment(clinicId, appointmentId, visit.id).catch(() => {});
       onSaved();
       alert(t.visitSaved);
       pop();
@@ -574,6 +690,35 @@ function RecordVisit({ clinicId, patient: p, onSaved }: { clinicId: string; pati
         if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') void submit();
       }}
     >
+      <div className="visit-templates">
+        <span className="field-label">{t.visitTemplates}</span>
+        <div className="chips">
+          {lastVisit && (
+            <button
+              type="button"
+              className="chip"
+              onClick={() =>
+                applyTemplate(
+                  lastVisit,
+                  lastVisit.vaccinations.flatMap((x) => (x.vaccineCode ? [x.vaccineCode] : [])),
+                )
+              }
+            >
+              <Icon name="clock" size={14} /> {t.repeatLastVisit}
+            </button>
+          )}
+          {templatesFor(p.species).map((tpl) => (
+            <button
+              type="button"
+              key={tpl.id}
+              className="chip"
+              onClick={() => applyTemplate(t.visitTemplate[tpl.id], tpl.vaccines)}
+            >
+              <Icon name="clipboard" size={14} /> {t.visitTemplate[tpl.id].name}
+            </button>
+          ))}
+        </div>
+      </div>
       <div className="wide-grid">
         <div className="form">
           <Field label={t.visitDate}>
@@ -671,4 +816,36 @@ function RecordVisit({ clinicId, patient: p, onSaved }: { clinicId: string; pati
       <p className="muted tiny center">{t.ctrlEnterHint}</p>
     </form>
   );
+}
+
+/** The visit form for a booked appointment's patient; the saved visit completes the appointment. */
+function RecordVisitForAppointment({
+  clinicId,
+  appointment: a,
+  onSaved,
+}: {
+  clinicId: string;
+  appointment: Appointment;
+  onSaved: () => void;
+}) {
+  const { t } = useApp();
+  const patients = useLoad(() => api.patients(clinicId), [clinicId]);
+  if (patients.loading && !patients.data) return <Loading />;
+  if (!patients.data) return <ErrorBox error={patients.error} onRetry={patients.reload} />;
+  const patient = patients.data.find((p) => p.petId === a.petId);
+  if (!patient) return <Empty icon="paw" text={t.apptNotPatient} />;
+  return <RecordVisit clinicId={clinicId} patient={patient} appointmentId={a.id} onSaved={onSaved} />;
+}
+
+/** Opens the visit form for an appointment from the agenda (clinic dashboard). */
+export function openRecordVisitForAppointment(
+  app: { push: (p: { title: string; render: () => ReactNode }) => void; t: { recordVisit: string } },
+  clinicId: string,
+  a: Appointment,
+  onSaved: () => void,
+) {
+  app.push({
+    title: `${app.t.recordVisit} · ${a.pet.name}`,
+    render: () => <RecordVisitForAppointment clinicId={clinicId} appointment={a} onSaved={onSaved} />,
+  });
 }

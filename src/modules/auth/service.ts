@@ -1,8 +1,10 @@
 import type { Deps } from '../../deps.js';
 import type { Locale } from '../../generated/prisma/enums.js';
 import { generateOpaqueToken, hashToken } from '../../lib/auth/tokens.js';
-import { AppError, conflict, forbidden, unauthenticated } from '../../lib/errors.js';
+import { AppError, conflict, forbidden, notFound, unauthenticated } from '../../lib/errors.js';
 import { newId } from '../../lib/ids.js';
+import { writeAudit } from '../audit/writer.js';
+import { demoAccounts } from './demo-accounts.js';
 
 const VERIFY_EMAIL_TTL_MS = 48 * 3600_000;
 const RESET_PASSWORD_TTL_MS = 30 * 60_000;
@@ -163,6 +165,31 @@ export function createAuthService(deps: Deps) {
       if (!(await passwords.verify(user.passwordHash, password))) throw unauthenticated('invalid_credentials');
       // Only checked after the password, so status isn't disclosed to guessers.
       if (user.status === 'SUSPENDED') throw forbidden('account_suspended');
+      return issueTokens(user, client);
+    },
+
+    /**
+     * Presentations only (DEMO_MODE + DEMO_LOGIN_ENABLED): logs into one of the
+     * seeded demo accounts without a password. Any other address, or the
+     * feature being off, is a plain 404 so the endpoint gives nothing away.
+     */
+    async demoLogin(email: string, client: ClientInfo & { requestId?: string | undefined }): Promise<TokenPair> {
+      const account = demoAccounts(config).find((a) => a.email === email);
+      if (!account) throw notFound();
+      const user = await db.user.findUnique({ where: { email } });
+      if (!user || user.status !== 'ACTIVE') throw notFound();
+      await writeAudit(
+        db,
+        { requestId: client.requestId ?? 'demo-login', ip: client.ip, userAgent: client.userAgent, actor: user },
+        {
+          actorRole: user.platformRole === 'PLATFORM_ADMIN' ? 'PLATFORM_ADMIN' : 'OWNER',
+          action: 'LOGIN',
+          outcome: 'ALLOWED',
+          resourceType: 'SESSION',
+          resourceId: user.id,
+          reason: `demo login as ${account.role}`,
+        },
+      );
       return issueTokens(user, client);
     },
 

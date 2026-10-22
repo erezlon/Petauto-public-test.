@@ -11,6 +11,8 @@ describe('pilot mode', () => {
       pilot: true,
       features: { store: false, plans: false, ai: false },
       policies: { terms: '2026-10', privacy: '2026-10' },
+      demoLogin: false,
+      demoAccounts: [],
     });
 
     const owner = await registerUser(h);

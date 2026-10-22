@@ -5,6 +5,7 @@ import { useApp } from '../ctx';
 import type { Strings, TextKey } from '../i18n';
 import { Icon } from '../icons';
 import { Disclaimer } from './Legal';
+import { BookAppointment } from './Appointments';
 import { Empty, ErrorBox, Loading } from '../ui';
 
 export interface Place {
@@ -218,7 +219,7 @@ function ClinicList({ openNow }: { openNow: boolean }) {
 }
 
 function ClinicCard({ clinic: c }: { clinic: NearbyClinic }) {
-  const { t, locale } = useApp();
+  const { t, locale, push } = useApp();
   const km = (c.distanceMeters / 1000).toLocaleString(locale, { maximumFractionDigits: 1 });
   return (
     <div className="card clinic">
@@ -247,6 +248,14 @@ function ClinicCard({ clinic: c }: { clinic: NearbyClinic }) {
         <a className="pill brand" href={`tel:${c.phone}`}>
           <Icon name="phone" size={14} /> {t.call}
         </a>
+        {c.onlineBooking === true && (
+          <button
+            className="pill brand-soft"
+            onClick={() => push({ title: t.apptBook, render: () => <BookAppointment clinicId={c.id} /> })}
+          >
+            <Icon name="calendar" size={14} /> {t.apptBookShort}
+          </button>
+        )}
       </div>
     </div>
   );

@@ -20,6 +20,7 @@ import { ClinicPicker, startClinic } from './Dashboard';
 import {
   Empty,
   ErrorBox,
+  errorText,
   Field,
   formatDate,
   Loading,
@@ -89,6 +90,14 @@ export function InvoiceList({ clinicId, petId }: { clinicId: string; petId?: str
             {t.invoiceStatus[s]}
           </button>
         ))}
+        <button
+          className="chip"
+          onClick={() =>
+            void api.exportInvoicesCsv(clinicId, status ? { status } : {}).catch((e) => alert(errorText(e, t)))
+          }
+        >
+          <Icon name="download" size={16} /> {t.exportCsv}
+        </button>
         <button
           className="chip"
           onClick={() =>

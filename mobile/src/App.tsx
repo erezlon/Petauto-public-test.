@@ -29,6 +29,7 @@ import { ClinicDashboard } from './screens/Dashboard';
 import { BillingTab } from './screens/Billing';
 import { PolicyGate } from './screens/Legal';
 import { Logo } from './Logo';
+import { CommandPalette, openPalette } from './screens/Palette';
 
 const TABS: { id: Tab; icon: IconName }[] = [
   { id: 'home', icon: 'home' },
@@ -359,6 +360,14 @@ export function App() {
               <div className="rail-brand">
                 <Logo size={30} />
                 <span className="rail-sub">{t.tabClinic}</span>
+                <button
+                  className="icon-btn rail-search"
+                  onClick={openPalette}
+                  aria-label={t.paletteTitle}
+                  title="Ctrl+K"
+                >
+                  <Icon name="search" size={20} />
+                </button>
               </div>
             )}
             {visibleTabs.map(({ id, icon }) => {
@@ -374,7 +383,13 @@ export function App() {
                 </button>
               );
             })}
+            {variant === 'clinic' && (
+              <p className="rail-hints">
+                <kbd>Ctrl+K</kbd> {t.hintSearch} · <kbd>/</kbd> {t.hintFindPatient} · <kbd>Ctrl+Enter</kbd> {t.hintSave}
+              </p>
+            )}
           </nav>
+          {variant === 'clinic' && <CommandPalette clinics={clinics} />}
         </div>
       )}
     </AppCtx.Provider>

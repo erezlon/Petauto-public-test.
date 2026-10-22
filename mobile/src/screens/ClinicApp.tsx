@@ -548,6 +548,8 @@ function ClinicDetailsForm({ clinic: c, onSaved }: { clinic: ClinicFull; onSaved
     website: c.website ?? '',
     is24h: c.is24h,
     active: c.status === 'ACTIVE',
+    onlineBooking: c.onlineBooking ?? true,
+    slotMinutes: c.slotMinutes ?? 20,
   });
   const [saved, setSaved] = useState(false);
   const action = useAction();
@@ -571,6 +573,8 @@ function ClinicDetailsForm({ clinic: c, onSaved }: { clinic: ClinicFull; onSaved
         email: f.email.trim() || null,
         website: f.website.trim() || null,
         is24h: f.is24h,
+        onlineBooking: f.onlineBooking,
+        slotMinutes: f.slotMinutes,
         // Only PetAuto admins may list or unlist a clinic.
         ...(isAdmin ? { status: f.active ? ('ACTIVE' as const) : ('INACTIVE' as const) } : {}),
       }),
@@ -614,6 +618,38 @@ function ClinicDetailsForm({ clinic: c, onSaved }: { clinic: ClinicFull; onSaved
         <input type="checkbox" checked={f.is24h} onChange={(e) => setF({ ...f, is24h: e.target.checked })} />
         <span>{t.clinic24h}</span>
       </label>
+      <div className="card toggle-card">
+        <div>
+          <strong>{t.apptOnlineBooking}</strong>
+          <p className="muted small">{t.apptOnlineBookingHint}</p>
+        </div>
+        <label className="switch">
+          <input
+            type="checkbox"
+            checked={f.onlineBooking}
+            onChange={(e) => {
+              setSaved(false);
+              setF({ ...f, onlineBooking: e.target.checked });
+            }}
+          />
+          <span />
+        </label>
+      </div>
+      <Field label={t.apptSlotMinutes}>
+        <select
+          value={f.slotMinutes}
+          onChange={(e) => {
+            setSaved(false);
+            setF({ ...f, slotMinutes: Number(e.target.value) });
+          }}
+        >
+          {[10, 15, 20, 30, 45, 60].map((n) => (
+            <option key={n} value={n}>
+              {fmt(t.apptMinutes, { n })}
+            </option>
+          ))}
+        </select>
+      </Field>
       {isAdmin && (
         <div className="card toggle-card">
           <div>

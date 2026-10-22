@@ -114,6 +114,10 @@ try {
   console.log('clinic team', await seedClinicTeam(deps, { manager, pendingVet }));
   console.log('billing', await seedBilling(deps, { avi, vet }));
   console.log('crm', await (await import('./crm.js')).seedCrm(deps, { vet, manager }));
+  console.log(
+    'demo clinic',
+    await (await import('./demo-clinic.js')).seedDemoClinic(deps, { vet, manager, password: adminPassword }),
+  );
   console.log('seed complete');
 } finally {
   await db.$disconnect();

@@ -354,7 +354,7 @@ export function ChatList({ embedded = false }: { embedded?: boolean }) {
   );
 }
 
-function ChatScreen({ id }: { id: string }) {
+export function ChatScreen({ id }: { id: string }) {
   const { t, locale, refreshUnread } = useApp();
   const conv = useLoad(() => api.conversation(id), [id]);
   const [messages, setMessages] = useState<ChatMessage[] | null>(null);

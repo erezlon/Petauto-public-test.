@@ -131,6 +131,21 @@ export const DashboardSchema = z
     overdueTasks: z.number().int(),
     unpaidInvoices: z.object({ count: z.number().int(), totalAgorot: z.number().int() }),
     revenueThisMonthAgorot: z.number().int().meta({ description: 'Invoices paid this month' }),
+    history: z
+      .array(
+        z
+          .object({
+            month: z
+              .string()
+              .regex(/^\d{4}-\d{2}$/)
+              .meta({ description: 'YYYY-MM in the clinic’s time zone' }),
+            visits: z.number().int().meta({ description: 'FINAL visits by visit date' }),
+            newPatients: z.number().int().meta({ description: 'Pets first shared with the clinic that month' }),
+            revenueAgorot: z.number().int().meta({ description: 'Invoices paid that month' }),
+          })
+          .meta({ id: 'ClinicMonthActivity' }),
+      )
+      .meta({ description: 'The last 6 calendar months, oldest first; months without activity are zeros' }),
     recentVisits: z.array(
       z.object({
         id: z.uuid(),

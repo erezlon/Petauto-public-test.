@@ -59,16 +59,18 @@ export function registerRecordRoutes(api: ApiRouter, deps: Deps) {
     method: 'get',
     path: '/v1/pets/lookup',
     tags: ['pets', 'records'],
-    summary: 'Look up a pet by microchip number',
+    summary: 'Look up a pet by microchip or member number',
     description:
-      'For verified vets (acting for a clinic) and platform admins. Minimal result with no owner details. Audited.',
+      'For verified vets (acting for a clinic) and platform admins. By 15-digit microchip (`chip`) or by the ' +
+      '8-character PetAuto member number printed on the card (`member`). Minimal result with no owner details. Audited.',
     auth: 'user',
     query: ChipLookupQuery,
     status: 200,
     response: ChipLookupSchema,
     errors: [403, 404],
     middleware: [lookupLimiter],
-    handler: ({ actor, query, req }) => oversight.lookupChip(requestCtx(req, actor), query.chip, query.clinicId),
+    handler: ({ actor, query, req }) =>
+      oversight.lookupChip(requestCtx(req, actor), { chip: query.chip, member: query.member }, query.clinicId),
   });
 
   api.route({

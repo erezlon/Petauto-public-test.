@@ -23,3 +23,7 @@ services:
         sync: false
       - key: AUTH_RATE_LIMIT_MAX
         value: '100'
+      # One-tap demo logins on the welcome screen (presentations only; anyone
+      # with the address can then open the demo accounts). Off unless set:
+      # - key: DEMO_LOGIN_ENABLED
+      #   value: 'true'

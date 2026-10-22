@@ -96,6 +96,11 @@ const EnvSchema = z
     // and sponsoring, and the AI assistant are switched off (their endpoints are
     // not mounted) and the app hides them. See docs/pilot.md.
     PILOT_MODE: bool.default(false),
+    // Presentations only: one-tap login as the seeded demo accounts, without a
+    // password (POST /v1/auth/demo-login). Needs DEMO_MODE; off by default.
+    DEMO_LOGIN_ENABLED: bool.default(false),
+    // The seeded platform admin (prisma/seed); listed among the demo accounts.
+    SEED_ADMIN_EMAIL: z.email().default('admin@petauto.local'),
     // World cities for place search (scripts/build-cities.mjs), relative to the working directory.
     CITIES_FILE: z.string().default('data/cities.json.gz'),
     // The app's web build (mobile/dist, see docs/mobile-app.md "Web app and PWA"),
@@ -115,6 +120,9 @@ const EnvSchema = z
           path: ['ALLOW_LIVE_PAYMENTS'],
         });
       }
+    }
+    if (env.DEMO_LOGIN_ENABLED && !env.DEMO_MODE) {
+      ctx.addIssue({ code: 'custom', message: 'DEMO_LOGIN_ENABLED needs DEMO_MODE', path: ['DEMO_LOGIN_ENABLED'] });
     }
     if (env.KMS_MODE === 'local' && env.NODE_ENV !== 'test' && !env.DEMO_MODE) {
       const key = env.LOCAL_KMS_MASTER_KEY ? Buffer.from(env.LOCAL_KMS_MASTER_KEY, 'base64') : undefined;

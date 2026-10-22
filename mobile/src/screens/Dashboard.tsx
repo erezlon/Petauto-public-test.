@@ -4,9 +4,13 @@ import { useApp } from '../ctx';
 import { pick } from '../i18n';
 import { Icon, type IconName } from '../icons';
 import { fmt } from '../i18nExtra';
+import { ActivityChart } from './ActivityChart';
+import { TodayAgenda } from './Appointments';
+import { openRecordVisitForAppointment } from './Clinic';
 import {
   Empty,
   ErrorBox,
+  errorText,
   Field,
   formatDate,
   formatDateTime,
@@ -95,7 +99,8 @@ function Stat({
 
 /** The clinic's day at a glance: numbers, recent visits, tasks and recalls. */
 export function ClinicDashboard({ clinics }: { clinics: MyClinic[] }) {
-  const { t, locale, push, setTab } = useApp();
+  const app = useApp();
+  const { t, locale, push, setTab } = app;
   const [clinicId, setClinicId] = useState(() => startClinic(clinics));
   const dash = useLoad(() => api.clinicDashboard(clinicId), [clinicId]);
   const d = dash.data;
@@ -144,6 +149,13 @@ export function ClinicDashboard({ clinics }: { clinics: MyClinic[] }) {
             />
           </div>
 
+          <TodayAgenda
+            clinicId={clinicId}
+            onOpenPatient={(a) => openRecordVisitForAppointment(app, clinicId, a, dash.reload)}
+          />
+
+          <ActivityChart history={d.history} locale={locale} />
+
           <div className="wide-grid">
             <div>
               <SectionTitle
@@ -161,7 +173,11 @@ export function ClinicDashboard({ clinics }: { clinics: MyClinic[] }) {
               <TaskList clinicId={clinicId} tasks={d.upcomingTasks} onChanged={dash.reload} compact />
             </div>
             <div>
-              <SectionTitle>{t.recallsDue}</SectionTitle>
+              <SectionTitle
+                action={d.recallsDue.length > 0 && <SendAllRecalls clinicId={clinicId} onSent={dash.reload} />}
+              >
+                {t.recallsDue}
+              </SectionTitle>
               <RecallList clinicId={clinicId} rows={d.recallsDue} onChanged={dash.reload} />
             </div>
           </div>
@@ -357,6 +373,26 @@ export function TasksPage({ clinicId, petId }: { clinicId: string; petId?: strin
   );
 }
 
+/** One tap sends the recall to every owner on the list who was not reminded in the last 14 days. */
+function SendAllRecalls({ clinicId, onSent }: { clinicId: string; onSent: () => void }) {
+  const { t } = useApp();
+  const action = useAction();
+  const [sent, setSent] = useState<number | null>(null);
+  const run = async () => {
+    const r = await action.run(() => api.sendAllRecalls(clinicId));
+    if (r) {
+      setSent(r.sent);
+      onSent();
+    }
+  };
+  if (sent !== null) return <span className="pill ok">{fmt(t.recallsSentCount, { n: sent })}</span>;
+  return (
+    <button className="link small" disabled={action.busy} onClick={() => void run()}>
+      {action.error ? errorText(action.error, t) : t.sendAllRecalls}
+    </button>
+  );
+}
+
 /** Vaccines coming due among the clinic's patients, with a one-tap owner reminder. */
 export function RecallList({
   clinicId,
@@ -389,7 +425,7 @@ export function RecallList({
             <PetAvatar species={r.pet.species} photoUrl={r.pet.photoUrl} size="sm" />
             <span className="row-text">
               <span className="row-title" dir="auto">
-                {r.pet.name} · {r.vaccineName}
+                {r.pet.name} · {pick(r.vaccineName, locale)}
               </span>
               <span className="row-sub">
                 <span className={r.overdue ? 'danger-text' : ''}>{formatDate(r.nextDueAt, locale)}</span>

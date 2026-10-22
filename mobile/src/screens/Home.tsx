@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { api, type Membership } from '../api';
 import { useApp } from '../ctx';
 import { pick } from '../i18n';
@@ -16,6 +16,7 @@ import {
   useLoad,
 } from '../ui';
 import { fmt } from '../i18nExtra';
+import { MemberQr, MemberQrSheet } from '../qr';
 import { remindersChanged } from '../reminders';
 import { Assistant } from './Assistant';
 import { Care } from './Care';
@@ -25,6 +26,7 @@ import { Clinics, Emergency } from './Clinics';
 import { dueVaccines, VaccinesPanel } from './Medical';
 import { AddPet, Notifications, Plans, Sponsor } from './More';
 import { Store } from './Store';
+import { NextAppointmentCard, useNextAppointment } from './Appointments';
 
 /** Time-of-day greeting, in the user's language. */
 function greeting(t: { goodMorning: string; goodAfternoon: string; goodEvening: string }) {
@@ -53,6 +55,7 @@ export function Home() {
     );
   }, [pets.map((p) => p.id).join()]);
   const posts = useLoad(() => api.feed().then((r) => r.items.slice(0, 2)));
+  const nextAppt = useNextAppointment();
   const careDone = useAction();
   const markCareDone = (petId: string, id: string) =>
     void careDone
@@ -62,6 +65,8 @@ export function Home() {
         remindersChanged();
       });
 
+  // The member card flips to a large QR code the clinic can scan or type in.
+  const [showQr, setShowQr] = useState(false);
   const photo = useAction();
   const uploadPhoto = (blob: Blob) =>
     pet &&
@@ -169,7 +174,13 @@ export function Home() {
 
       <div className="home-body">
         {pet && (
-          <div className="member-card">
+          <div
+            className="member-card"
+            onClick={(e) => {
+              // The photo picker and the plan button on the card keep their own job.
+              if (!(e.target as HTMLElement).closest('button, label, a, input')) setShowQr(true);
+            }}
+          >
             <div className="member-card-top">
               <span className="member-brand">
                 <LogoMark size={22} tile={false} /> PetAuto
@@ -205,6 +216,7 @@ export function Home() {
                   <strong dir="ltr">{pet.microchipNumber}</strong>
                 </div>
               )}
+              <MemberQr petId={pet.id} onClick={() => setShowQr(true)} />
             </div>
             {on.plans && (
               <div className="member-plan">
@@ -227,6 +239,7 @@ export function Home() {
             )}
           </div>
         )}
+        {pet && showQr && <MemberQrSheet pet={pet} onClose={() => setShowQr(false)} />}
         {pet && !pet.photoUrl && (
           <div className="card photo-prompt">
             <PetAvatar species={pet.species} size="md" />
@@ -281,6 +294,7 @@ export function Home() {
 
         <SectionTitle>{t.reminders}</SectionTitle>
         <div className="card list-card">
+          <NextAppointmentCard compact appointment={nextAppt.data ?? null} />
           {reminders.data?.map((r) => (
             <div key={`${r.pet.id}-${r.name}`} className="reminder">
               <span className={`reminder-dot ${r.state}`} />
@@ -330,9 +344,11 @@ export function Home() {
               </span>
             </button>
           )}
-          {reminders.data?.length === 0 && !care.data?.length && !unread.messages && !unread.notifications && (
-            <p className="muted center pad">{t.noReminders}</p>
-          )}
+          {reminders.data?.length === 0 &&
+            !care.data?.length &&
+            !nextAppt.data &&
+            !unread.messages &&
+            !unread.notifications && <p className="muted center pad">{t.noReminders}</p>}
         </div>
 
         {!!posts.data?.length && (
