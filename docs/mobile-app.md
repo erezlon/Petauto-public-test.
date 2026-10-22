@@ -19,15 +19,16 @@ default that's the free test server at `https://petauto-demo-khpu.onrender.com`
 - **Home:**
   - a greeting, with message and notification icons;
   - a switcher between your pets, like switching family members;
-  - a digital member card (photo, member number, chip, plan);
+  - a digital member card (photo, member number, chip, plan) with a QR; tap it for a large QR and the numbers to show at the clinic's desk;
   - a card to ask the AI assistant about the selected pet;
   - a grid of services: medical file, vaccinations, AI assistant, care & weight, find a vet, emergency, lost pets, groups & parks, trainers, shop, plans, sponsoring;
   - reminders: vaccines and care tasks that are due or overdue (care tasks can be marked done right there);
   - the latest posts from the community.
 - **Medical file** (per pet):
   - shortcuts to the AI assistant and to care & weight;
+  - **Book a visit:** pick a clinic that already knows the pet (or search), a day in the next two weeks and a free slot from the clinic's opening hours; the clinic confirms, the next appointment shows on Home, and a reminder arrives the day before; "Add to calendar" gives an .ics file;
   - **Visits**, as a timeline: diagnosis, treatment, weight and vaccines.
-  - **Vaccinations**, with due and overdue status.
+  - **Vaccinations**, with due and overdue status, and a printable **vaccination certificate** (the rabies proof for a dog licence).
   - **Privacy & sharing:** turn emergency access on or off, give a clinic access or revoke it, and see who viewed the file.
 - **Shop:**
   - filter by pet (dog, cat, rabbit, bird, rodent, reptile) and by category (food, treats, toys, health, grooming, accessories, beds), or search;
@@ -45,6 +46,7 @@ default that's the free test server at `https://petauto-demo-khpu.onrender.com`
   - sponsoring a shelter pet;
   - notifications;
   - clinics, and an emergency list of clinics open now;
+  - **My appointments:** upcoming and past, cancel up to two hours before;
   - **My invoices:** invoices and receipts from your clinics, with online payment where the clinic allows it (test payments on the test server) and a printable copy;
   - privacy: a copy of your data and the AI assistant consent; e-mail verification, language, and log out;
   - **Legal and privacy:** the terms of use, privacy policy, health-file guidelines, community guidelines, the AI notice and **About** (version, server, data sources). The documents are drafts in Hebrew, English and Arabic (`mobile/src/legal/`) until a lawyer has reviewed them; the sign-up form links to them and shows a short "what happens with your data" summary. When the server's `TERMS_VERSION` or `PRIVACY_POLICY_VERSION` changes, users are asked to accept the new version before they can continue.
@@ -71,6 +73,8 @@ default that's the free test server at `https://petauto-demo-khpu.onrender.com`
 - **Reminder notifications:** vaccines a week before and on the due day, and care tasks on the day, at 10:00. They are scheduled on the phone (no push service), so they arrive with the app closed and survive a restart; the app re-syncs them whenever it opens. Switch them off in More. The app asks for notification permission once, after the first login.
 - **Sleeping test server:** when the free server is waking up, the app shows "Connecting to PetAuto…" and retries reads and log-ins by itself (up to about two and a half minutes) instead of failing.
 - **Older phones:** Android 7 and later (Chrome 64+ WebView); the build includes fallbacks for older WebViews.
+
+**Demo logins:** with `DEMO_LOGIN_ENABLED=true` on a DEMO_MODE server the welcome screen shows a "Try the demo as…" card that logs in as one of the five demo accounts without a password. Keep it off except while presenting.
 
 **Disclaimers in context:** the health file, the emergency list, the AI assistant, the community composer, the trainers list and lost-pet notices each carry a short notice with a link to the relevant document.
 

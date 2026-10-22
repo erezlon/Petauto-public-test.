@@ -59,9 +59,35 @@ match. On a phone the same screens stack.
 ### Dashboard
 
 Today's and this month's visits, patients, vaccines due in 30 days, open and
-overdue tasks, unpaid invoices and what was paid this month; then upcoming
-tasks, vaccine recalls (one tap sends the owner a reminder, at most once per
-14 days) and recent visits.
+overdue tasks, unpaid invoices and what was paid this month; the day's
+**agenda** (appointments with Confirm / Record visit / No-show / Cancel and
+"Book for a patient"); a six-month chart of visits, new patients and
+revenue; upcoming tasks; vaccine recalls (one tap sends the owner a
+reminder, at most once per 14 days, or "Send all"); recent visits.
+
+### Appointments
+
+Owners book from the app (a clinic card, or Medical → Book a visit) into free
+slots computed from the clinic's weekly and special hours, in the clinic's
+time zone; the clinic confirms, cancels with a reason, marks no-shows and
+records the visit straight from the agenda, which completes the appointment.
+Staff can book for a patient at the desk (confirmed at once). Clinic details
+hold the switch for online booking and the slot length (10–60 minutes). The
+owner gets notifications for confirmation, cancellation and a reminder the
+day before.
+
+### Desk shortcuts
+
+On desktop, **Ctrl+K** opens a search palette (patients by name, owner,
+phone, chip or member number; jumps to Dashboard, Patients, Billing, New
+invoice, Tasks, Team) and **/** focuses the patients search; the member
+number printed on the owner's card (and in its QR) finds the patient. When
+recording a visit, **templates** per species (annual check-up with the core
+vaccines, vaccination only, dental, post-op, skin, urinary, deworming) and
+"Repeat last visit" fill the form; Ctrl+Enter saves. From a file:
+**Message the owner** (a chat), **Certificate** (printable vaccination
+certificate). Exports: patients and invoices as CSV (UTF-8 with BOM, opens
+in Excel with Hebrew intact).
 
 ### Patients and CRM
 
