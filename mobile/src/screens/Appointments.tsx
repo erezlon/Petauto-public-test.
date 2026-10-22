@@ -134,12 +134,12 @@ function SlotGrid({
   date: string;
   value: string | null;
   onChange: (startsAt: string) => void;
-  onLoaded?: (onlineBooking: boolean) => void;
+  onLoaded?: (onlineBooking: boolean, timeZone: string) => void;
 }) {
   const { t, locale } = useApp();
   const av = useLoad(() => api.availability(clinicId, date), [clinicId, date]);
   useEffect(() => {
-    if (av.data && onLoaded) onLoaded(av.data.onlineBooking);
+    if (av.data && onLoaded) onLoaded(av.data.onlineBooking, av.data.timeZone);
   }, [av.data]);
   if (av.loading && !av.data) return <Loading />;
   if (!av.data) return <ErrorBox error={av.error} onRetry={av.reload} />;
@@ -252,6 +252,7 @@ export function BookAppointment({
   const [slot, setSlot] = useState<string | null>(null);
   const [reason, setReason] = useState('');
   const [onlineBooking, setOnlineBooking] = useState(true);
+  const [tz, setTz] = useState<string | undefined>(undefined);
   const [booked, setBooked] = useState<Appointment | null>(null);
   const action = useAction();
 
@@ -395,14 +396,23 @@ export function BookAppointment({
               {t.apptOnlineOff}
             </Notice>
           )}
-          <SlotGrid clinicId={clinic.id} date={date} value={slot} onChange={setSlot} onLoaded={setOnlineBooking} />
+          <SlotGrid
+            clinicId={clinic.id}
+            date={date}
+            value={slot}
+            onChange={setSlot}
+            onLoaded={(on, zone) => {
+              setOnlineBooking(on);
+              setTz(zone);
+            }}
+          />
           <Field label={t.apptReason} hint={t.apptReasonHint}>
             <input dir="auto" maxLength={200} value={reason} onChange={(e) => setReason(e.target.value)} />
           </Field>
           <ErrorBox error={action.error} />
           {slot && chosenPet && (
             <p className="muted small center">
-              <span dir="auto">{chosenPet.name}</span> · {when(slot, locale)}
+              <span dir="auto">{chosenPet.name}</span> · {when(slot, locale, tz)}
             </p>
           )}
           <button className="btn primary block" disabled={!canBook} onClick={() => void submit()}>

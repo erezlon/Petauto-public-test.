@@ -1208,7 +1208,7 @@ export const extraHe: ExtraStrings = {
   apptAppointments: 'תורים',
   apptMine: 'התורים שלי',
   apptBook: 'קביעת תור',
-  apptBookVisit: 'קביעת ביקור',
+  apptBookVisit: 'קביעת תור',
   apptBookShort: 'קביעת תור',
   apptBookForPatient: 'קביעת תור למטופל',
   apptForWhom: 'למי הביקור?',
