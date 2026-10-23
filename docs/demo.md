@@ -56,9 +56,10 @@ sleeps when idle, so open both apps a minute before you start.
 ## Act 2 — The clinic (desktop, 6 minutes)
 
 8. **Dashboard** (log in as Yael). Today's numbers, the day's agenda
-   (confirm the request that just came in from the phone), the six-month
-   chart, upcoming tasks with overdue ones, vaccine recalls with "Send all",
-   recent visits.
+   (confirm the request that just came in from the phone; "Arrived" checks a
+   patient in and highlights the row for the vet), the six-month chart,
+   upcoming tasks with overdue ones, vaccine recalls with "Send all", recent
+   visits. A clinic that is not set up yet sees a setup checklist here instead.
 9. **Ctrl+K.** Type three letters of a pet's name; Enter opens the file. Or
    type a member number from the owner's card in the Patients search.
 10. **Patients.** The file beside the list: last visit, next vaccine, open

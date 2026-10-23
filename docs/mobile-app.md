@@ -22,6 +22,7 @@ default that's the free test server at `https://petauto-demo-khpu.onrender.com`
   - a digital member card (photo, member number, chip, plan) with a QR; tap it for a large QR and the numbers to show at the clinic's desk;
   - a card to ask the AI assistant about the selected pet;
   - a grid of services: medical file, vaccinations, AI assistant, care & weight, find a vet, emergency, lost pets, groups & parks, trainers, shop, plans, sponsoring;
+  - **Needs your attention:** an unverified e-mail, an appointment still awaiting the clinic's confirmation, invoices to pay, a pet without a microchip number — each row opens the right screen;
   - reminders: vaccines and care tasks that are due or overdue (care tasks can be marked done right there);
   - the latest posts from the community.
 - **Medical file** (per pet):
@@ -39,8 +40,9 @@ default that's the free test server at `https://petauto-demo-khpu.onrender.com`
   - **Groups:** dog-park chats near you (or in Jerusalem, Tel Aviv-Yafo or Haifa), community groups you can search, join, leave or start.
   - **Lost:** lost pets nearby ("I found this pet", "Message the owner"), your reports and finders' reports, and reporting a missing pet.
   - **Messages:** private one-to-one chat with other owners; you can block the other person.
-- **More:**
+- **More**, grouped into pets and care, payments and membership, finding help, account and settings, help and legal:
   - your profile and pets (tap a pet to edit its details and photo, or remove it);
+  - **Help and support:** short answers to the common questions (the member card, sharing, booking, invoices, emergencies, data);
   - your shop orders and trainers nearby;
   - plans and coverage, with a price quote for your pet, and joining a plan;
   - sponsoring a shelter pet;
@@ -190,11 +192,12 @@ the API with `WEB_DIR=mobile/dist` (or copy the folder to `web/` next to the
 server, the default). The API then also redirects `/` to `/app`. Without a web
 build, the API behaves as before.
 
-## Release builds (later)
+## Release builds
 
-For Google Play you need:
-
-1. A release keystore, kept out of the repository (for example as a CI secret).
-2. A `signingConfigs.release` block in `mobile/android/app/build.gradle`.
-3. Build with `./gradlew bundleRelease` to produce an `.aab`.
-4. Raise `versionCode` and `versionName` in `mobile/android/app/build.gradle` for every release.
+Signed release bundles and APKs come from the `release` job in
+`.github/workflows/android.yml` once the signing secrets are set; locally,
+`build.gradle` signs the release when `ANDROID_KEYSTORE_FILE` and the password
+variables are in the environment. `docs/ship.md` has the keystore, the
+`VITE_API_URL` build variable and the Play Store steps. Raise `versionCode`
+and `versionName` in `mobile/android/app/build.gradle` (and the version in
+`mobile/package.json`) for every release.
