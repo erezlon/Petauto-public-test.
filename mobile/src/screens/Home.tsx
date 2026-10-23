@@ -24,9 +24,10 @@ import { ChatList, openCommunity } from './Community';
 import { Trainers } from './Trainers';
 import { Clinics, Emergency } from './Clinics';
 import { dueVaccines, VaccinesPanel } from './Medical';
-import { AddPet, Notifications, Plans, Sponsor } from './More';
+import { AddPet, Notifications, PetForm, Plans, Profile, Sponsor } from './More';
+import { MyInvoices } from './Billing';
 import { Store } from './Store';
-import { NextAppointmentCard, useNextAppointment } from './Appointments';
+import { MyAppointments, NextAppointmentCard, useNextAppointment } from './Appointments';
 
 /** Time-of-day greeting, in the user's language. */
 function greeting(t: { goodMorning: string; goodAfternoon: string; goodEvening: string }) {
@@ -56,6 +57,44 @@ export function Home() {
   }, [pets.map((p) => p.id).join()]);
   const posts = useLoad(() => api.feed().then((r) => r.items.slice(0, 2)));
   const nextAppt = useNextAppointment();
+  const invoices = useLoad(() => api.myInvoices().catch(() => []), []);
+  // What the owner should look at, with a tap to the right place.
+  const attention: { key: string; text: string; onClick: () => void }[] = [
+    ...(me && !me.emailVerified
+      ? [
+          {
+            key: 'email',
+            text: t.attentionVerifyEmail,
+            onClick: () => push({ title: t.profile, render: () => <Profile /> }),
+          },
+        ]
+      : []),
+    ...(nextAppt.data?.status === 'REQUESTED'
+      ? [
+          {
+            key: 'appt',
+            text: t.attentionRequested,
+            onClick: () => push({ title: t.apptMine, render: () => <MyAppointments /> }),
+          },
+        ]
+      : []),
+    ...((invoices.data ?? []).filter((i) => i.status === 'ISSUED').length
+      ? [
+          {
+            key: 'pay',
+            text: fmt(t.attentionUnpaid, { n: (invoices.data ?? []).filter((i) => i.status === 'ISSUED').length }),
+            onClick: () => push({ title: t.myInvoices, render: () => <MyInvoices /> }),
+          },
+        ]
+      : []),
+    ...pets
+      .filter((p) => !p.microchipNumber)
+      .map((p) => ({
+        key: `chip-${p.id}`,
+        text: fmt(t.attentionMicrochip, { pet: p.name }),
+        onClick: () => push({ title: p.name, render: () => <PetForm pet={p} /> }),
+      })),
+  ];
   const careDone = useAction();
   const markCareDone = (petId: string, id: string) =>
     void careDone
@@ -240,6 +279,19 @@ export function Home() {
           </div>
         )}
         {pet && showQr && <MemberQrSheet pet={pet} onClose={() => setShowQr(false)} />}
+        {attention.length > 0 && (
+          <div className="card attention">
+            <p className="attention-title">
+              <Icon name="alert" size={16} /> {t.attentionTitle}
+            </p>
+            {attention.map((a) => (
+              <button key={a.key} className="attention-row" onClick={a.onClick}>
+                <span dir="auto">{a.text}</span>
+                <Icon name="chevron" size={16} />
+              </button>
+            ))}
+          </div>
+        )}
         {pet && !pet.photoUrl && (
           <div className="card photo-prompt">
             <PetAvatar species={pet.species} size="md" />

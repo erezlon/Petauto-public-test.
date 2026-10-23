@@ -3611,3 +3611,80 @@ kbd {
   flex: 1 1 160px;
   min-width: 0;
 }
+
+/* Help: questions that fold open. */
+.faq details {
+  border-bottom: 1px solid var(--line);
+}
+.faq details:last-child {
+  border-bottom: 0;
+}
+.faq summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 2px;
+  font-weight: 600;
+  cursor: pointer;
+  list-style: none;
+}
+.faq summary::-webkit-details-marker {
+  display: none;
+}
+.faq summary svg {
+  flex: none;
+  transition: transform 0.15s;
+}
+.faq details[open] summary svg {
+  transform: rotate(90deg);
+}
+.faq p {
+  margin: 0 0 12px;
+  color: var(--muted);
+  line-height: 1.5;
+}
+
+/* "Needs your attention" (owner Home) and the clinic setup checklist. */
+.card.attention,
+.card.setup {
+  padding: 12px 14px;
+}
+.attention-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 4px;
+  font-weight: 700;
+}
+.card.attention .attention-title {
+  color: var(--warn-text, #8a5a00);
+}
+.attention-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  padding: 10px 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.card.setup .attention-row {
+  justify-content: flex-start;
+}
+.attention-row.done {
+  color: var(--muted);
+  text-decoration: line-through;
+}
+.attention-row.done svg {
+  color: var(--ok, #1b7f4b);
+}
+[dir='rtl'] .faq details:not([open]) summary svg {
+  transform: scaleX(-1);
+}

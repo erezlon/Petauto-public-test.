@@ -16,6 +16,8 @@ import { Icon } from '../icons';
 import { fmt } from '../i18nExtra';
 import { CitySearch, countryName, myLocation, type Place } from './Clinics';
 import { CountryCurrency } from './Country';
+import { Help } from './Help';
+import { startClinic } from './Dashboard';
 import { LanguagePicker, TranslationNote } from './Language';
 import { VetApply } from './More';
 import { AdminDashboard } from './Dashboard';
@@ -448,7 +450,9 @@ function Reports() {
 
 /** More, for the clinic app: who you are, language, log out. */
 export function ClinicMore() {
-  const { t, me, logout, locale, push } = useApp();
+  const { t, me, logout, locale, push, clinics, setTab } = useApp();
+  const manages = me?.platformRole === 'PLATFORM_ADMIN' || clinics.some((c) => c.roles.includes('CLINIC_ADMIN'));
+  const clinicId = startClinic(clinics);
   const [server, setServer] = useState('');
   useEffect(() => {
     void settings.server().then(setServer);
@@ -473,6 +477,24 @@ export function ClinicMore() {
           )}
         </div>
       )}
+      {manages && clinicId && (
+        <>
+          <SectionTitle>{t.sectionClinicSettings}</SectionTitle>
+          <div className="card list-card menu">
+            <Row
+              icon="hospital"
+              title={t.clinicDetails}
+              subtitle={t.clinicHours}
+              onClick={() =>
+                push({ title: t.clinicDetails, render: () => <ClinicManage clinicId={clinicId} initial="details" /> })
+              }
+            />
+            <Row icon="users" title={t.tabStaff} onClick={() => setTab('team')} />
+            <Row icon="receipt" title={t.priceList} subtitle={t.billingSettings} onClick={() => setTab('billing')} />
+          </div>
+        </>
+      )}
+      <SectionTitle>{t.sectionAccount}</SectionTitle>
       <div className="card list-card menu">
         <Row
           icon="globe"
@@ -480,8 +502,6 @@ export function ClinicMore() {
           subtitle={languageInfo(locale)?.[1]}
           onClick={() => push({ title: t.language, render: () => <LanguagePicker /> })}
         />
-      </div>
-      <div className="card list-card menu">
         <Row
           icon="globe"
           title={t.countryAndCurrency}
@@ -489,8 +509,13 @@ export function ClinicMore() {
           onClick={() => push({ title: t.countryAndCurrency, render: () => <CountryCurrency /> })}
         />
       </div>
-      <SectionTitle>{t.legalAndPrivacy}</SectionTitle>
+      <SectionTitle>{t.sectionHelpLegal}</SectionTitle>
       <div className="card list-card menu">
+        <Row
+          icon="info"
+          title={t.helpTitle}
+          onClick={() => push({ title: t.helpTitle, render: () => <Help clinic /> })}
+        />
         <LegalRows only={['clinic', 'ai', 'privacy', 'terms']} />
         <Row icon="server" title={t.about} onClick={() => push({ title: t.about, render: () => <About /> })} />
       </div>
@@ -509,9 +534,9 @@ export function ClinicMore() {
 type ManageSection = 'team' | 'details' | 'hours';
 
 /** One clinic, for its admins and PetAuto admins: team, details, weekly hours. */
-export function ClinicManage({ clinicId }: { clinicId: string }) {
+export function ClinicManage({ clinicId, initial = 'team' }: { clinicId: string; initial?: ManageSection }) {
   const { t } = useApp();
-  const [section, setSection] = useState<ManageSection>('team');
+  const [section, setSection] = useState<ManageSection>(initial);
   const clinic = useLoad(() => api.clinic(clinicId), [clinicId]);
   return (
     <>
