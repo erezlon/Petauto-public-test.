@@ -618,6 +618,15 @@
   "demoRoleClinicAdmin": "Msimamizi wa kliniki",
   "demoRoleAdmin": "Msimamizi wa PetAuto",
   "demoLoggingIn": "Inaingia kama {name}…",
+  "forgotPassword": "Umesahau nenosiri?",
+  "forgotPasswordHint": "Weka barua pepe ya akaunti yako; tutakutumia kiungo cha kuchagua nenosiri jipya.",
+  "sendResetLink": "Tuma kiungo",
+  "resetLinkSent": "Ikiwa akaunti ipo kwa anwani hii, kiungo kiko njiani. Angalia kikasha chako na folda ya taka.",
+  "chooseNewPassword": "Chagua nenosiri jipya",
+  "newPassword": "Nenosiri jipya",
+  "passwordResetDone": "Nenosiri lako limebadilishwa. Ingia kwa kutumia lile jipya.",
+  "emailVerifiedNotice": "Anwani yako ya barua pepe imethibitishwa. Unaweza kuingia.",
+  "backToLogin": "Rudi kwenye kuingia",
   "dataSummaryTitle": "Kinachotokea kwa data yako",
   "showDataSummary": "Nini kinatokea kwa data yangu?",
   "triageTitle": "Triage ya AI",
@@ -931,7 +940,7 @@
   "apptOnlineBookingHint": "Maombi hufika kama arifa na kusubiri uthibitisho wako.",
   "apptSlotMinutes": "Urefu wa miadi",
   "apptMinutes": "Dakika {n}",
+  "apptMinutesFew": "Dakika {n}",
   "apptNotPatient": "Mnyama huyu hashirikiwi tena na kliniki, hivyo ziara haiwezi kurekodiwa.",
-  "emailLabel": "Barua pepe",
-  "apptMinutesFew": "Dakika {n}"
+  "emailLabel": "Barua pepe"
 }

@@ -618,6 +618,15 @@
   "demoRoleClinicAdmin": "Klinik-Administrateur",
   "demoRoleAdmin": "PetAuto-Administrateur",
   "demoLoggingIn": "Aloggen als {name}…",
+  "forgotPassword": "Passwuert vergiess?",
+  "forgotPasswordHint": "Gitt d'E-Mail-Adress vun Ärem Kont an; mir schécken Iech e Link, fir en neit Passwuert ze wielen.",
+  "sendResetLink": "Link schécken",
+  "resetLinkSent": "Wann et e Kont fir dës Adress gëtt, ass e Link ënnerwee. Kuckt an Ärer Inbox an am Spam-Dossier.",
+  "chooseNewPassword": "Neit Passwuert wielen",
+  "newPassword": "Neit Passwuert",
+  "passwordResetDone": "Äert Passwuert gouf geännert. Loggt Iech mam neien an.",
+  "emailVerifiedNotice": "Är E-Mail-Adress ass verifizéiert. Dir kënnt Iech aloggen.",
+  "backToLogin": "Zréck zum Login",
   "dataSummaryTitle": "Wat mat Ären Date geschitt",
   "showDataSummary": "Wat geschitt mat mengen Donnéeën?",
   "triageTitle": "KI-Triage",
@@ -931,7 +940,7 @@
   "apptOnlineBookingHint": "Ufroe kommen als Notifikatiounen eran a waarden op Är Confirmatioun.",
   "apptSlotMinutes": "Dauer vum Rendez-vous",
   "apptMinutes": "{n} Min.",
+  "apptMinutesFew": "{n} Min.",
   "apptNotPatient": "Dëst Déier gëtt net méi mat der Klinik gedeelt, dofir kann keng Visitt agedroe ginn.",
-  "emailLabel": "E-Mail",
-  "apptMinutesFew": "{n} Min."
+  "emailLabel": "E-Mail"
 }

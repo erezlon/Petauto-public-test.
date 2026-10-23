@@ -618,6 +618,15 @@
   "demoRoleClinicAdmin": "Bulchaa kilinikaa",
   "demoRoleAdmin": "Bulchaa PetAuto",
   "demoLoggingIn": "Akka {name} seenaa jira…",
+  "forgotPassword": "Jecha icciitii dagattanii?",
+  "forgotPasswordHint": "Imeelii herrega keessanii galchaa; jecha icciitii haaraa filachuuf liinkii isiniif ergina.",
+  "sendResetLink": "Liinkii ergi",
+  "resetLinkSent": "Teessoo kanaaf herregni yoo jiraate, liinkiin karaa irra jira. Saanduqa ergaa fi faayila ispaamii keessan ilaalaa.",
+  "chooseNewPassword": "Jecha icciitii haaraa filadhaa",
+  "newPassword": "Jecha icciitii haaraa",
+  "passwordResetDone": "Jechi icciitii keessan jijjiirameera. Isa haaraadhaan seenaa.",
+  "emailVerifiedNotice": "Teessoon imeelii keessan mirkanaa'eera. Seenuu dandeessu.",
+  "backToLogin": "Gara seensaatti deebi'i",
   "dataSummaryTitle": "Daataa keessaniin maaltu ta'a",
   "showDataSummary": "Daataa kootiin maaltu ta'a?",
   "triageTitle": "Tiraayaajii AI",
@@ -931,7 +940,7 @@
   "apptOnlineBookingHint": "Gaaffiiwwan akka beeksisaatti dhufanii mirkaneessa kee eegu.",
   "apptSlotMinutes": "Dheerina beellamaa",
   "apptMinutes": "Daqiiqaa {n}",
+  "apptMinutesFew": "Daqiiqaa {n}",
   "apptNotPatient": "Bineensi kun kilinikaa waliin hin qoodamu, kanaaf daawwannaan galmaa'uu hin danda'u.",
-  "emailLabel": "Imeelii",
-  "apptMinutesFew": "Daqiiqaa {n}"
+  "emailLabel": "Imeelii"
 }

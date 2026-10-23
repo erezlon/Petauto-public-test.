@@ -618,6 +618,15 @@
   "demoRoleClinicAdmin": "Amministratur tal-klinika",
   "demoRoleAdmin": "Amministratur ta' PetAuto",
   "demoLoggingIn": "Qed tidħol bħala {name}…",
+  "forgotPassword": "Insejt il-password?",
+  "forgotPasswordHint": "Daħħal l-indirizz elettroniku tal-kont tiegħek; nibagħtulek link biex tagħżel password ġdida.",
+  "sendResetLink": "Ibgħat il-link",
+  "resetLinkSent": "Jekk jeżisti kont għal dan l-indirizz, il-link qiegħda fi triqitha. Iċċekkja l-inbox u l-folder tal-spam.",
+  "chooseNewPassword": "Agħżel password ġdida",
+  "newPassword": "Password ġdida",
+  "passwordResetDone": "Il-password tiegħek inbidlet. Idħol bil-password il-ġdida.",
+  "emailVerifiedNotice": "L-indirizz elettroniku tiegħek ġie verifikat. Tista' tidħol.",
+  "backToLogin": "Lura għad-dħul",
   "dataSummaryTitle": "X'jiġri bid-data tiegħek",
   "showDataSummary": "X'jiġri bid-data tiegħi?",
   "triageTitle": "Triage bl-IA",
@@ -931,7 +940,7 @@
   "apptOnlineBookingHint": "It-talbiet jaslu bħala notifiki u jistennew il-konferma tiegħek.",
   "apptSlotMinutes": "Tul tal-appuntament",
   "apptMinutes": "{n} min",
+  "apptMinutesFew": "{n} min",
   "apptNotPatient": "Dan l-annimal m'għadux kondiviż mal-klinika, għalhekk ma tistax tiġi rreġistrata żjara.",
-  "emailLabel": "Email",
-  "apptMinutesFew": "{n} min"
+  "emailLabel": "Email"
 }

@@ -618,6 +618,15 @@
   "demoRoleClinicAdmin": "Administrador de la clínica",
   "demoRoleAdmin": "Administrador de PetAuto",
   "demoLoggingIn": "S'està iniciant la sessió com a {name}…",
+  "forgotPassword": "Heu oblidat la contrasenya?",
+  "forgotPasswordHint": "Introduïu el correu electrònic del vostre compte; us enviarem un enllaç per triar una contrasenya nova.",
+  "sendResetLink": "Envia l'enllaç",
+  "resetLinkSent": "Si existeix un compte amb aquesta adreça, l'enllaç és de camí. Reviseu la safata d'entrada i la carpeta de correu brossa.",
+  "chooseNewPassword": "Trieu una contrasenya nova",
+  "newPassword": "Contrasenya nova",
+  "passwordResetDone": "La contrasenya s'ha canviat. Inicieu la sessió amb la nova.",
+  "emailVerifiedNotice": "La vostra adreça de correu electrònic està verificada. Ja podeu iniciar la sessió.",
+  "backToLogin": "Torna a l'inici de sessió",
   "dataSummaryTitle": "Què passa amb les teves dades",
   "showDataSummary": "Què passa amb les meves dades?",
   "triageTitle": "Triatge amb IA",
@@ -931,7 +940,7 @@
   "apptOnlineBookingHint": "Les sol·licituds arriben com a notificacions i esperen la vostra confirmació.",
   "apptSlotMinutes": "Durada de la cita",
   "apptMinutes": "{n} min",
+  "apptMinutesFew": "{n} min",
   "apptNotPatient": "Aquesta mascota ja no està compartida amb la clínica, així que no es pot registrar cap visita.",
-  "emailLabel": "Correu electrònic",
-  "apptMinutesFew": "{n} min"
+  "emailLabel": "Correu electrònic"
 }

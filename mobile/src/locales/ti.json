@@ -618,6 +618,15 @@
   "demoRoleClinicAdmin": "ኣመሓዳሪ ክሊኒክ",
   "demoRoleAdmin": "ኣመሓዳሪ PetAuto",
   "demoLoggingIn": "ከም {name} ይኣቱ ኣሎ…",
+  "forgotPassword": "መሕለፊ ቃልኩም ረሲዕኩም?",
+  "forgotPasswordHint": "ኢመይል ሕሳብኩም ኣእትዉ፤ ሓድሽ መሕለፊ ቃል ንምምራጽ መላግቦ ክንሰደልኩም ኢና።",
+  "sendResetLink": "መላግቦ ስደድ",
+  "resetLinkSent": "ነዚ ኣድራሻ ሕሳብ እንተ ሃልዩ፡ መላግቦ ኣብ መንገዲ እዩ። ሳጹን መልእኽትኹም እና ፎልደር ስፓም ርኣዩ።",
+  "chooseNewPassword": "ሓድሽ መሕለፊ ቃል ምረጹ",
+  "newPassword": "ሓድሽ መሕለፊ ቃል",
+  "passwordResetDone": "መሕለፊ ቃልኩም ተቐይሩ። ብሓድሽ እተዉ።",
+  "emailVerifiedNotice": "ኣድራሻ ኢመይልኩም ተረጋጊጹ። ክትእትዉ ትኽእሉ።",
+  "backToLogin": "ናብ መእተዊ ተመለስ",
   "dataSummaryTitle": "ብዳታኹም እንታይ ይኸውን",
   "showDataSummary": "ብዳታይ እንታይ ይኸውን?",
   "triageTitle": "ትሪያጅ AI",
@@ -931,7 +940,7 @@
   "apptOnlineBookingHint": "ሕቶታት ከም ምልክታ ይመጹን ናይ ኣቕኩም መረጋገጺ ይጽበዩን።",
   "apptSlotMinutes": "ንውሓት ቆጸራ",
   "apptMinutes": "{n} ደቒቕ",
+  "apptMinutesFew": "{n} ደቒቕ",
   "apptNotPatient": "እዚ ዘቤት እንስሳ ምስ ክሊኒክ ኣይካፈልን እዩ ዘሎ፣ ስለዚ በጻሕነት ክምዝገብ ኣይክእልን።",
-  "emailLabel": "ኢመይል",
-  "apptMinutesFew": "{n} ደቒቕ"
+  "emailLabel": "ኢመይል"
 }

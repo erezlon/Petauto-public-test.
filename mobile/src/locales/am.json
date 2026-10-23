@@ -618,6 +618,15 @@
   "demoRoleClinicAdmin": "የክሊኒክ አስተዳዳሪ",
   "demoRoleAdmin": "የPetAuto አስተዳዳሪ",
   "demoLoggingIn": "እንደ {name} በመግባት ላይ…",
+  "forgotPassword": "የይለፍ ቃልዎን ረሱ?",
+  "forgotPasswordHint": "የመለያዎን ኢሜይል ያስገቡ፤ አዲስ የይለፍ ቃል ለመምረጥ አገናኝ እንልክልዎታለን።",
+  "sendResetLink": "አገናኙን ላክ",
+  "resetLinkSent": "ለዚህ አድራሻ መለያ ካለ አገናኝ በመንገድ ላይ ነው። የገቢ መልዕክት ሳጥንዎን እና የአይፈለጌ መልዕክት አቃፊን ያረጋግጡ።",
+  "chooseNewPassword": "አዲስ የይለፍ ቃል ይምረጡ",
+  "newPassword": "አዲስ የይለፍ ቃል",
+  "passwordResetDone": "የይለፍ ቃልዎ ተቀይሯል። በአዲሱ ይግቡ።",
+  "emailVerifiedNotice": "የኢሜይል አድራሻዎ ተረጋግጧል። መግባት ይችላሉ።",
+  "backToLogin": "ወደ መግቢያ ተመለስ",
   "dataSummaryTitle": "በመረጃዎ ምን ይሆናል",
   "showDataSummary": "በመረጃዬ ምን ይሆናል?",
   "triageTitle": "የ AI ትሪያጅ",
@@ -931,7 +940,7 @@
   "apptOnlineBookingHint": "ጥያቄዎች እንደ ማሳወቂያ ይደርሳሉ እና የእርስዎን ማረጋገጫ ይጠብቃሉ።",
   "apptSlotMinutes": "የቀጠሮ ርዝመት",
   "apptMinutes": "{n} ደቂቃ",
+  "apptMinutesFew": "{n} ደቂቃ",
   "apptNotPatient": "ይህ የቤት እንስሳ ከእንግዲህ ከክሊኒኩ ጋር አልተጋራም፣ ስለዚህ ጉብኝት መመዝገብ አይቻልም።",
-  "emailLabel": "ኢሜይል",
-  "apptMinutesFew": "{n} ደቂቃ"
+  "emailLabel": "ኢሜይል"
 }

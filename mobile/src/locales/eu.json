@@ -618,6 +618,15 @@
   "demoRoleClinicAdmin": "Klinikako administratzailea",
   "demoRoleAdmin": "PetAuto administratzailea",
   "demoLoggingIn": "{name} gisa saioa hasten…",
+  "forgotPassword": "Pasahitza ahaztu duzu?",
+  "forgotPasswordHint": "Idatzi zure kontuaren helbide elektronikoa; pasahitz berria aukeratzeko esteka bidaliko dizugu.",
+  "sendResetLink": "Bidali esteka",
+  "resetLinkSent": "Helbide honekin konturik badago, esteka bidean da. Begiratu sarrera-ontzia eta spam karpeta.",
+  "chooseNewPassword": "Aukeratu pasahitz berria",
+  "newPassword": "Pasahitz berria",
+  "passwordResetDone": "Pasahitza aldatu da. Hasi saioa berriarekin.",
+  "emailVerifiedNotice": "Zure helbide elektronikoa egiaztatu da. Saioa has dezakezu.",
+  "backToLogin": "Itzuli saio-hasierara",
   "dataSummaryTitle": "Zer gertatzen da zure datuekin",
   "showDataSummary": "Zer gertatzen da nire datuekin?",
   "triageTitle": "AA triajea",
@@ -931,7 +940,7 @@
   "apptOnlineBookingHint": "Eskaerak jakinarazpen gisa iristen dira eta zure berrespenaren zain geratzen dira.",
   "apptSlotMinutes": "Hitzorduaren iraupena",
   "apptMinutes": "{n} min",
+  "apptMinutesFew": "{n} min",
   "apptNotPatient": "Maskota hau jada ez dago klinikarekin partekatuta, beraz ezin da bisitarik erregistratu.",
-  "emailLabel": "Posta elektronikoa",
-  "apptMinutesFew": "{n} min"
+  "emailLabel": "Posta elektronikoa"
 }

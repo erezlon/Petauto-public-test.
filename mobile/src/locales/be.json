@@ -618,6 +618,15 @@
   "demoRoleClinicAdmin": "Адміністратар клінікі",
   "demoRoleAdmin": "Адміністратар PetAuto",
   "demoLoggingIn": "Уваход як {name}…",
+  "forgotPassword": "Забылі пароль?",
+  "forgotPasswordHint": "Увядзіце электронную пошту вашага ўліковага запісу; мы адправім спасылку, каб выбраць новы пароль.",
+  "sendResetLink": "Адправіць спасылку",
+  "resetLinkSent": "Калі для гэтага адраса існуе ўліковы запіс, спасылка ўжо ў дарозе. Праверце ўваходныя і папку «Спам».",
+  "chooseNewPassword": "Выберыце новы пароль",
+  "newPassword": "Новы пароль",
+  "passwordResetDone": "Ваш пароль зменены. Увайдзіце з новым паролем.",
+  "emailVerifiedNotice": "Ваш адрас электроннай пошты падцверджаны. Вы можаце ўвайсці.",
+  "backToLogin": "Назад да ўваходу",
   "dataSummaryTitle": "Што адбываецца з вашымі данымі",
   "showDataSummary": "Што адбываецца з маімі данымі?",
   "triageTitle": "ШІ-трыяж",
@@ -931,7 +940,7 @@
   "apptOnlineBookingHint": "Запыты прыходзяць як апавяшчэнні і чакаюць вашага падцверджання.",
   "apptSlotMinutes": "Працягласць прыёму",
   "apptMinutes": "{n} мін",
+  "apptMinutesFew": "{n} мін",
   "apptNotPatient": "Доступ клінікі да гэтага гадаванца спынены, таму зафіксаваць візіт немагчыма.",
-  "emailLabel": "Эл. пошта",
-  "apptMinutesFew": "{n} мін"
+  "emailLabel": "Эл. пошта"
 }
