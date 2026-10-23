@@ -516,7 +516,7 @@ export interface ClinicHit {
   openNow: boolean;
   onlineBooking?: boolean;
 }
-export type AppointmentStatus = 'REQUESTED' | 'CONFIRMED' | 'CANCELLED' | 'COMPLETED' | 'NO_SHOW';
+export type AppointmentStatus = 'REQUESTED' | 'CONFIRMED' | 'ARRIVED' | 'CANCELLED' | 'COMPLETED' | 'NO_SHOW';
 export interface AvailabilitySlot {
   startsAt: string;
   endsAt: string;
@@ -1254,6 +1254,8 @@ export const api = {
     request<Appointment>('POST', `/v1/clinics/${clinicId}/appointments/${id}/confirm`),
   cancelAppointment: (clinicId: string, id: string, reason?: string) =>
     request<Appointment>('POST', `/v1/clinics/${clinicId}/appointments/${id}/cancel`, reason ? { reason } : {}),
+  arrive: (clinicId: string, id: string) =>
+    request<Appointment>('POST', `/v1/clinics/${clinicId}/appointments/${id}/arrive`),
   noShow: (clinicId: string, id: string) =>
     request<Appointment>('POST', `/v1/clinics/${clinicId}/appointments/${id}/no-show`),
   completeAppointment: (clinicId: string, id: string, visitId: string) =>

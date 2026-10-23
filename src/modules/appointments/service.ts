@@ -29,8 +29,8 @@ export const CANCEL_HOURS = 2;
 /** A 24h clinic takes bookings in this window (local time); walk-ins outside it. */
 const ALL_DAY_WINDOW: Interval = { opensAt: '08:00', closesAt: '20:00' };
 
-/** Open statuses: the ones that hold a slot. */
-export const OPEN_STATUSES: AppointmentStatus[] = ['REQUESTED', 'CONFIRMED'];
+/** Open statuses: the ones that hold a slot (ARRIVED: checked in, waiting). */
+export const OPEN_STATUSES: AppointmentStatus[] = ['REQUESTED', 'CONFIRMED', 'ARRIVED'];
 
 // ───────────────────────────── Time zone maths ──────────────────────────────
 
@@ -517,15 +517,33 @@ export function createAppointmentsService(deps: AppointmentsDeps) {
       return appointmentDto(updated);
     },
 
+    /** The desk checks the patient in: the vet sees who is waiting. */
+    async arrive(ctx: RequestCtx, clinicId: string, id: string) {
+      const { auditRole } = await requireStaff(ctx, clinicId);
+      const a = await loadForClinic(clinicId, id);
+      if (a.status !== 'REQUESTED' && a.status !== 'CONFIRMED')
+        throw conflict('conflict', `The appointment is ${a.status}`);
+      const updated = await transition(
+        ctx,
+        a,
+        ['REQUESTED', 'CONFIRMED'],
+        { status: 'ARRIVED' },
+        { actorRole: auditRole, action: 'AMEND', reason: 'ARRIVED' },
+      );
+      return appointmentDto(updated);
+    },
+
     async noShow(ctx: RequestCtx, clinicId: string, id: string, now = new Date()) {
       const { auditRole } = await requireStaff(ctx, clinicId);
       const a = await loadForClinic(clinicId, id);
-      if (!OPEN_STATUSES.includes(a.status)) throw conflict('conflict', `The appointment is ${a.status}`);
+      // A patient who has checked in cannot be a no-show.
+      if (a.status !== 'REQUESTED' && a.status !== 'CONFIRMED')
+        throw conflict('conflict', `The appointment is ${a.status}`);
       if (a.startsAt.getTime() > now.getTime()) throw conflict('conflict', 'The appointment has not started yet');
       const updated = await transition(
         ctx,
         a,
-        OPEN_STATUSES,
+        ['REQUESTED', 'CONFIRMED'],
         { status: 'NO_SHOW' },
         { actorRole: auditRole, action: 'AMEND', reason: 'NO_SHOW' },
       );

@@ -423,6 +423,23 @@ describe('booking by clinic staff', () => {
       .set(w.vetA.auth)
       .send({ petId: w.petId, startsAt: third.startsAt })
       .expect(201);
+    // The desk checks the patient in: the slot stays held, and a checked-in patient is never a no-show.
+    const arrived = await request(h.app)
+      .post(`/v1/clinics/${w.clinicA}/appointments/${kept.body.id}/arrive`)
+      .set(w.clinicAdminA.auth)
+      .expect(200);
+    expect(arrived.body.status).toBe('ARRIVED');
+    expect((await availability(w, date)).body.slots.find((s: Slot) => s.startsAt === third.startsAt).available).toBe(
+      false,
+    );
+    const noShowArrived = await request(h.app)
+      .post(`/v1/clinics/${w.clinicA}/appointments/${kept.body.id}/no-show`)
+      .set(w.vetA.auth);
+    expect(noShowArrived.status).toBe(409);
+    expect(
+      (await request(h.app).post(`/v1/clinics/${w.clinicA}/appointments/${kept.body.id}/arrive`).set(w.vetA.auth))
+        .status,
+    ).toBe(409);
     const visit = await createVisit(h, w.vetA, w.petId, w.clinicA);
     // Another clinic's visit for the same pet does not count.
     await grant(h, w, w.clinicB, true);

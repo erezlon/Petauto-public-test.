@@ -4990,6 +4990,7 @@
         "enum": [
           "REQUESTED",
           "CONFIRMED",
+          "ARRIVED",
           "CANCELLED",
           "COMPLETED",
           "NO_SHOW"
@@ -8648,6 +8649,10 @@
             ],
             "description": "Current versions; the app asks users on older ones to accept again"
           },
+          "demo": {
+            "type": "boolean",
+            "description": "DEMO_MODE: fictional data, simulated payments, test server"
+          },
           "demoLogin": {
             "type": "boolean",
             "description": "One-tap demo logins are on (presentations only)"
@@ -8687,6 +8692,7 @@
           "pilot",
           "features",
           "policies",
+          "demo",
           "demoLogin",
           "demoAccounts"
         ]
@@ -18950,6 +18956,112 @@
             }
           }
         },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Appointment"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid credentials",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict with current state",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/clinics/{clinicId}/appointments/{id}/arrive": {
+      "post": {
+        "tags": [
+          "appointments"
+        ],
+        "summary": "Check the patient in",
+        "description": "REQUESTED or CONFIRMED → ARRIVED: the patient is in the waiting room; the vet records the visit.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "clinicId",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
         "responses": {
           "200": {
             "description": "Success",

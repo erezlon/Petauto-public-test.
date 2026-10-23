@@ -143,6 +143,7 @@ describe('OpenAPI', () => {
       'POST /v1/clinics/{clinicId}/appointments',
       'POST /v1/clinics/{clinicId}/appointments/{id}/confirm',
       'POST /v1/clinics/{clinicId}/appointments/{id}/cancel',
+      'POST /v1/clinics/{clinicId}/appointments/{id}/arrive',
       'POST /v1/clinics/{clinicId}/appointments/{id}/no-show',
       'POST /v1/clinics/{clinicId}/appointments/{id}/complete',
       'PUT /v1/clinics/{clinicId}/billing',

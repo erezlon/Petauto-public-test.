@@ -971,6 +971,7 @@
   "apptStatus": {
     "REQUESTED": "Awaiting confirmation",
     "CONFIRMED": "Confirmed",
+    "ARRIVED": "Arrived",
     "CANCELLED": "Cancelled",
     "COMPLETED": "Completed",
     "NO_SHOW": "No-show"
@@ -982,6 +983,8 @@
   "apptRecordVisit": "Record visit",
   "apptNoShow": "No-show",
   "apptCancelAction": "Cancel",
+  "apptArrivedAction": "Arrived",
+  "apptWaiting": "In the waiting room",
   "apptStaffCancelReason": "Reason for cancelling (the owner will see it)",
   "apptBookedByClinic": "Booked by the clinic",
   "apptBookedOnline": "Booked in the app",

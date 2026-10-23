@@ -3688,3 +3688,8 @@ kbd {
 [dir='rtl'] .faq details:not([open]) summary svg {
   transform: scaleX(-1);
 }
+
+/* Checked-in patients stand out on the agenda. */
+.appt-row.arrived {
+  background: color-mix(in srgb, var(--brand) 8%, transparent);
+}

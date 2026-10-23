@@ -6,7 +6,7 @@ export const ClinicIdParams = z.object({ clinicId: z.uuid() });
 export const AppointmentParams = z.object({ clinicId: z.uuid(), id: z.uuid() });
 export const MyAppointmentParams = z.object({ id: z.uuid() });
 
-export const APPOINTMENT_STATUSES = ['REQUESTED', 'CONFIRMED', 'CANCELLED', 'COMPLETED', 'NO_SHOW'] as const;
+export const APPOINTMENT_STATUSES = ['REQUESTED', 'CONFIRMED', 'ARRIVED', 'CANCELLED', 'COMPLETED', 'NO_SHOW'] as const;
 export const AppointmentStatusSchema = z.enum(APPOINTMENT_STATUSES).meta({ id: 'AppointmentStatus' });
 
 const DateOnly = z.iso.date().meta({ description: 'YYYY-MM-DD, in the clinic time zone' });

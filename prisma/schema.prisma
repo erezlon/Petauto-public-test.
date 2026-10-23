@@ -1475,6 +1475,8 @@ model TriageNote {
 enum AppointmentStatus {
   REQUESTED
   CONFIRMED
+  /// Checked in at the desk, waiting to be seen.
+  ARRIVED
   CANCELLED
   COMPLETED
   NO_SHOW

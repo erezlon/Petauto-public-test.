@@ -167,6 +167,20 @@ export function registerAppointmentRoutes(api: ApiRouter, deps: Deps) {
 
   api.route({
     method: 'post',
+    path: '/v1/clinics/:clinicId/appointments/:id/arrive',
+    tags,
+    summary: 'Check the patient in',
+    description: 'REQUESTED or CONFIRMED → ARRIVED: the patient is in the waiting room; the vet records the visit.',
+    auth: 'user',
+    params: AppointmentParams,
+    status: 200,
+    response: AppointmentSchema,
+    errors: [403, 404, 409],
+    handler: ({ actor, params, req }) => appointments.arrive(requestCtx(req, actor), params.clinicId, params.id),
+  });
+
+  api.route({
+    method: 'post',
     path: '/v1/clinics/:clinicId/appointments/:id/no-show',
     tags,
     summary: 'Mark a no-show',

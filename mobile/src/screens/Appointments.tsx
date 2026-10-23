@@ -22,10 +22,11 @@ import { AddPet } from './More';
 
 const DAY_MS = 86_400_000;
 const DAYS_AHEAD = 14;
-const OPEN: AppointmentStatus[] = ['REQUESTED', 'CONFIRMED'];
+const OPEN: AppointmentStatus[] = ['REQUESTED', 'CONFIRMED', 'ARRIVED'];
 const STATUS_TONE: Record<AppointmentStatus, string> = {
   REQUESTED: 'warn',
   CONFIRMED: 'ok',
+  ARRIVED: 'brand',
   CANCELLED: '',
   COMPLETED: 'brand-soft',
   NO_SHOW: 'danger',
@@ -695,7 +696,10 @@ export function TodayAgenda({
             const open = OPEN.includes(a.status);
             const started = new Date(a.startsAt).getTime() <= now;
             return (
-              <div key={a.id} className={`row appt-row${open ? '' : ' muted'}`}>
+              <div
+                key={a.id}
+                className={`row appt-row${open ? '' : ' muted'}${a.status === 'ARRIVED' ? ' arrived' : ''}`}
+              >
                 <span className="appt-time" dir="ltr">
                   {clock(a.startsAt, locale, a.timeZone)}
                 </span>
@@ -758,12 +762,21 @@ export function TodayAgenda({
                           <Icon name="check" size={14} /> {t.apptConfirmAction}
                         </button>
                       )}
+                      {a.status !== 'ARRIVED' && (
+                        <button
+                          className="btn small ghost"
+                          disabled={action.busy}
+                          onClick={() => void run(() => api.arrive(clinicId, a.id))}
+                        >
+                          <Icon name="check" size={14} /> {t.apptArrivedAction}
+                        </button>
+                      )}
                       {canRecord && (
                         <button className="btn small ghost" disabled={action.busy} onClick={() => onOpenPatient(a)}>
                           <Icon name="file" size={14} /> {t.apptRecordVisit}
                         </button>
                       )}
-                      {started && (
+                      {started && a.status !== 'ARRIVED' && (
                         <button
                           className="btn small ghost"
                           disabled={action.busy}
