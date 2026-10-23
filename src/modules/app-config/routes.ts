@@ -2,6 +2,7 @@ import { z } from 'zod';
 import type { Deps } from '../../deps.js';
 import type { Features } from '../../lib/features.js';
 import type { ApiRouter } from '../../openapi/route.js';
+import { LocalizedTextSchema } from '../../lib/i18n/index.js';
 import { DEMO_ROLES, demoAccounts } from '../auth/demo-accounts.js';
 
 /** What the app should show on this server. Public: read before login. */
@@ -23,7 +24,7 @@ export function registerAppConfigRoutes(api: ApiRouter, deps: Deps, features: Fe
           .meta({ description: 'Current versions; the app asks users on older ones to accept again' }),
         demoLogin: z.boolean().meta({ description: 'One-tap demo logins are on (presentations only)' }),
         demoAccounts: z
-          .array(z.object({ email: z.string(), role: z.enum(DEMO_ROLES), name: z.string() }))
+          .array(z.object({ email: z.string(), role: z.enum(DEMO_ROLES), name: LocalizedTextSchema }))
           .meta({ description: 'Accounts POST /v1/auth/demo-login accepts; empty unless demoLogin' }),
       })
       .meta({ id: 'AppConfig' }),

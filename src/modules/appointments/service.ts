@@ -12,7 +12,7 @@ import type { Actor } from '../../middleware/authenticate.js';
 import { writeAudit, type AuditActorRole } from '../audit/writer.js';
 import { type Interval, type Schedule } from '../clinics/hours.js';
 import { notify, type NotificationType } from '../notifications/service.js';
-import { custodySelect, isCustodian, verifiedOrgIdsOf } from '../pets/custody.js';
+import { custodianUserIds, custodySelect, isCustodian, verifiedOrgIdsOf } from '../pets/custody.js';
 import { activeGrantWhere } from '../records/access.js';
 import type { BookAppointmentBody, StaffBookAppointmentBody } from './schemas.js';
 
@@ -109,7 +109,7 @@ const overlaps = (a: Slot, b: { startsAt: Date; endsAt: Date }) => a.startsAt < 
 
 export const appointmentInclude = {
   clinic: { select: { id: true, name: true, timeZone: true } },
-  pet: { select: { id: true, name: true, species: true } },
+  pet: { select: { id: true, name: true, species: true, ownerId: true, organizationId: true } },
   owner: { select: { id: true, firstName: true, lastName: true, phoneE164: true } },
   vet: { select: { id: true, firstName: true, lastName: true } },
 } satisfies Prisma.AppointmentInclude;
@@ -124,10 +124,13 @@ export function appointmentDto(a: AppointmentRow) {
     timeZone: a.clinic.timeZone,
     petId: a.petId,
     pet: { id: a.pet.id, name: a.pet.name, species: a.pet.species },
-    owner: { id: a.owner.id, firstName: a.owner.firstName, lastName: a.owner.lastName, phone: a.owner.phoneE164 },
+    // Null for a pet held by an organization (no owner account).
+    owner: a.owner
+      ? { id: a.owner.id, firstName: a.owner.firstName, lastName: a.owner.lastName, phone: a.owner.phoneE164 }
+      : null,
     vet: a.vet ? { id: a.vet.id, firstName: a.vet.firstName, lastName: a.vet.lastName } : null,
     bookedById: a.bookedById,
-    bookedByStaff: a.bookedById !== a.ownerId,
+    bookedByStaff: a.bookedByStaff,
     startsAt: a.startsAt.toISOString(),
     endsAt: a.endsAt.toISOString(),
     reason: a.reason,
@@ -251,7 +254,12 @@ export function createAppointmentsService(deps: AppointmentsDeps) {
     for (const userId of ids) await notify(deps, userId, type, payload);
   }
 
-  const notifyOwner = (a: AppointmentRow, type: NotificationType) => notify(deps, a.ownerId, type, payloadOf(a));
+  /** The pet's custodians: its owner, or the admins of the organization holding it; never the actor. */
+  async function notifyCustodians(a: AppointmentRow, type: NotificationType, except?: string) {
+    const ids = (await custodianUserIds(db, a.pet)).filter((id) => id !== except);
+    const payload = payloadOf(a);
+    for (const userId of ids) await notify(deps, userId, type, payload);
+  }
 
   /** Local "today" and the booking horizon for a clinic. */
   const horizon = (clinic: ClinicRow, now: Date) => {
@@ -276,20 +284,18 @@ export function createAppointmentsService(deps: AppointmentsDeps) {
       select: { ...custodySelect, id: true, name: true },
     });
     if (!pet || pet.deletedAt) throw notFound();
-    let ownerId: string;
     if (as.kind === 'owner') {
       if (!(await isCustodian(db, actor.id, pet))) throw notFound();
       if (!clinic.onlineBooking) throw conflict('conflict', 'This clinic does not take online bookings; please call');
-      ownerId = pet.ownerId ?? actor.id;
     } else {
       const grant = await db.petAccessGrant.findFirst({
         where: { clinicId: clinic.id, petId: pet.id, ...activeGrantWhere(now) },
         select: { id: true },
       });
       if (!grant) throw notFound();
-      // Pets held by an organization have no owner account; the booking staff member stands in.
-      ownerId = pet.ownerId ?? actor.id;
     }
+    // A pet held by an organization has no owner account: the appointment has no owner either.
+    const ownerId = pet.ownerId;
 
     const startsAt = new Date(body.startsAt);
     if (startsAt.getTime() <= now.getTime())
@@ -327,6 +333,7 @@ export function createAppointmentsService(deps: AppointmentsDeps) {
           ownerId,
           vetId: as.kind === 'staff' && as.roles.includes('VET') ? actor.id : null,
           bookedById: actor.id,
+          bookedByStaff: as.kind === 'staff',
           startsAt: slot.startsAt,
           endsAt: slot.endsAt,
           reason: body.reason ?? null,
@@ -345,8 +352,8 @@ export function createAppointmentsService(deps: AppointmentsDeps) {
       });
     });
     const created = (await load(id))!;
-    if (as.kind === 'owner') await notifyStaff(created, 'APPOINTMENT_REQUESTED');
-    else if (created.ownerId !== actor.id) await notifyOwner(created, 'APPOINTMENT_CONFIRMED');
+    if (as.kind === 'owner') await notifyStaff(created, 'APPOINTMENT_REQUESTED', actor.id);
+    else await notifyCustodians(created, 'APPOINTMENT_CONFIRMED', actor.id);
     return appointmentDto(created);
   }
 
@@ -400,11 +407,16 @@ export function createAppointmentsService(deps: AppointmentsDeps) {
     },
 
     // ── Booking ──
-    /** Owners book (REQUESTED); staff of the clinic calling this book as staff (CONFIRMED). */
+    /**
+     * Custodians book (REQUESTED); staff of the clinic book other people's
+     * patients as staff (CONFIRMED). Staff booking their own pet are owners.
+     */
     async book(ctx: RequestCtx, body: z.infer<typeof BookAppointmentBody>) {
       const clinic = await loadClinic(body.clinicId);
       const roles = await rolesAt(ctx.actor.id, clinic.id);
-      const as = roles.length
+      const pet = roles.length ? await db.pet.findUnique({ where: { id: body.petId }, select: custodySelect }) : null;
+      const asStaff = roles.length > 0 && !!pet && !(await isCustodian(db, ctx.actor.id, pet));
+      const as = asStaff
         ? ({ kind: 'staff', roles, auditRole: roles.includes('VET') ? 'VET' : 'CLINIC_STAFF' } as const)
         : ({ kind: 'owner' } as const);
       return book(ctx, clinic, body, as);
@@ -447,7 +459,7 @@ export function createAppointmentsService(deps: AppointmentsDeps) {
         { status: 'CANCELLED', cancelReason: reason ?? null },
         { actorRole: 'OWNER', action: 'CANCEL', reason },
       );
-      await notifyStaff(updated, 'APPOINTMENT_CANCELLED');
+      await notifyStaff(updated, 'APPOINTMENT_CANCELLED', ctx.actor.id);
       return appointmentDto(updated);
     },
 
@@ -486,11 +498,11 @@ export function createAppointmentsService(deps: AppointmentsDeps) {
         { status: 'CONFIRMED', ...(!a.vetId && roles.includes('VET') ? { vetId: ctx.actor.id } : {}) },
         { actorRole: auditRole, action: 'CONFIRM' },
       );
-      await notifyOwner(updated, 'APPOINTMENT_CONFIRMED');
+      await notifyCustodians(updated, 'APPOINTMENT_CONFIRMED', ctx.actor.id);
       return appointmentDto(updated);
     },
 
-    async cancel(ctx: RequestCtx, clinicId: string, id: string, reason: string) {
+    async cancel(ctx: RequestCtx, clinicId: string, id: string, reason: string | undefined) {
       const { auditRole } = await requireStaff(ctx, clinicId);
       const a = await loadForClinic(clinicId, id);
       if (!OPEN_STATUSES.includes(a.status)) throw conflict('conflict', `The appointment is ${a.status}`);
@@ -498,10 +510,10 @@ export function createAppointmentsService(deps: AppointmentsDeps) {
         ctx,
         a,
         OPEN_STATUSES,
-        { status: 'CANCELLED', cancelReason: reason },
+        { status: 'CANCELLED', cancelReason: reason ?? null },
         { actorRole: auditRole, action: 'CANCEL', reason },
       );
-      if (updated.ownerId !== ctx.actor.id) await notifyOwner(updated, 'APPOINTMENT_CANCELLED');
+      await notifyCustodians(updated, 'APPOINTMENT_CANCELLED', ctx.actor.id);
       return appointmentDto(updated);
     },
 

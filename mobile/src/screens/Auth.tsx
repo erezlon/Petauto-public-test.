@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { api, settings, type DemoAccount, type DemoRole } from '../api';
 import { useApp, useI18n } from '../ctx';
 import { Logo } from '../Logo';
-import { LOCALES } from '../i18n';
+import { LOCALES, pick } from '../i18n';
 import { fmt } from '../i18nExtra';
 import { type IconName, Icon } from '../icons';
 import { LANGUAGES } from '../languages';
@@ -38,7 +38,7 @@ function DemoLoginCard({
   variant: string;
   onLoggedIn: () => void;
 }) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const [busyEmail, setBusyEmail] = useState<string | null>(null);
   const [error, setError] = useState<unknown>();
   const roleLabel: Record<DemoRole, string> = {
@@ -86,13 +86,13 @@ function DemoLoginCard({
           >
             <Icon name={DEMO_ROLE_ICON[a.role]} size={16} />
             <span className="demo-chip-text">
-              <strong>{a.name}</strong>
+              <strong dir="auto">{pick(a.name, locale)}</strong>
               <span className="tiny">{roleLabel[a.role]}</span>
             </span>
           </button>
         ))}
       </div>
-      {busy && <p className="muted small center">{fmt(t.demoLoggingIn, { name: busy.name })}</p>}
+      {busy && <p className="muted small center">{fmt(t.demoLoggingIn, { name: pick(busy.name, locale) })}</p>}
       <ErrorBox error={error} />
     </section>
   );

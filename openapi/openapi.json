@@ -4860,7 +4860,10 @@
             ]
           },
           "owner": {
-            "type": "object",
+            "type": [
+              "object",
+              "null"
+            ],
             "properties": {
               "id": {
                 "type": "string",
@@ -4884,7 +4887,8 @@
               "firstName",
               "lastName",
               "phone"
-            ]
+            ],
+            "description": "Null for a pet held by an organization"
           },
           "vet": {
             "type": [
@@ -4914,7 +4918,8 @@
             "format": "uuid"
           },
           "bookedByStaff": {
-            "type": "boolean"
+            "type": "boolean",
+            "description": "Booked at the desk (else online by the owner)"
           },
           "startsAt": {
             "type": "string",
@@ -5062,12 +5067,10 @@
           "reason": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 500
+            "maxLength": 500,
+            "description": "Shown to the owner"
           }
         },
-        "required": [
-          "reason"
-        ],
         "additionalProperties": false
       },
       "CompleteAppointmentRequest": {
@@ -8668,7 +8671,7 @@
                   ]
                 },
                 "name": {
-                  "type": "string"
+                  "$ref": "#/components/schemas/LocalizedText"
                 }
               },
               "required": [
@@ -10292,7 +10295,7 @@
           {
             "schema": {
               "type": "string",
-              "pattern": "^[0-9a-fA-F]{8}$",
+              "pattern": "^[0-9a-fA-F]{4} ?[0-9a-fA-F]{4}$",
               "description": "PetAuto member number (the last 8 characters of the pet id), instead of chip"
             },
             "required": false,

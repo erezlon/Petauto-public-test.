@@ -3,8 +3,10 @@ import { describe, expect, it } from 'vitest';
 import { localTimeIn } from '../../src/lib/time.js';
 import { remindAppointments } from '../../src/modules/appointments/jobs.js';
 import { instantOf, slotsOn } from '../../src/modules/appointments/service.js';
-import { useHarness, type TestUser } from '../helpers/harness.js';
+import { registerUser, useHarness, type TestUser } from '../helpers/harness.js';
+import { shelter } from '../helpers/membership.js';
 import { createVisit, giveConsent, grant, recordsWorld, type RecordsWorld } from '../helpers/records.js';
+import { verified } from '../helpers/rewards.js';
 
 const h = useHarness();
 
@@ -287,6 +289,94 @@ describe('booking by clinic staff', () => {
       .set(w.vetB.auth)
       .send({ reason: 'x' });
     expect(wrongClinic.status).toBe(404);
+    for (const action of ['no-show', 'complete']) {
+      const res = await request(h.app)
+        .post(`/v1/clinics/${w.clinicB}/appointments/${a.body.id}/${action}`)
+        .set(w.vetB.auth)
+        .send({ visitId: a.body.id });
+      expect(res.status, action).toBe(404);
+    }
+    // Another owner never sees it, and a platform admin is not clinic staff.
+    const stranger = await registerUser(h);
+    expect((await request(h.app).get(`/v1/me/appointments/${a.body.id}`).set(stranger.auth)).status).toBe(404);
+    expect((await request(h.app).get(`/v1/me/appointments`).set(stranger.auth)).body.items).toEqual([]);
+    expect((await request(h.app).get(`/v1/clinics/${w.clinicA}/appointments`).set(w.admin.auth)).status).toBe(403);
+  });
+
+  it('needs an active grant: a revoked share stops desk bookings; staff booking their own pet are owners', async () => {
+    const { w, date } = await world();
+    const slot = await firstFree(w, date);
+    const grants = await request(h.app).get(`/v1/pets/${w.petId}/access-grants`).set(w.owner.auth).expect(200);
+    const grantId = grants.body.items[0].id as string;
+    await request(h.app).delete(`/v1/pets/${w.petId}/access-grants/${grantId}`).set(w.owner.auth).expect(204);
+    const revoked = await request(h.app)
+      .post(`/v1/clinics/${w.clinicA}/appointments`)
+      .set(w.vetA.auth)
+      .send({ petId: w.petId, startsAt: slot.startsAt });
+    expect(revoked.status).toBe(404);
+
+    // The vet's own pet, not shared with the clinic: booked as its owner (requested, desk notified).
+    await giveConsent(h, w.vetA);
+    const own = await request(h.app)
+      .post('/v1/pets')
+      .set(w.vetA.auth)
+      .send({ name: 'פיסטוק', species: 'CAT' })
+      .expect(201);
+    const asOwner = await book(w, { petId: own.body.id, startsAt: slot.startsAt }, w.vetA).expect(201);
+    expect(asOwner.body).toMatchObject({
+      status: 'REQUESTED',
+      bookedByStaff: false,
+      owner: { id: w.vetA.id },
+      pet: { name: 'פיסטוק' },
+    });
+    expect(await notifications(w.clinicAdminA, 'APPOINTMENT_REQUESTED')).toHaveLength(1);
+    expect(await notifications(w.vetA, 'APPOINTMENT_REQUESTED')).toHaveLength(0);
+  });
+
+  it('books a pet held by an organization: no owner, the organization admins are notified', async () => {
+    const { w, date } = await world();
+    const orgAdmin = await verified(h);
+    const { orgId, petId } = await shelter(h, w.admin, orgAdmin);
+    await giveConsent(h, orgAdmin);
+    await request(h.app)
+      .post(`/v1/pets/${petId}/access-grants`)
+      .set(orgAdmin.auth)
+      .send({ clinicId: w.clinicA, canWrite: true })
+      .expect(201);
+    const slot = await firstFree(w, date);
+    const a = await request(h.app)
+      .post(`/v1/clinics/${w.clinicA}/appointments`)
+      .set(w.vetA.auth)
+      .send({ petId, startsAt: slot.startsAt })
+      .expect(201);
+    expect(a.body).toMatchObject({ status: 'CONFIRMED', owner: null, bookedByStaff: true, pet: { id: petId } });
+    expect(await notifications(orgAdmin, 'APPOINTMENT_CONFIRMED')).toHaveLength(1);
+    expect(await notifications(w.vetA, 'APPOINTMENT_CONFIRMED')).toHaveLength(0);
+
+    // The organization sees and cancels it as the custodian; the booking vet is not its owner.
+    const mine = await request(h.app).get('/v1/me/appointments').set(orgAdmin.auth).expect(200);
+    expect(mine.body.items.map((x: { id: string }) => x.id)).toEqual([a.body.id]);
+    expect((await request(h.app).get(`/v1/me/appointments/${a.body.id}`).set(w.vetA.auth)).status).toBe(404);
+    await request(h.app).post(`/v1/me/appointments/${a.body.id}/cancel`).set(orgAdmin.auth).send({}).expect(200);
+    expect(await notifications(w.vetA, 'APPOINTMENT_CANCELLED')).toHaveLength(1);
+
+    // Org staff may also request online; a reminder goes to the organization.
+    const next = await firstFree(w, date);
+    const online = await request(h.app)
+      .post('/v1/appointments')
+      .set(orgAdmin.auth)
+      .send({ clinicId: w.clinicA, petId, startsAt: next.startsAt })
+      .expect(201);
+    expect(online.body).toMatchObject({ status: 'REQUESTED', owner: null, bookedByStaff: false });
+    await request(h.app)
+      .post(`/v1/clinics/${w.clinicA}/appointments/${online.body.id}/confirm`)
+      .set(w.vetA.auth)
+      .expect(200);
+    const startsAt = new Date(next.startsAt);
+    const { reminded } = await remindAppointments(h.deps, new Date(startsAt.getTime() - 24 * 3_600_000));
+    expect(reminded).toBe(1);
+    expect(await notifications(orgAdmin, 'APPOINTMENT_REMINDER')).toHaveLength(1);
+    expect(orgId).toBeTruthy();
   });
 
   it('cancels with a reason (owner notified), marks no-shows after the start, and completes with a visit', async () => {

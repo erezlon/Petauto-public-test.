@@ -1,14 +1,16 @@
 import request from 'supertest';
 import { describe, expect, it } from 'vitest';
 import { newId } from '../../src/lib/ids.js';
+import { localTimeIn } from '../../src/lib/time.js';
 import { useHarness, registerUser, type TestUser } from '../helpers/harness.js';
 import { createVisit, giveConsent, grant, recordsWorld, type RecordsWorld } from '../helpers/records.js';
 
 const h = useHarness();
 
 const DAY = 86_400_000;
-const today = () => new Date().toISOString().slice(0, 10);
-const daysFromToday = (n: number) => new Date(Date.now() + n * DAY).toISOString().slice(0, 10);
+// Task days are the clinic's (Asia/Jerusalem), which is already tomorrow late in the UTC evening.
+const today = () => localTimeIn(new Date(), 'Asia/Jerusalem').date;
+const daysFromToday = (n: number) => localTimeIn(new Date(Date.now() + n * DAY), 'Asia/Jerusalem').date;
 
 /** Owner shares the pet with clinic A; vet A and clinic admin A are its staff. */
 async function sharedWorld() {

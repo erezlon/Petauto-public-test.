@@ -1,4 +1,7 @@
+import { Capacitor } from '@capacitor/core';
+import { Directory, Filesystem } from '@capacitor/filesystem';
 import { Preferences } from '@capacitor/preferences';
+import { Share } from '@capacitor/share';
 import type { Locale, ServerLocale } from './i18n';
 import { matchLanguage } from './languages';
 
@@ -201,7 +204,8 @@ export type DemoRole = 'OWNER' | 'OWNER_INVOICES' | 'VET' | 'CLINIC_ADMIN' | 'AD
 export interface DemoAccount {
   email: string;
   role: DemoRole;
-  name: string;
+  /** First name in the app's languages; the role is described by the app. */
+  name: LocalizedText;
 }
 export interface MyClinic {
   clinicId: string;
@@ -315,7 +319,8 @@ export interface ClinicDashboard {
   unpaidInvoices: { count: number; totalAgorot: number };
   revenueThisMonthAgorot: number;
   /** The last 6 calendar months in the clinic's time zone, oldest first; quiet months are zeros. */
-  history: { month: string; visits: number; newPatients: number; revenueAgorot: number }[];
+  /** The last six months, oldest first; absent on older servers. */
+  history?: { month: string; visits: number; newPatients: number; revenueAgorot: number }[];
   recentVisits: {
     id: string;
     visitedAt: string;
@@ -482,6 +487,8 @@ export interface ClinicFull {
   is24h: boolean;
   status: 'ACTIVE' | 'INACTIVE';
   hours: WeeklyHours[];
+  /** IANA zone of the opening hours; absent on older servers. */
+  timeZone?: string;
   /** Booking settings; absent on older servers. */
   onlineBooking?: boolean;
   slotMinutes?: number;
@@ -524,7 +531,8 @@ export interface Appointment {
   timeZone: string;
   petId: string;
   pet: { id: string; name: string; species: Species };
-  owner: { id: string; firstName: string; lastName: string; phone: string | null };
+  /** Null for a pet held by an organization. */
+  owner: { id: string; firstName: string; lastName: string; phone: string | null } | null;
   vet: { id: string; firstName: string; lastName: string } | null;
   bookedById: string;
   bookedByStaff: boolean;
@@ -855,6 +863,33 @@ const qs = (params: Record<string, string | number | undefined>) => {
 };
 
 /** Fetches a file with the session and hands it to the browser as a download (a CSV export). */
+/**
+ * Hands a file to the user: a download in a browser or the desktop app; on a
+ * phone (where the WebView drops downloads) it is written to the app's cache
+ * and offered through the system share sheet (calendar, files, mail…).
+ */
+export async function saveFile(blob: Blob, fileName: string) {
+  if (Capacitor.isNativePlatform()) {
+    const data = await new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onerror = () => reject(reader.error);
+      reader.onload = () => resolve(String(reader.result).replace(/^data:[^,]*,/, ''));
+      reader.readAsDataURL(blob);
+    });
+    const { uri } = await Filesystem.writeFile({ path: fileName, data, directory: Directory.Cache });
+    await Share.share({ title: fileName, url: uri });
+    return;
+  }
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = fileName;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
+}
+
 export async function downloadFile(path: string, fileName: string) {
   const res = await fetch(`${await settings.server()}${path}`, {
     headers: {
@@ -863,14 +898,7 @@ export async function downloadFile(path: string, fileName: string) {
     },
   });
   if (!res.ok) throw new ApiError(res.status, res.statusText);
-  const url = URL.createObjectURL(await res.blob());
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = fileName;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  await saveFile(await res.blob(), fileName);
 }
 
 // ---- Endpoints ----
@@ -1215,8 +1243,8 @@ export const api = {
     request<Appointment>('POST', `/v1/clinics/${clinicId}/appointments`, body),
   confirmAppointment: (clinicId: string, id: string) =>
     request<Appointment>('POST', `/v1/clinics/${clinicId}/appointments/${id}/confirm`),
-  cancelAppointment: (clinicId: string, id: string, reason: string) =>
-    request<Appointment>('POST', `/v1/clinics/${clinicId}/appointments/${id}/cancel`, { reason }),
+  cancelAppointment: (clinicId: string, id: string, reason?: string) =>
+    request<Appointment>('POST', `/v1/clinics/${clinicId}/appointments/${id}/cancel`, reason ? { reason } : {}),
   noShow: (clinicId: string, id: string) =>
     request<Appointment>('POST', `/v1/clinics/${clinicId}/appointments/${id}/no-show`),
   completeAppointment: (clinicId: string, id: string, visitId: string) =>

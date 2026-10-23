@@ -178,11 +178,21 @@ export function createAuthService(deps: Deps) {
       if (!account) throw notFound();
       const user = await db.user.findUnique({ where: { email } });
       if (!user || user.status !== 'ACTIVE') throw notFound();
+      // The audit row carries the role the account acts in, as the clinic modules record it.
+      const staffRoles = await db.clinicStaff.findMany({ where: { userId: user.id }, select: { role: true } });
+      const actorRole =
+        user.platformRole === 'PLATFORM_ADMIN'
+          ? 'PLATFORM_ADMIN'
+          : staffRoles.some((r) => r.role === 'VET')
+            ? 'VET'
+            : staffRoles.length
+              ? 'CLINIC_STAFF'
+              : 'OWNER';
       await writeAudit(
         db,
         { requestId: client.requestId ?? 'demo-login', ip: client.ip, userAgent: client.userAgent, actor: user },
         {
-          actorRole: user.platformRole === 'PLATFORM_ADMIN' ? 'PLATFORM_ADMIN' : 'OWNER',
+          actorRole,
           action: 'LOGIN',
           outcome: 'ALLOWED',
           resourceType: 'SESSION',

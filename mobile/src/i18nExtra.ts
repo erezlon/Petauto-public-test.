@@ -639,6 +639,8 @@ export const extraEn = {
   apptOnlineBookingHint: 'Requests arrive as notifications and wait for your confirmation.',
   apptSlotMinutes: 'Appointment length',
   apptMinutes: '{n} min',
+  /** The same for the few-plural (3–10) in languages that have it. */
+  apptMinutesFew: '{n} min',
   apptNotPatient: 'This pet is no longer shared with the clinic, so a visit cannot be recorded.',
   emailLabel: 'E-mail',
 };
@@ -1260,6 +1262,7 @@ export const extraHe: ExtraStrings = {
   apptOnlineBookingHint: 'בקשות מגיעות כהתראות וממתינות לאישורכם.',
   apptSlotMinutes: 'משך תור',
   apptMinutes: '{n} דק׳',
+  apptMinutesFew: '{n} דק׳',
   apptNotPatient: 'חיית המחמד אינה משותפת עוד עם המרפאה, ולכן לא ניתן לתעד ביקור.',
   emailLabel: 'דוא״ל',
 };
@@ -1888,6 +1891,7 @@ export const extraAr: ExtraStrings = {
   apptOnlineBookingHint: 'تصل الطلبات كإشعارات وتنتظر تأكيدكم.',
   apptSlotMinutes: 'مدة الموعد',
   apptMinutes: '{n} دقيقة',
+  apptMinutesFew: '{n} دقائق',
   apptNotPatient: 'لم يعد الحيوان الأليف مشتركًا مع العيادة، لذا لا يمكن تسجيل زيارة.',
   emailLabel: 'البريد الإلكتروني',
 };

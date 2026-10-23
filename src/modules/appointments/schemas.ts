@@ -61,7 +61,7 @@ export const CancelMyAppointmentBody = z
   .meta({ id: 'CancelMyAppointmentRequest' });
 
 export const CancelAppointmentBody = z
-  .object({ reason: z.string().trim().min(1).max(500) })
+  .object({ reason: z.string().trim().min(1).max(500).optional().meta({ description: 'Shown to the owner' }) })
   .strict()
   .meta({ id: 'CancelAppointmentRequest' });
 
@@ -98,10 +98,12 @@ export const AppointmentSchema = z
     timeZone: z.string().meta({ description: 'The clinic time zone' }),
     petId: z.uuid(),
     pet: z.object({ id: z.uuid(), name: z.string(), species: z.string() }),
-    owner: Person.extend({ phone: z.string().nullable() }),
+    owner: Person.extend({ phone: z.string().nullable() })
+      .nullable()
+      .meta({ description: 'Null for a pet held by an organization' }),
     vet: Person.nullable(),
     bookedById: z.uuid(),
-    bookedByStaff: z.boolean(),
+    bookedByStaff: z.boolean().meta({ description: 'Booked at the desk (else online by the owner)' }),
     startsAt: Timestamp,
     endsAt: Timestamp,
     reason: z.string().nullable(),

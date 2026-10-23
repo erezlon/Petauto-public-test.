@@ -11,7 +11,7 @@ import {
   type WeeklyHours,
 } from '../api';
 import { useApp } from '../ctx';
-import { languageInfo, pick } from '../i18n';
+import { intlLocale, languageInfo, pick } from '../i18n';
 import { Icon } from '../icons';
 import { fmt } from '../i18nExtra';
 import { CitySearch, countryName, myLocation, type Place } from './Clinics';
@@ -534,7 +534,8 @@ export function ClinicManage({ clinicId }: { clinicId: string }) {
 }
 
 function ClinicDetailsForm({ clinic: c, onSaved }: { clinic: ClinicFull; onSaved: (c: ClinicFull) => void }) {
-  const { t, me } = useApp();
+  const { t, me, locale } = useApp();
+  const plural = new Intl.PluralRules(intlLocale(locale));
   const isAdmin = me?.platformRole === 'PLATFORM_ADMIN';
   const [f, setF] = useState({
     nameHe: c.name.he,
@@ -573,8 +574,8 @@ function ClinicDetailsForm({ clinic: c, onSaved }: { clinic: ClinicFull; onSaved
         email: f.email.trim() || null,
         website: f.website.trim() || null,
         is24h: f.is24h,
-        onlineBooking: f.onlineBooking,
-        slotMinutes: f.slotMinutes,
+        // Only servers that know online booking (the clinic then carries the fields) accept them.
+        ...(c.onlineBooking !== undefined ? { onlineBooking: f.onlineBooking, slotMinutes: f.slotMinutes } : {}),
         // Only PetAuto admins may list or unlist a clinic.
         ...(isAdmin ? { status: f.active ? ('ACTIVE' as const) : ('INACTIVE' as const) } : {}),
       }),
@@ -645,7 +646,7 @@ function ClinicDetailsForm({ clinic: c, onSaved }: { clinic: ClinicFull; onSaved
         >
           {[10, 15, 20, 30, 45, 60].map((n) => (
             <option key={n} value={n}>
-              {fmt(t.apptMinutes, { n })}
+              {fmt(plural.select(n) === 'few' ? t.apptMinutesFew : t.apptMinutes, { n })}
             </option>
           ))}
         </select>

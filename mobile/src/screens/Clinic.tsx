@@ -11,7 +11,7 @@ import {
   type VaccineCode,
 } from '../api';
 import { useApp } from '../ctx';
-import { pick } from '../i18n';
+import { intlLocale, pick } from '../i18n';
 import { Icon } from '../icons';
 import { fmt } from '../i18nExtra';
 import { mergeTemplateText, missingVaccines, templatesFor, type TemplateText } from '../visitTemplates';
@@ -25,6 +25,7 @@ import {
   Loading,
   memberNo,
   money,
+  Notice,
   PetAvatar,
   SectionTitle,
   Segmented,
@@ -618,7 +619,7 @@ function RecordVisit({
   /** When the visit is for a booked appointment: the saved visit completes it. */
   appointmentId?: string;
 }) {
-  const { t, pop } = useApp();
+  const { t, locale, pop } = useApp();
   const [when, setWhen] = useState(localNow());
   const [form, setForm] = useState({ reason: '', diagnosis: '', treatment: '', notes: '', kg: '' });
   const [vaccines, setVaccines] = useState<VaccineRow[]>([]);
@@ -637,8 +638,8 @@ function RecordVisit({
     .sort((a, b) => b.visitedAt.localeCompare(a.visitedAt))[0];
   const applyTemplate = (text: TemplateText, codes: VaccineCode[]) => {
     const { clashes } = mergeTemplateText(form, text, false);
-    const replace =
-      clashes.length > 0 && confirm(fmt(t.templateOverwrite, { fields: clashes.map((k) => t[k]).join(', ') }));
+    const fields = new Intl.ListFormat(intlLocale(locale), { type: 'conjunction' }).format(clashes.map((k) => t[k]));
+    const replace = clashes.length > 0 && confirm(fmt(t.templateOverwrite, { fields }));
     setForm({ ...form, ...mergeTemplateText(form, text, replace).next });
     const add = missingVaccines(
       vaccines.map((v) => v.code),
@@ -834,6 +835,8 @@ function RecordVisitForAppointment({
   if (!patients.data) return <ErrorBox error={patients.error} onRetry={patients.reload} />;
   const patient = patients.data.find((p) => p.petId === a.petId);
   if (!patient) return <Empty icon="paw" text={t.apptNotPatient} />;
+  // A view-only share: nothing can be recorded, so say so instead of failing at save time.
+  if (!patient.grant.canWrite) return <Notice tone="warn">{t.readOnly}</Notice>;
   return <RecordVisit clinicId={clinicId} patient={patient} appointmentId={a.id} onSaved={onSaved} />;
 }
 

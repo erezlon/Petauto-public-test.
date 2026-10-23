@@ -5,7 +5,7 @@ import { intlLocale, type Locale } from '../i18n';
 import { fmt } from '../i18nExtra';
 import { money, SectionTitle } from '../ui';
 
-type MonthActivity = ClinicDashboard['history'][number];
+type MonthActivity = NonNullable<ClinicDashboard['history']>[number];
 
 // Geometry in CSS pixels: the SVG is sized to its container, so marks keep their thickness on every screen.
 const PAD = { top: 18, bottom: 22, end: 10 };
@@ -36,16 +36,20 @@ function column(x: number, base: number, w: number, h: number) {
   return `M${x},${base}V${top + r}A${r},${r} 0 0 1 ${x + r},${top}H${x + w - r}A${r},${r} 0 0 1 ${x + w},${top + r}V${base}Z`;
 }
 
-/** The card's inner width, kept current as the layout changes. */
+/** The card's content width (inside its padding), kept current as the layout changes. */
 function useWidth() {
   const ref = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
   useEffect(() => {
     const el = ref.current;
-    const measure = () => el && setWidth(el.clientWidth);
+    if (!el) return;
+    const measure = () => {
+      const cs = getComputedStyle(el);
+      setWidth(Math.max(0, el.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight)));
+    };
     measure();
-    const observer = el && typeof ResizeObserver !== 'undefined' ? new ResizeObserver(measure) : null;
-    if (observer && el) observer.observe(el);
+    const observer = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(measure) : null;
+    observer?.observe(el);
     return () => observer?.disconnect();
   }, []);
   return { ref, width };
@@ -72,6 +76,8 @@ export function ActivityChart({ history, locale }: { history: MonthActivity[]; l
   const shortMonth = new Intl.DateTimeFormat(loc, { month: 'short' });
   const longMonth = new Intl.DateTimeFormat(loc, { month: 'long', year: 'numeric' });
   const count = new Intl.NumberFormat(loc, { notation: 'compact', maximumSignificantDigits: 3 });
+  // Plain numbers for the sentences, in the locale's digits like the axis.
+  const plain = new Intl.NumberFormat(loc);
   const cash = new Intl.NumberFormat(loc, {
     style: 'currency',
     currency: 'ILS',
@@ -83,9 +89,17 @@ export function ActivityChart({ history, locale }: { history: MonthActivity[]; l
     visits: 0,
     paid: 0,
   });
-  const summary = fmt(t.activitySummary, { visits: totals.visits, amount: money(ils(totals.paid), locale) });
+  const summary = fmt(t.activitySummary, {
+    visits: plain.format(totals.visits),
+    amount: money(ils(totals.paid), locale),
+  });
   const describe = (m: MonthActivity) =>
-    `${longMonth.format(midOfMonth(m.month))} · ${m.visits} ${t.legendVisits} · ${money(ils(m.revenueAgorot), locale)} ${t.legendRevenue} · ${m.newPatients} ${t.legendNewPatients}`;
+    [
+      longMonth.format(midOfMonth(m.month)),
+      `${plain.format(m.visits)} ${t.legendVisits}`,
+      `${money(ils(m.revenueAgorot), locale)} ${t.legendRevenue}`,
+      `${plain.format(m.newPatients)} ${t.legendNewPatients}`,
+    ].join(' · ');
 
   const panels: Panel[] = [
     { tone: 'brand', values: history.map((m) => m.visits), top: PAD.top, tick: (v) => count.format(v) },
@@ -222,8 +236,8 @@ export function ActivityChart({ history, locale }: { history: MonthActivity[]; l
             {history.map((m) => (
               <tr key={m.month}>
                 <th scope="row">{longMonth.format(midOfMonth(m.month))}</th>
-                <td>{m.visits}</td>
-                <td>{m.newPatients}</td>
+                <td>{plain.format(m.visits)}</td>
+                <td>{plain.format(m.newPatients)}</td>
                 <td>{money(ils(m.revenueAgorot), locale)}</td>
               </tr>
             ))}

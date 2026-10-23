@@ -17,7 +17,8 @@ import { seedBilling } from './billing.js';
 const config = loadConfig();
 if (config.NODE_ENV === 'production' && !config.DEMO_MODE) throw new Error('Refusing to seed a production database');
 
-const adminEmail = process.env.SEED_ADMIN_EMAIL ?? 'admin@petauto.local';
+// Lower-cased like every address the app registers, so logins and the demo chip find it.
+const adminEmail = (process.env.SEED_ADMIN_EMAIL ?? 'admin@petauto.local').trim().toLowerCase();
 const adminPassword = process.env.SEED_ADMIN_PASSWORD;
 if (!adminPassword || adminPassword.length < 10) throw new Error('Set SEED_ADMIN_PASSWORD (10+ chars) in .env');
 

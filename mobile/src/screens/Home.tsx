@@ -294,7 +294,7 @@ export function Home() {
 
         <SectionTitle>{t.reminders}</SectionTitle>
         <div className="card list-card">
-          <NextAppointmentCard compact appointment={nextAppt.data ?? null} />
+          <NextAppointmentCard compact appointment={nextAppt.data} />
           {reminders.data?.map((r) => (
             <div key={`${r.pet.id}-${r.name}`} className="reminder">
               <span className={`reminder-dot ${r.state}`} />

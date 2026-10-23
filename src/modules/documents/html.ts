@@ -25,8 +25,8 @@ export interface CertificateData {
   };
   ownerName: string | null;
   vaccinations: CertificateVaccination[];
-  /** Latest rabies next-due date; null when the pet has no rabies record. */
-  rabiesValidUntil: Date | null;
+  /** The latest rabies dose (validUntil as the vet recorded it); null when the pet has no rabies record. */
+  rabies: { givenOn: Date; validUntil: Date | null } | null;
   /** The issuing clinic, when staff print the certificate. */
   clinic: { name: LocalizedText; address: LocalizedText; phone: string; vetName: string } | null;
   issuedAt: Date;
@@ -119,11 +119,15 @@ export function renderCertificateHtml(c: CertificateData, locale: Locale): strin
       </tr>`,
     )
     .join('');
-  const rabies = c.rabiesValidUntil
-    ? c.rabiesValidUntil.getTime() >= c.issuedAt.getTime()
-      ? `<span class="stamp">${t('rabies')}: ${t('validUntil')} ${date(c.rabiesValidUntil)}</span>`
-      : `<span class="stamp expired">${t('rabies')}: ${t('expiredOn')} ${date(c.rabiesValidUntil)}</span>`
-    : `<span class="stamp none">${t('rabies')}: ${t('noRabies')}</span>`;
+  // Calendar days in the clinic's zone: a dose due today is still valid today.
+  const day = (d: Date) => localTimeIn(d, c.timeZone).date;
+  const rabies = !c.rabies
+    ? `<span class="stamp none">${t('rabies')}: ${t('noRabies')}</span>`
+    : !c.rabies.validUntil
+      ? `<span class="stamp">${t('rabies')}: ${t('givenOn').toLocaleLowerCase()} ${date(c.rabies.givenOn)}</span>`
+      : day(c.rabies.validUntil) >= day(c.issuedAt)
+        ? `<span class="stamp">${t('rabies')}: ${t('validUntil')} ${date(c.rabies.validUntil)}</span>`
+        : `<span class="stamp expired">${t('rabies')}: ${t('expiredOn')} ${date(c.rabies.validUntil)}</span>`;
   const dob = c.pet.dateOfBirth ? `${date(c.pet.dateOfBirth)}${c.pet.dobIsEstimate ? ` (${t('estimate')})` : ''}` : '—';
   const clinic = c.clinic
     ? `<section class="issuer">

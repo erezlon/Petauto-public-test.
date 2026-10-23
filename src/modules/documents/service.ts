@@ -4,6 +4,7 @@ import { conflict, forbidden, notFound } from '../../lib/errors.js';
 import { pickText, type Locale, type LocalizedText } from '../../lib/i18n/index.js';
 import type { RequestCtx } from '../../lib/request-ctx.js';
 import { BUSINESS_TIME_ZONE, localTimeIn } from '../../lib/time.js';
+import { dayStart, nextDayStart } from '../appointments/service.js';
 import { writeAudit, type AuditActorRole } from '../audit/writer.js';
 import { createBillingService, type BillingService } from '../billing/service.js';
 import { createChatService } from '../chat/service.js';
@@ -129,6 +130,7 @@ export function createDocumentsService(deps: Deps) {
           ? db.user.findUniqueOrThrow({ where: { id: ctx.actor.id }, select: { firstName: true, lastName: true } })
           : null,
       ]);
+      // The latest rabies dose (the list is newest first).
       const rabies = vaccinations.find((v) => v.vaccineCode === 'RABIES');
       const html = renderCertificateHtml(
         {
@@ -156,7 +158,7 @@ export function createDocumentsService(deps: Deps) {
             clinicName: v.visit.clinic.name as LocalizedText,
             vetName: fullName(v.visit.vet),
           })),
-          rabiesValidUntil: rabies?.nextDueAt ?? null,
+          rabies: rabies ? { givenOn: rabies.administeredAt, validUntil: rabies.nextDueAt } : null,
           clinic:
             clinic && vet
               ? {
@@ -238,10 +240,18 @@ export function createDocumentsService(deps: Deps) {
       locale: Locale,
     ) {
       const { clinic, auditRole } = await requireStaff(ctx, clinicId);
+      // The date range narrows the query (an invoice is issued on or after the day it was opened), so
+      // the page cap applies to the rows asked for; hitting it is reported, never a shorter file.
+      const dates = {
+        ...(q.from ? { from: dayStart(q.from, clinic.timeZone) } : {}),
+        ...(q.to ? { to: nextDayStart(q.to, clinic.timeZone) } : {}),
+      };
       const all = [];
       let cursor: string | undefined;
-      for (let page = 0; page < INVOICE_PAGES_MAX; page++) {
-        const res = await billing.list(ctx.actor, clinicId, { status: q.status, cursor, limit: INVOICE_PAGE });
+      for (let page = 0; ; page++) {
+        if (page === INVOICE_PAGES_MAX)
+          throw conflict('conflict', `More than ${INVOICE_PAGE * INVOICE_PAGES_MAX} invoices; narrow the date range`);
+        const res = await billing.list(ctx.actor, clinicId, { status: q.status, dates, cursor, limit: INVOICE_PAGE });
         all.push(...res.items);
         if (!res.nextCursor) break;
         cursor = res.nextCursor;

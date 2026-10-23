@@ -236,7 +236,7 @@ export const ChipLookupQuery = z
     member: z
       .string()
       .trim()
-      .regex(/^[0-9a-fA-F]{8}$/, 'Member number is 8 hexadecimal characters')
+      .regex(/^[0-9a-fA-F]{4} ?[0-9a-fA-F]{4}$/, 'Member number is 8 hexadecimal characters')
       .optional()
       .meta({ description: 'PetAuto member number (the last 8 characters of the pet id), instead of chip' }),
     clinicId: z.uuid().optional().meta({ description: 'Vets: the clinic you are acting for' }),

@@ -104,6 +104,8 @@ export function ClinicDashboard({ clinics }: { clinics: MyClinic[] }) {
   const [clinicId, setClinicId] = useState(() => startClinic(clinics));
   const dash = useLoad(() => api.clinicDashboard(clinicId), [clinicId]);
   const d = dash.data;
+  // Only vets record visits (the file's own rule); the desk still confirms, cancels and books.
+  const isVet = clinics.some((c) => c.clinicId === clinicId && c.roles.includes('VET'));
   return (
     <div className="pad">
       <ClinicPicker clinics={clinics} value={clinicId} onChange={setClinicId} />
@@ -151,10 +153,11 @@ export function ClinicDashboard({ clinics }: { clinics: MyClinic[] }) {
 
           <TodayAgenda
             clinicId={clinicId}
+            canRecord={isVet}
             onOpenPatient={(a) => openRecordVisitForAppointment(app, clinicId, a, dash.reload)}
           />
 
-          <ActivityChart history={d.history} locale={locale} />
+          {d.history && <ActivityChart history={d.history} locale={locale} />}
 
           <div className="wide-grid">
             <div>

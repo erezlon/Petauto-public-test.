@@ -1,7 +1,7 @@
 // Command palette for the clinic app on wide screens: Ctrl/Cmd+K (or the rail's
 // search button) opens one box that finds a patient of the current clinic by
 // name, owner, phone, microchip or member number, and jumps to the main screens.
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { api, type MyClinic, type Patient } from '../api';
 import { useApp } from '../ctx';
 import { pick } from '../i18n';
@@ -60,6 +60,9 @@ export function CommandPalette({ clinics }: { clinics: MyClinic[] }) {
   const [patients, setPatients] = useState<Patient[] | null>(null);
   const [loading, setLoading] = useState(false);
   const listRef = useRef<HTMLDivElement>(null);
+  const boxRef = useRef<HTMLDivElement>(null);
+  // Where the keyboard focus was before the palette opened; it goes back there on close.
+  const openerRef = useRef<HTMLElement | null>(null);
   const clinicId = startClinic(clinics);
   const isClinicAdmin = clinics.some((c) => c.roles.includes('CLINIC_ADMIN'));
 
@@ -95,8 +98,11 @@ export function CommandPalette({ clinics }: { clinics: MyClinic[] }) {
       setPatients(null);
       setQ('');
       setIndex(0);
+      openerRef.current?.focus?.();
+      openerRef.current = null;
       return;
     }
+    openerRef.current = document.activeElement as HTMLElement | null;
     let live = true;
     setLoading(true);
     api
@@ -170,6 +176,23 @@ export function CommandPalette({ clinics }: { clinics: MyClinic[] }) {
     const a = shownActions[i - found.length];
     if (a) go(a.run);
   };
+  // Keys work wherever the focus is inside the dialog; Tab stays inside it.
+  const onDialogKey = (e: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (e.key === 'Escape') close();
+    else if (e.key === 'ArrowDown' && total) setIndex((i) => (i + 1) % total);
+    else if (e.key === 'ArrowUp' && total) setIndex((i) => (i - 1 + total) % total);
+    else if (e.key === 'Enter' && e.target instanceof HTMLInputElement) activate(index);
+    else if (e.key === 'Tab') {
+      const focusable = boxRef.current?.querySelectorAll<HTMLElement>('input, button:not([disabled])') ?? [];
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      if (!first || !last) return;
+      if (e.shiftKey && document.activeElement === first) last.focus();
+      else if (!e.shiftKey && document.activeElement === last) first.focus();
+      else return;
+    } else return;
+    e.preventDefault();
+  };
 
   if (!open) return null;
   return (
@@ -179,7 +202,9 @@ export function CommandPalette({ clinics }: { clinics: MyClinic[] }) {
         role="dialog"
         aria-modal="true"
         aria-label={t.paletteTitle}
+        ref={boxRef}
         onClick={(e) => e.stopPropagation()}
+        onKeyDown={onDialogKey}
       >
         <div className="palette-input">
           <Icon name="search" size={18} />
@@ -191,14 +216,6 @@ export function CommandPalette({ clinics }: { clinics: MyClinic[] }) {
             onChange={(e) => {
               setQ(e.target.value);
               setIndex(0);
-            }}
-            onKeyDown={(e) => {
-              if (e.key === 'Escape') close();
-              else if (e.key === 'ArrowDown' && total) setIndex((i) => (i + 1) % total);
-              else if (e.key === 'ArrowUp' && total) setIndex((i) => (i - 1 + total) % total);
-              else if (e.key === 'Enter') activate(index);
-              else return;
-              e.preventDefault();
             }}
           />
           <kbd>Esc</kbd>

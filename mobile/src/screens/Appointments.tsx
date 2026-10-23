@@ -1,7 +1,7 @@
 // Appointments: owners book a slot at a clinic and follow their appointments;
 // the clinic app shows the day's agenda and books at the desk.
 import { useEffect, useState } from 'react';
-import { api, type Appointment, type AppointmentStatus, type ClinicHit, type Species } from '../api';
+import { api, saveFile, type Appointment, type AppointmentStatus, type ClinicHit, type Species } from '../api';
 import { useApp } from '../ctx';
 import { intlLocale, pick, type Locale } from '../i18n';
 import { Icon } from '../icons';
@@ -18,6 +18,7 @@ import {
   useAction,
   useLoad,
 } from '../ui';
+import { AddPet } from './More';
 
 const DAY_MS = 86_400_000;
 const DAYS_AHEAD = 14;
@@ -36,7 +37,20 @@ const dateKey = (d: Date) => {
   x.setMinutes(x.getMinutes() - x.getTimezoneOffset());
   return x.toISOString().slice(0, 10);
 };
-const todayKey = () => dateKey(new Date());
+/** Today's date: in the clinic's time zone when known (the server counts days there), else the device's. */
+const todayKey = (timeZone?: string) => {
+  if (timeZone) {
+    try {
+      // en-CA writes dates as YYYY-MM-DD.
+      return new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(
+        new Date(),
+      );
+    } catch {
+      /* unknown zone on this device: fall through */
+    }
+  }
+  return dateKey(new Date());
+};
 const shiftDay = (key: string, days: number) =>
   dateKey(new Date(new Date(`${key}T12:00:00`).getTime() + days * DAY_MS));
 
@@ -65,8 +79,8 @@ const icsStamp = (iso: string) =>
     .replace(/\.\d{3}/, '');
 const icsText = (s: string) => s.replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\n/g, '\\n');
 
-/** A one-event calendar file as a data link (opens in the phone's calendar). */
-export function calendarLink(a: Appointment, title: string, description: string): string {
+/** A one-event calendar file (.ics) for the phone's or desktop's calendar. */
+export function calendarFile(a: Appointment, title: string, description: string): Blob {
   const ics = [
     'BEGIN:VCALENDAR',
     'VERSION:2.0',
@@ -81,7 +95,7 @@ export function calendarLink(a: Appointment, title: string, description: string)
     'END:VEVENT',
     'END:VCALENDAR',
   ].join('\r\n');
-  return `data:text/calendar;charset=utf-8,${encodeURIComponent(ics)}`;
+  return new Blob([ics], { type: 'text/calendar;charset=utf-8' });
 }
 
 interface PetChoice {
@@ -94,12 +108,21 @@ interface ClinicChoice {
   id: string;
   name: string;
   onlineBooking?: boolean;
+  timeZone?: string;
 }
 
-/** Two weeks of day chips. */
-function DateStrip({ value, onChange }: { value: string; onChange: (key: string) => void }) {
+/** Two weeks of day chips, counted from today at the clinic. */
+function DateStrip({
+  value,
+  onChange,
+  timeZone,
+}: {
+  value: string;
+  onChange: (key: string) => void;
+  timeZone?: string;
+}) {
   const { locale, t } = useApp();
-  const today = todayKey();
+  const today = todayKey(timeZone);
   const days = Array.from({ length: DAYS_AHEAD + 1 }, (_, i) => shiftDay(today, i));
   const fmtDay = new Intl.DateTimeFormat(intlLocale(locale), { weekday: 'short' });
   const fmtNum = new Intl.DateTimeFormat(intlLocale(locale), { day: 'numeric' });
@@ -242,7 +265,7 @@ export function BookAppointment({
   onBooked?: (a: Appointment) => void;
 }) {
   const app = useApp();
-  const { t, locale, pop } = app;
+  const { t, locale, pop, push } = app;
   const staff = !!staffClinicId;
   const fixedClinicId = staffClinicId ?? clinicId;
 
@@ -255,6 +278,17 @@ export function BookAppointment({
   const [tz, setTz] = useState<string | undefined>(undefined);
   const [booked, setBooked] = useState<Appointment | null>(null);
   const action = useAction();
+  // The clinic's zone, from the clinic itself or its first availability answer.
+  const clinicTz = clinic?.timeZone ?? tz;
+  // Days are counted at the clinic: once its zone is known, a day outside its window moves to its today.
+  useEffect(() => {
+    if (!clinicTz) return;
+    const today = todayKey(clinicTz);
+    if (date < today || date > shiftDay(today, DAYS_AHEAD)) {
+      setDate(today);
+      setSlot(null);
+    }
+  }, [clinicTz]);
 
   // Pets to choose from: my pets, or the clinic's patients.
   const patients = useLoad(() => (staffClinicId ? api.patients(staffClinicId) : Promise.resolve([])), [staffClinicId]);
@@ -267,7 +301,12 @@ export function BookAppointment({
   const fixed = useLoad(() => (fixedClinicId ? api.clinic(fixedClinicId) : Promise.resolve(null)), [fixedClinicId]);
   useEffect(() => {
     if (fixed.data)
-      setClinic({ id: fixed.data.id, name: pick(fixed.data.name, locale), onlineBooking: fixed.data.onlineBooking });
+      setClinic({
+        id: fixed.data.id,
+        name: pick(fixed.data.name, locale),
+        onlineBooking: fixed.data.onlineBooking,
+        timeZone: fixed.data.timeZone,
+      });
   }, [fixed.data, locale]);
   const known = useLoad(
     () => (!fixedClinicId && pet ? api.grants(pet).catch(() => []) : Promise.resolve([])),
@@ -318,13 +357,12 @@ export function BookAppointment({
             <span dir="auto">{pick(a.clinicName, locale)}</span> · <span dir="auto">{a.pet.name}</span>
           </p>
           <p className="muted small">{requested ? t.apptRequestedText : t.apptConfirmedText}</p>
-          <a
+          <button
             className="btn ghost block"
-            href={calendarLink(a, title, a.reason ?? '')}
-            download="petauto-appointment.ics"
+            onClick={() => void saveFile(calendarFile(a, title, a.reason ?? ''), 'petauto-appointment.ics')}
           >
             <Icon name="calendar" size={18} /> {t.apptAddToCalendar}
-          </a>
+          </button>
           <button className="btn primary block" onClick={pop}>
             {t.apptDone}
           </button>
@@ -340,6 +378,17 @@ export function BookAppointment({
       {staff && patients.loading && !patients.data && <Loading />}
       <ErrorBox error={patients.error} onRetry={patients.reload} />
       {staff && patients.data?.length === 0 && <Empty icon="paw" text={t.noPatients} />}
+      {!staff && pets.length === 0 && (
+        <Empty
+          icon="paw"
+          text={t.noPets}
+          action={
+            <button className="btn primary" onClick={() => push({ title: t.addPet, render: () => <AddPet /> })}>
+              <Icon name="plus" size={16} /> {t.addPet}
+            </button>
+          }
+        />
+      )}
       <div className="chips scroll-x">
         {pets.map((p) => (
           <button
@@ -361,9 +410,15 @@ export function BookAppointment({
 
       <SectionTitle>{t.apptClinic}</SectionTitle>
       {fixedClinicId ? (
-        <p className="clinic-name">
-          <Icon name="hospital" size={18} /> {clinic?.name ?? '…'}
-        </p>
+        <>
+          {fixed.loading && !fixed.data && <Loading />}
+          <ErrorBox error={fixed.error} onRetry={fixed.reload} />
+          {clinic && (
+            <p className="clinic-name">
+              <Icon name="hospital" size={18} /> {clinic.name}
+            </p>
+          )}
+        </>
       ) : (
         <>
           {!!knownClinics.length && <p className="muted small">{t.apptKnownClinics}</p>}
@@ -389,7 +444,7 @@ export function BookAppointment({
       {clinic && (
         <>
           <SectionTitle>{t.apptDate}</SectionTitle>
-          <DateStrip value={date} onChange={pickDate} />
+          <DateStrip value={date} onChange={pickDate} timeZone={clinicTz} />
           <SectionTitle>{t.apptTime}</SectionTitle>
           {!staff && !onlineBooking && (
             <Notice tone="warn" icon="phone">
@@ -412,7 +467,7 @@ export function BookAppointment({
           <ErrorBox error={action.error} />
           {slot && chosenPet && (
             <p className="muted small center">
-              <span dir="auto">{chosenPet.name}</span> · {when(slot, locale, tz)}
+              <span dir="auto">{chosenPet.name}</span> · {when(slot, locale, clinicTz)}
             </p>
           )}
           <button className="btn primary block" disabled={!canBook} onClick={() => void submit()}>
@@ -420,7 +475,7 @@ export function BookAppointment({
           </button>
         </>
       )}
-      {!clinic && <p className="muted small center">{t.apptNoClinicYet}</p>}
+      {!clinic && !fixedClinicId && <p className="muted small center">{t.apptNoClinicYet}</p>}
     </div>
   );
 }
@@ -506,17 +561,22 @@ export function useNextAppointment() {
   }, []);
 }
 
+/** Loads the next appointment itself, for screens that do not already have it. */
+export function OwnNextAppointmentCard({ compact = false }: { compact?: boolean }) {
+  const own = useNextAppointment();
+  return <NextAppointmentCard compact={compact} appointment={own.data} />;
+}
+
 /** The next appointment as a reminder row for the Home screen; renders nothing when there is none. */
 export function NextAppointmentCard({
   compact = false,
   appointment,
 }: {
   compact?: boolean;
-  appointment?: Appointment | null;
+  appointment: Appointment | null | undefined;
 }) {
   const { t, locale, push } = useApp();
-  const own = useNextAppointment();
-  const a = appointment === undefined ? own.data : appointment;
+  const a = appointment;
   if (!a) return null;
   return (
     <button className="reminder" onClick={() => push({ title: t.apptMine, render: () => <MyAppointments /> })}>
@@ -537,9 +597,12 @@ export function NextAppointmentCard({
 /** Clinic app: the day's appointments with the actions the desk needs. */
 export function TodayAgenda({
   clinicId,
+  canRecord = true,
   onOpenPatient,
 }: {
   clinicId: string;
+  /** The user may record visits here (a vet); otherwise the button is not offered. */
+  canRecord?: boolean;
   /** Opens the visit form for the appointment's patient (the saved visit completes the appointment). */
   onOpenPatient: (a: Appointment) => void;
 }) {
@@ -549,14 +612,18 @@ export function TodayAgenda({
   const action = useAction();
   const now = Date.now();
   const today = todayKey();
+  // The appointment being cancelled, with the reason typed so far (asked in the page: no window.prompt).
+  const [cancelling, setCancelling] = useState<{ id: string; reason: string } | null>(null);
 
   const run = async (fn: () => Promise<unknown>) => {
     if (await action.run(fn)) list.reload();
   };
-  const cancel = (a: Appointment) => {
-    const reason = prompt(t.apptStaffCancelReason);
-    if (reason === null) return;
-    void run(() => api.cancelAppointment(clinicId, a.id, reason.trim() || t.apptCancelAction));
+  const cancel = async (a: Appointment) => {
+    const reason = cancelling?.reason.trim();
+    if (await action.run(() => api.cancelAppointment(clinicId, a.id, reason || undefined))) {
+      setCancelling(null);
+      list.reload();
+    }
   };
 
   return (
@@ -621,20 +688,48 @@ export function TodayAgenda({
                     {a.reason ? ` · ${a.reason}` : ''}
                   </span>
                   <span className="row-sub">
-                    {a.owner.firstName} {a.owner.lastName}
-                    {a.owner.phone && (
+                    {a.owner && (
                       <>
+                        {a.owner.firstName} {a.owner.lastName}
+                        {a.owner.phone && (
+                          <>
+                            {' · '}
+                            <a href={`tel:${a.owner.phone}`} dir="ltr">
+                              {a.owner.phone}
+                            </a>
+                          </>
+                        )}
                         {' · '}
-                        <a href={`tel:${a.owner.phone}`} dir="ltr">
-                          {a.owner.phone}
-                        </a>
                       </>
                     )}
-                    {' · '}
                     {a.bookedByStaff ? t.apptBookedByClinic : t.apptBookedOnline}
                     {a.vet ? ` · ${a.vet.firstName} ${a.vet.lastName}` : ''}
                   </span>
-                  {open && (
+                  {open && cancelling?.id === a.id && (
+                    <form
+                      className="inline-form appt-cancel-form"
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        void cancel(a);
+                      }}
+                    >
+                      <input
+                        autoFocus
+                        dir="auto"
+                        maxLength={500}
+                        placeholder={t.apptStaffCancelReason}
+                        value={cancelling.reason}
+                        onChange={(e) => setCancelling({ id: a.id, reason: e.target.value })}
+                      />
+                      <button type="submit" className="btn small ghost danger-text" disabled={action.busy}>
+                        <Icon name="x" size={14} /> {t.apptCancel}
+                      </button>
+                      <button type="button" className="btn small ghost" onClick={() => setCancelling(null)}>
+                        {t.close}
+                      </button>
+                    </form>
+                  )}
+                  {open && cancelling?.id !== a.id && (
                     <span className="appt-actions">
                       {a.status === 'REQUESTED' && (
                         <button
@@ -645,9 +740,11 @@ export function TodayAgenda({
                           <Icon name="check" size={14} /> {t.apptConfirmAction}
                         </button>
                       )}
-                      <button className="btn small ghost" disabled={action.busy} onClick={() => onOpenPatient(a)}>
-                        <Icon name="file" size={14} /> {t.apptRecordVisit}
-                      </button>
+                      {canRecord && (
+                        <button className="btn small ghost" disabled={action.busy} onClick={() => onOpenPatient(a)}>
+                          <Icon name="file" size={14} /> {t.apptRecordVisit}
+                        </button>
+                      )}
                       {started && (
                         <button
                           className="btn small ghost"
@@ -657,7 +754,11 @@ export function TodayAgenda({
                           <Icon name="ban" size={14} /> {t.apptNoShow}
                         </button>
                       )}
-                      <button className="btn small ghost danger-text" disabled={action.busy} onClick={() => cancel(a)}>
+                      <button
+                        className="btn small ghost danger-text"
+                        disabled={action.busy}
+                        onClick={() => setCancelling({ id: a.id, reason: '' })}
+                      >
                         <Icon name="x" size={14} /> {t.apptCancelAction}
                       </button>
                     </span>

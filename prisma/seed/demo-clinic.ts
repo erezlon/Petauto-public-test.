@@ -817,10 +817,7 @@ export async function seedDemoClinic(
   { db, cipher, config }: Pick<Deps, 'db' | 'cipher' | 'config'>,
   people: { vet: { id: string }; manager: { id: string }; password: string },
 ) {
-  const clinic = await db.clinic.update({
-    where: { id: (await db.clinic.findFirstOrThrow({ where: { name: { path: ['he'], equals: REHAVIA_HE } } })).id },
-    data: { onlineBooking: true, slotMinutes: 20 },
-  });
+  const clinic = await db.clinic.findFirstOrThrow({ where: { name: { path: ['he'], equals: REHAVIA_HE } } });
   const tz = clinic.timeZone;
   const now = new Date();
   const today = localTimeIn(now, tz).date;
@@ -923,6 +920,8 @@ export async function seedDemoClinic(
   const created = { visits: 0, vaccinations: 0, invoices: 0, notes: 0, tasks: 0, triageNotes: 0, appointments: 0 };
 
   if (!alreadySeeded) {
+    // Online booking with 20-minute slots, set once: what the manager changes later stays.
+    await db.clinic.update({ where: { id: clinic.id }, data: { onlineBooking: true, slotMinutes: 20 } });
     const priceItems = await db.clinicPriceItem.findMany({ where: { clinicId: clinic.id } });
     const byCode = new Map(priceItems.map((i) => [i.code, i]));
     const linesFor = (codes: string[]) =>
@@ -1103,7 +1102,7 @@ export async function seedDemoClinic(
     }
 
     // Appointments around today, in the clinic's time zone.
-    const slotLen = clinic.slotMinutes;
+    const slotLen = 20; // the slot length set above
     const byChip = (chip: string) => pets.get(chip)!;
     type ApptStatus = 'REQUESTED' | 'CONFIRMED' | 'CANCELLED' | 'COMPLETED' | 'NO_SHOW';
     const appointments: {
@@ -1214,6 +1213,7 @@ export async function seedDemoClinic(
           ownerId: pet.ownerId,
           vetId: a.status === 'REQUESTED' ? null : people.vet.id,
           bookedById: a.byOwner ? pet.ownerId : people.manager.id,
+          bookedByStaff: !a.byOwner,
           startsAt: a.startsAt,
           endsAt: addMinutes(a.startsAt, slotLen),
           reason: a.reason,

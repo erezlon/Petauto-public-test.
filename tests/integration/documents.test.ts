@@ -1,5 +1,6 @@
 import request from 'supertest';
 import { describe, expect, it } from 'vitest';
+import { localTimeIn } from '../../src/lib/time.js';
 import { memberNoOf } from '../../src/modules/documents/service.js';
 import { registerUser, useHarness, type TestUser } from '../helpers/harness.js';
 import { createVisit, giveConsent, grant, recordsWorld, type RecordsWorld } from '../helpers/records.js';
@@ -107,6 +108,21 @@ describe('vaccination certificate', () => {
     expect(res.text).toContain('No vaccinations recorded');
     expect(res.text).toContain('not recorded'); // no microchip
   });
+
+  it('stamps a rabies dose without a due date as given, not as missing; a dose due today is still valid', async () => {
+    const w = await sharedWorld();
+    const { nextDueAt: _due, ...noDue } = vaccination('RABIES', 10, 0);
+    await createVisit(h, w.vetA, w.petId, w.clinicA, { vaccinations: [noDue] });
+    const given = await certificate(w, w.owner).expect(200);
+    expect(given.text).toContain('Rabies vaccination: given on');
+    expect(given.text).not.toContain('no rabies vaccination recorded');
+
+    // A newer dose due later today (the day is not over in the clinic's zone).
+    await createVisit(h, w.vetA, w.petId, w.clinicA, { vaccinations: [vaccination('RABIES', 1, 0)] });
+    const today = await certificate(w, w.owner).expect(200);
+    expect(today.text).toContain('Rabies vaccination: valid until');
+    expect(today.text).not.toContain('expired on');
+  });
 });
 
 describe('CSV exports', () => {
@@ -174,7 +190,8 @@ describe('CSV exports', () => {
     expect(lines[1]).toContain('INV-1,');
     expect(lines[1]).toContain(',ISSUED,רקס,דנה Cohen,100.00,18.00,118.00,,');
 
-    const tomorrow = new Date(Date.now() + DAY).toISOString().slice(0, 10);
+    // Days are the clinic's (Asia/Jerusalem), which is already tomorrow late in the UTC evening.
+    const tomorrow = localTimeIn(new Date(Date.now() + DAY), 'Asia/Jerusalem').date;
     const none = await request(h.app).get(url).query({ from: tomorrow }).set(w.vetA.auth).expect(200);
     expect((none.text as string).slice(1).split('\r\n').filter(Boolean)).toHaveLength(1);
     expect((await request(h.app).get(url).set(w.owner.auth)).status).toBe(403);

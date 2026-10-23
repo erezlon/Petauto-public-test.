@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import type { Deps } from '../../deps.js';
 import { decodeCursor, encodeCursor } from '../../lib/cursor.js';
-import { forbidden, notFound } from '../../lib/errors.js';
+import { conflict, forbidden, notFound } from '../../lib/errors.js';
 import type { LocalizedText } from '../../lib/i18n/index.js';
 import type { RequestCtx } from '../../lib/request-ctx.js';
 import { writeAudit } from '../audit/writer.js';
@@ -25,10 +25,16 @@ export function createOversightService({ db }: Pick<Deps, 'db'>) {
     };
   }
 
-  /** The member number the app prints ("XXXX XXXX") is the last 8 hex characters of the pet id. */
+  /**
+   * The member number the app prints ("XXXX XXXX") is the last 8 hex characters
+   * of the pet id. Two pets sharing it (unlikely, but possible with enough pets)
+   * are not guessed between: the caller is told to use the microchip instead.
+   */
   async function findByMemberNo(member: string) {
+    const tail = member.replace(/\s/g, '').toLowerCase();
     const rows = await db.$queryRaw<{ id: string }[]>`
-      SELECT id FROM "Pet" WHERE RIGHT(REPLACE(id::text, '-', ''), 8) = ${member.toLowerCase()} LIMIT 1`;
+      SELECT id FROM "Pet" WHERE RIGHT(REPLACE(id::text, '-', ''), 8) = ${tail} LIMIT 2`;
+    if (rows.length > 1) throw conflict('conflict', 'More than one pet has this member number; use the microchip');
     return rows[0] ? db.pet.findUnique({ where: { id: rows[0].id } }) : null;
   }
 

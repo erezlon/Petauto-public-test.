@@ -370,10 +370,14 @@ export function InvoiceDetail({ clinicId, id, onChanged }: { clinicId: string; i
   const x = inv.data;
   if (inv.loading && !x) return <Loading />;
   if (!x) return <ErrorBox error={inv.error} onRetry={inv.reload} />;
+  // The reason is asked for in the page (window.prompt does not exist in the desktop app).
+  const [voidReason, setVoidReason] = useState<string | null>(null);
   const voidIt = async () => {
-    const reason = prompt(t.voidReason);
-    if (!reason?.trim()) return;
-    refresh(await action.run(() => api.voidInvoice(clinicId, id, reason.trim())));
+    const reason = voidReason?.trim();
+    if (!reason) return;
+    const updated = await action.run(() => api.voidInvoice(clinicId, id, reason));
+    if (updated) setVoidReason(null);
+    refresh(updated);
   };
   return (
     <div className="pad">
@@ -416,12 +420,39 @@ export function InvoiceDetail({ clinicId, id, onChanged }: { clinicId: string; i
             <Icon name="printer" size={16} /> {t.printInvoice}
           </button>
         )}
-        {(x.status === 'DRAFT' || x.status === 'ISSUED') && (
-          <button className="btn ghost danger-text" disabled={action.busy} onClick={() => void voidIt()}>
+        {(x.status === 'DRAFT' || x.status === 'ISSUED') && voidReason === null && (
+          <button className="btn ghost danger-text" disabled={action.busy} onClick={() => setVoidReason('')}>
             <Icon name="x" size={16} /> {t.voidInvoice}
           </button>
         )}
       </div>
+      {voidReason !== null && (
+        <form
+          className="card form no-print"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void voidIt();
+          }}
+        >
+          <Field label={t.voidReason}>
+            <input
+              autoFocus
+              dir="auto"
+              maxLength={500}
+              value={voidReason}
+              onChange={(e) => setVoidReason(e.target.value)}
+            />
+          </Field>
+          <div className="row-actions">
+            <button type="submit" className="btn ghost danger-text" disabled={action.busy || !voidReason.trim()}>
+              <Icon name="x" size={16} /> {t.voidInvoice}
+            </button>
+            <button type="button" className="btn ghost" onClick={() => setVoidReason(null)}>
+              {t.close}
+            </button>
+          </div>
+        </form>
+      )}
       <ErrorBox error={action.error} />
       {paySheet && (
         <Sheet

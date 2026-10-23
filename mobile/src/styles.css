@@ -3601,3 +3601,13 @@ kbd {
   font-size: 0.86rem;
   color: var(--muted);
 }
+
+/* Cancelling from the agenda: the reason is asked for in the row. */
+.appt-cancel-form {
+  margin-top: 6px;
+  flex-wrap: wrap;
+}
+.appt-cancel-form input {
+  flex: 1 1 160px;
+  min-width: 0;
+}

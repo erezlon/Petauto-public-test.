@@ -1481,28 +1481,31 @@ enum AppointmentStatus {
 }
 
 model Appointment {
-  id           String            @id @db.Uuid
-  clinicId     String            @db.Uuid
-  clinic       Clinic            @relation(fields: [clinicId], references: [id])
-  petId        String            @db.Uuid
-  pet          Pet               @relation(fields: [petId], references: [id], onDelete: Cascade)
-  ownerId      String            @db.Uuid
-  owner        User              @relation("AppointmentOwner", fields: [ownerId], references: [id])
-  vetId        String?           @db.Uuid
-  vet          User?             @relation("AppointmentVet", fields: [vetId], references: [id], onDelete: SetNull)
-  bookedById   String            @db.Uuid
-  bookedBy     User              @relation("AppointmentBooker", fields: [bookedById], references: [id])
-  startsAt     DateTime          @db.Timestamptz
-  endsAt       DateTime          @db.Timestamptz
-  reason       String?
-  status       AppointmentStatus @default(REQUESTED)
-  cancelReason String?
-  visitId      String?           @unique @db.Uuid
-  visit        Visit?            @relation(fields: [visitId], references: [id])
+  id            String            @id @db.Uuid
+  clinicId      String            @db.Uuid
+  clinic        Clinic            @relation(fields: [clinicId], references: [id])
+  petId         String            @db.Uuid
+  pet           Pet               @relation(fields: [petId], references: [id], onDelete: Cascade)
+  /// The pet's owner account; null for pets held by an organization.
+  ownerId       String?           @db.Uuid
+  owner         User?             @relation("AppointmentOwner", fields: [ownerId], references: [id])
+  vetId         String?           @db.Uuid
+  vet           User?             @relation("AppointmentVet", fields: [vetId], references: [id], onDelete: SetNull)
+  bookedById    String            @db.Uuid
+  bookedBy      User              @relation("AppointmentBooker", fields: [bookedById], references: [id])
+  /// Booked at the desk by clinic staff (else online by a custodian).
+  bookedByStaff Boolean           @default(false)
+  startsAt      DateTime          @db.Timestamptz
+  endsAt        DateTime          @db.Timestamptz
+  reason        String?
+  status        AppointmentStatus @default(REQUESTED)
+  cancelReason  String?
+  visitId       String?           @unique @db.Uuid
+  visit         Visit?            @relation(fields: [visitId], references: [id])
   /// The day-before reminder, sent once.
-  remindedAt   DateTime?         @db.Timestamptz
-  createdAt    DateTime          @default(now()) @db.Timestamptz
-  updatedAt    DateTime          @updatedAt @db.Timestamptz
+  remindedAt    DateTime?         @db.Timestamptz
+  createdAt     DateTime          @default(now()) @db.Timestamptz
+  updatedAt     DateTime          @updatedAt @db.Timestamptz
 
   @@index([clinicId, startsAt])
   @@index([ownerId, startsAt])
