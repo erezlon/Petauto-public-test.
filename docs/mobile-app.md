@@ -26,7 +26,7 @@ default that's the free test server at `https://petauto-demo-khpu.onrender.com`
   - the latest posts from the community.
 - **Medical file** (per pet):
   - shortcuts to the AI assistant and to care & weight;
-  - **Book a visit:** pick a clinic that already knows the pet (or search), a day in the next two weeks and a free slot from the clinic's opening hours; the clinic confirms, the next appointment shows on Home, and a reminder arrives the day before; "Add to calendar" gives an .ics file;
+  - **Book a visit:** pick a clinic that already knows the pet (or search), a day in the next two weeks and a free slot from the clinic's opening hours; the clinic confirms, the next appointment shows on Home, and a reminder arrives the day before; "Add to calendar" gives an .ics file (on Android, files such as this and the CSV exports open the system share sheet);
   - **Visits**, as a timeline: diagnosis, treatment, weight and vaccines.
   - **Vaccinations**, with due and overdue status, and a printable **vaccination certificate** (the rabies proof for a dog licence).
   - **Privacy & sharing:** turn emergency access on or off, give a clinic access or revoke it, and see who viewed the file.
