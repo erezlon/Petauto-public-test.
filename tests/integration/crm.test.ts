@@ -1,14 +1,17 @@
 import request from 'supertest';
 import { describe, expect, it } from 'vitest';
 import { newId } from '../../src/lib/ids.js';
+import { addDays, localPeriods } from '../../src/modules/crm/patient-stats.js';
 import { useHarness, registerUser, type TestUser } from '../helpers/harness.js';
 import { createVisit, giveConsent, grant, recordsWorld, type RecordsWorld } from '../helpers/records.js';
 
 const h = useHarness();
 
 const DAY = 86_400_000;
-const today = () => new Date().toISOString().slice(0, 10);
-const daysFromToday = (n: number) => new Date(Date.now() + n * DAY).toISOString().slice(0, 10);
+// "Today" in the clinic's time zone (the default, Asia/Jerusalem), as the service computes it.
+// A UTC date here fails between midnight in Israel and midnight UTC.
+const today = () => localPeriods('Asia/Jerusalem').today;
+const daysFromToday = (n: number) => addDays(today(), n);
 
 /** Owner shares the pet with clinic A; vet A and clinic admin A are its staff. */
 async function sharedWorld() {
