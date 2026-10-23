@@ -211,6 +211,8 @@ export interface MyClinic {
   clinicId: string;
   name: LocalizedText;
   roles: ('VET' | 'CLINIC_ADMIN')[];
+  /** IANA zone the clinic's days are counted in; absent on older servers. */
+  timeZone?: string;
 }
 export interface Patient {
   petId: string;

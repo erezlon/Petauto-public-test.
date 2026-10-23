@@ -939,6 +939,7 @@
   "apptOnlineBookingHint": "Requests arrive as notifications and wait for your confirmation.",
   "apptSlotMinutes": "Appointment length",
   "apptMinutes": "{n} min",
+  "apptMinutesFew": "{n} min",
   "apptNotPatient": "This pet is no longer shared with the clinic, so a visit cannot be recorded.",
   "emailLabel": "E-mail"
 }

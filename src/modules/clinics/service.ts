@@ -377,14 +377,18 @@ export function createClinicsService({ db }: Pick<Deps, 'db'>) {
     async myClinics(actor: Actor) {
       const rows = await db.clinicStaff.findMany({
         where: { userId: actor.id, clinic: { deletedAt: null } },
-        include: { clinic: { select: { name: true } } },
+        include: { clinic: { select: { name: true, timeZone: true } } },
         orderBy: { createdAt: 'asc' },
       });
-      const byClinic = new Map<string, { clinicId: string; name: LocalizedText; roles: ClinicRole[] }>();
+      const byClinic = new Map<
+        string,
+        { clinicId: string; name: LocalizedText; timeZone: string; roles: ClinicRole[] }
+      >();
       for (const r of rows) {
         const entry = byClinic.get(r.clinicId) ?? {
           clinicId: r.clinicId,
           name: r.clinic.name as LocalizedText,
+          timeZone: r.clinic.timeZone,
           roles: [],
         };
         entry.roles.push(r.role);

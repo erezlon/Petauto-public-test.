@@ -278,17 +278,31 @@ export function BookAppointment({
   const [tz, setTz] = useState<string | undefined>(undefined);
   const [booked, setBooked] = useState<Appointment | null>(null);
   const action = useAction();
-  // The clinic's zone, from the clinic itself or its first availability answer.
-  const clinicTz = clinic?.timeZone ?? tz;
-  // Days are counted at the clinic: once its zone is known, a day outside its window moves to its today.
+  // The clinic's zone: given with the clinic, else looked up once it is chosen (null when unknown),
+  // else learnt from its first availability answer. Days are counted at the clinic, not on the device.
+  const picked = useLoad(
+    () =>
+      !clinic
+        ? Promise.resolve(undefined)
+        : clinic.timeZone
+          ? Promise.resolve(clinic.timeZone)
+          : api
+              .clinic(clinic.id)
+              .then((c) => c.timeZone ?? null)
+              .catch(() => null),
+    [clinic?.id],
+  );
+  const clinicTz = clinic?.timeZone ?? picked.data ?? tz;
+  const tzResolved = !!clinic && !picked.loading && picked.data !== undefined;
+  // Days are counted at the clinic: a day outside its window is read as its today (and stored so).
+  const clinicToday = todayKey(clinicTz);
+  const day = date < clinicToday || date > shiftDay(clinicToday, DAYS_AHEAD) ? clinicToday : date;
   useEffect(() => {
-    if (!clinicTz) return;
-    const today = todayKey(clinicTz);
-    if (date < today || date > shiftDay(today, DAYS_AHEAD)) {
-      setDate(today);
+    if (day !== date) {
+      setDate(day);
       setSlot(null);
     }
-  }, [clinicTz]);
+  }, [day]);
 
   // Pets to choose from: my pets, or the clinic's patients.
   const patients = useLoad(() => (staffClinicId ? api.patients(staffClinicId) : Promise.resolve([])), [staffClinicId]);
@@ -441,10 +455,11 @@ export function BookAppointment({
         </>
       )}
 
-      {clinic && (
+      {clinic && !tzResolved && <Loading />}
+      {clinic && tzResolved && (
         <>
           <SectionTitle>{t.apptDate}</SectionTitle>
-          <DateStrip value={date} onChange={pickDate} timeZone={clinicTz} />
+          <DateStrip value={day} onChange={pickDate} timeZone={clinicTz} />
           <SectionTitle>{t.apptTime}</SectionTitle>
           {!staff && !onlineBooking && (
             <Notice tone="warn" icon="phone">
@@ -453,7 +468,7 @@ export function BookAppointment({
           )}
           <SlotGrid
             clinicId={clinic.id}
-            date={date}
+            date={day}
             value={slot}
             onChange={setSlot}
             onLoaded={(on, zone) => {
@@ -597,21 +612,24 @@ export function NextAppointmentCard({
 /** Clinic app: the day's appointments with the actions the desk needs. */
 export function TodayAgenda({
   clinicId,
+  timeZone,
   canRecord = true,
   onOpenPatient,
 }: {
   clinicId: string;
+  /** The clinic's zone: its "today" may differ from the device's. */
+  timeZone?: string;
   /** The user may record visits here (a vet); otherwise the button is not offered. */
   canRecord?: boolean;
   /** Opens the visit form for the appointment's patient (the saved visit completes the appointment). */
   onOpenPatient: (a: Appointment) => void;
 }) {
   const { t, locale, push } = useApp();
-  const [date, setDate] = useState(todayKey());
+  const today = todayKey(timeZone);
+  const [date, setDate] = useState(today);
   const list = useLoad(() => api.clinicAppointments(clinicId, { date }), [clinicId, date]);
   const action = useAction();
   const now = Date.now();
-  const today = todayKey();
   // The appointment being cancelled, with the reason typed so far (asked in the page: no window.prompt).
   const [cancelling, setCancelling] = useState<{ id: string; reason: string } | null>(null);
 

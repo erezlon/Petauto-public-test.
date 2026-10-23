@@ -153,6 +153,7 @@ export function ClinicDashboard({ clinics }: { clinics: MyClinic[] }) {
 
           <TodayAgenda
             clinicId={clinicId}
+            timeZone={clinics.find((c) => c.clinicId === clinicId)?.timeZone}
             canRecord={isVet}
             onOpenPatient={(a) => openRecordVisitForAppointment(app, clinicId, a, dash.reload)}
           />
