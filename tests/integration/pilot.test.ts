@@ -9,6 +9,7 @@ describe('pilot mode', () => {
     const cfg = await request(h.app).get('/v1/app-config').expect(200);
     expect(cfg.body).toEqual({
       pilot: true,
+      demo: false,
       features: { store: false, plans: false, ai: false },
       policies: { terms: '2026-10', privacy: '2026-10' },
       demoLogin: false,
