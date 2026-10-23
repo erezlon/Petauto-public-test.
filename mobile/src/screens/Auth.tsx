@@ -102,7 +102,21 @@ export function AuthScreen({ onLoggedIn }: { onLoggedIn: () => void }) {
   const { t, locale, setLocale } = useI18n();
   const { variant, config } = useApp();
   const demoAccounts = config?.demoLogin ? (config.demoAccounts ?? []) : [];
-  const [mode, setMode] = useState<'login' | 'register'>('login');
+  // A link from an e-mail: …/verify-email?token= or …/reset-password?token= (the web app).
+  const [link] = useState(() => {
+    const u = new URL(window.location.href);
+    const token = u.searchParams.get('token');
+    const kind = /\/reset-password\/?$/.test(u.pathname)
+      ? 'reset'
+      : /\/verify-email\/?$/.test(u.pathname)
+        ? 'verify'
+        : null;
+    return token && kind ? { kind, token } : null;
+  });
+  const [mode, setMode] = useState<'login' | 'register' | 'forgot' | 'reset'>(
+    link?.kind === 'reset' ? 'reset' : 'login',
+  );
+  const [notice, setNotice] = useState<string | null>(null);
   const [form, setForm] = useState({ email: '', password: '', firstName: '', lastName: '', phone: '' });
   const [accept, setAccept] = useState(false);
   const [server, setServer] = useState('');
@@ -115,6 +129,20 @@ export function AuthScreen({ onLoggedIn }: { onLoggedIn: () => void }) {
   useEffect(() => {
     void settings.server().then(setServer);
   }, []);
+  /** The link's job is done (or failed): the address goes back to the app's own. */
+  const clearLink = () => {
+    const u = new URL(window.location.href);
+    u.pathname = u.pathname.replace(/\/(reset-password|verify-email)\/?$/, '') || '/';
+    u.searchParams.delete('token');
+    window.history.replaceState(null, '', u.toString());
+  };
+  useEffect(() => {
+    if (link?.kind !== 'verify') return;
+    api
+      .verifyEmail(link.token)
+      .then(() => setNotice(t.emailVerifiedNotice), setError)
+      .finally(clearLink);
+  }, [link]);
 
   const set = (k: keyof typeof form) => (e: { target: { value: string } }) =>
     setForm((f) => ({ ...f, [k]: e.target.value }));
@@ -124,6 +152,20 @@ export function AuthScreen({ onLoggedIn }: { onLoggedIn: () => void }) {
     setBusy(true);
     setError(undefined);
     try {
+      if (mode === 'forgot') {
+        await api.forgotPassword(form.email.trim());
+        setNotice(t.resetLinkSent);
+        setMode('login');
+        return;
+      }
+      if (mode === 'reset' && link) {
+        await api.resetPassword(link.token, form.password);
+        clearLink();
+        setNotice(t.passwordResetDone);
+        setForm((f) => ({ ...f, password: '' }));
+        setMode('login');
+        return;
+      }
       if (mode === 'login') {
         await api.login(form.email.trim(), form.password);
       } else {
@@ -191,10 +233,26 @@ export function AuthScreen({ onLoggedIn }: { onLoggedIn: () => void }) {
       <div className="auth-body">
         {demoAccounts.length > 0 && <DemoLoginCard accounts={demoAccounts} variant={variant} onLoggedIn={onLoggedIn} />}
         <form className="card" onSubmit={submit}>
-          <h2>{mode === 'login' ? t.welcomeBack : t.createYourAccount}</h2>
-          <Notice tone="warn" icon="alert">
-            {t.testServerNotice}
-          </Notice>
+          <h2>
+            {mode === 'login'
+              ? t.welcomeBack
+              : mode === 'register'
+                ? t.createYourAccount
+                : mode === 'forgot'
+                  ? t.forgotPassword
+                  : t.chooseNewPassword}
+          </h2>
+          {(config?.demo ?? true) && (
+            <Notice tone="warn" icon="alert">
+              {t.testServerNotice}
+            </Notice>
+          )}
+          {notice && (
+            <Notice tone="info" icon="check">
+              {notice}
+            </Notice>
+          )}
+          {mode === 'forgot' && <p className="muted small">{t.forgotPasswordHint}</p>}
           {mode === 'register' && (
             <div className="row2">
               <Field label={t.firstName}>
@@ -205,28 +263,47 @@ export function AuthScreen({ onLoggedIn }: { onLoggedIn: () => void }) {
               </Field>
             </div>
           )}
-          <Field label={t.email}>
-            <input
-              required
-              type="email"
-              dir="ltr"
-              value={form.email}
-              onChange={set('email')}
-              autoComplete="email"
-              inputMode="email"
-            />
-          </Field>
-          <Field label={t.password} {...(mode === 'register' ? { hint: t.passwordHint } : {})}>
-            <input
-              required
-              type="password"
-              dir="ltr"
-              minLength={mode === 'register' ? 10 : 1}
-              value={form.password}
-              onChange={set('password')}
-              autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
-            />
-          </Field>
+          {mode !== 'reset' && (
+            <Field label={t.email}>
+              <input
+                required
+                type="email"
+                dir="ltr"
+                value={form.email}
+                onChange={set('email')}
+                autoComplete="email"
+                inputMode="email"
+              />
+            </Field>
+          )}
+          {mode !== 'forgot' && (
+            <Field
+              label={mode === 'reset' ? t.newPassword : t.password}
+              {...(mode !== 'login' ? { hint: t.passwordHint } : {})}
+            >
+              <input
+                required
+                type="password"
+                dir="ltr"
+                minLength={mode === 'login' ? 1 : 10}
+                value={form.password}
+                onChange={set('password')}
+                autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
+              />
+            </Field>
+          )}
+          {mode === 'login' && (
+            <button
+              type="button"
+              className="link small"
+              onClick={() => {
+                setMode('forgot');
+                setError(undefined);
+              }}
+            >
+              {t.forgotPassword}
+            </button>
+          )}
           {mode === 'register' && (
             <>
               <Field label={t.phone} hint={t.phoneIntlHint}>
@@ -249,18 +326,27 @@ export function AuthScreen({ onLoggedIn }: { onLoggedIn: () => void }) {
           )}
           <ErrorBox error={error} />
           <button className="primary" type="submit" disabled={busy}>
-            {busy ? t.loading : mode === 'login' ? t.login : t.register}
+            {busy
+              ? t.loading
+              : mode === 'login'
+                ? t.login
+                : mode === 'register'
+                  ? t.register
+                  : mode === 'forgot'
+                    ? t.sendResetLink
+                    : t.save}
           </button>
           {busy && <p className="muted small center">{t.wakingUp}</p>}
           <button
             type="button"
             className="link"
             onClick={() => {
+              if (mode === 'reset') clearLink();
               setMode(mode === 'login' ? 'register' : 'login');
               setError(undefined);
             }}
           >
-            {mode === 'login' ? t.noAccount : t.haveAccount}
+            {mode === 'login' ? t.noAccount : mode === 'register' ? t.haveAccount : t.backToLogin}
           </button>
         </form>
 

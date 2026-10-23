@@ -182,9 +182,11 @@ export function About() {
             </>
           )}
         </dl>
-        <Notice tone="warn" icon="alert">
-          {t.testServerNotice}
-        </Notice>
+        {(config?.demo ?? true) && (
+          <Notice tone="warn" icon="alert">
+            {t.testServerNotice}
+          </Notice>
+        )}
       </div>
       <h3>{t.attributions}</h3>
       <div className="card">

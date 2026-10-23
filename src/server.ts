@@ -8,7 +8,7 @@ const server = app.listen(deps.config.PORT, () =>
   deps.logger.info({ port: deps.config.PORT }, 'petauto api listening'),
 );
 const stopJobs =
-  deps.config.DEMO_MODE && deps.config.DEMO_JOBS_INTERVAL_MIN > 0
+  (deps.config.DEMO_MODE || deps.config.JOBS_IN_PROCESS) && deps.config.DEMO_JOBS_INTERVAL_MIN > 0
     ? startDemoJobs(deps, deps.config.DEMO_JOBS_INTERVAL_MIN)
     : () => {};
 

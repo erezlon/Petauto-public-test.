@@ -22,6 +22,7 @@ export function registerAppConfigRoutes(api: ApiRouter, deps: Deps, features: Fe
         policies: z
           .object({ terms: z.string(), privacy: z.string() })
           .meta({ description: 'Current versions; the app asks users on older ones to accept again' }),
+        demo: z.boolean().meta({ description: 'DEMO_MODE: fictional data, simulated payments, test server' }),
         demoLogin: z.boolean().meta({ description: 'One-tap demo logins are on (presentations only)' }),
         demoAccounts: z
           .array(z.object({ email: z.string(), role: z.enum(DEMO_ROLES), name: LocalizedTextSchema }))
@@ -32,6 +33,7 @@ export function registerAppConfigRoutes(api: ApiRouter, deps: Deps, features: Fe
       pilot: deps.config.PILOT_MODE,
       features: { ...features, ai: features.ai && !!deps.ai },
       policies: { terms: deps.config.TERMS_VERSION, privacy: deps.config.PRIVACY_POLICY_VERSION },
+      demo: deps.config.DEMO_MODE,
       demoLogin: deps.config.DEMO_MODE && deps.config.DEMO_LOGIN_ENABLED,
       demoAccounts: demoAccounts(deps.config),
     }),

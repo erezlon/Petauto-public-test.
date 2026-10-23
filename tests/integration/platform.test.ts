@@ -292,6 +292,7 @@ describe('app config', () => {
     expect(res.body).toEqual({
       pilot: false,
       features: { store: true, plans: true, ai: false },
+      demo: false,
       policies: { terms: '2026-10', privacy: '2026-10' },
       demoLogin: false,
       demoAccounts: [],

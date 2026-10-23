@@ -1,6 +1,8 @@
-# Free test deployment (docs/free-test-deploy.md): one container that applies
-# migrations, seeds fictional demo data once, and runs the API in DEMO_MODE.
-# Not for real data; production uses the main Dockerfile on AWS.
+# Hosted deployment (Render or any Docker host): one container that applies
+# migrations, seeds, and runs the API with the web app. DEMO_MODE=true (the
+# default here) is the free showcase with fictional data (docs/free-test-deploy.md);
+# DEMO_MODE=false with the secrets from docs/ship.md is a real deployment.
+# The AWS deployment uses the main Dockerfile.
 ARG NODE_IMAGE=mirror.gcr.io/library/node:22.22-bookworm-slim
 
 # The app's web build (served by the API at /app and /clinic, docs/mobile-app.md).
@@ -25,7 +27,7 @@ RUN --mount=type=secret,id=ca,required=false \
     npm ci
 COPY tsconfig.json tsconfig.build.json ./
 COPY src ./src
-COPY scripts/demo-start.mjs ./scripts/
+COPY scripts/start.mjs ./scripts/
 COPY data ./data
 RUN npm run build
 # The web app, served at /app and /clinic.
@@ -33,4 +35,4 @@ COPY --from=web /web/dist ./web
 ENV NODE_ENV=production DEMO_MODE=true WEB_DIR=web
 EXPOSE 3000
 USER node
-CMD ["node", "scripts/demo-start.mjs"]
+CMD ["node", "scripts/start.mjs"]

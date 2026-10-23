@@ -5,7 +5,8 @@ import { Share } from '@capacitor/share';
 import type { Locale, ServerLocale } from './i18n';
 import { matchLanguage } from './languages';
 
-export const DEFAULT_SERVER = 'https://petauto-demo-khpu.onrender.com';
+/** The server a fresh install talks to: VITE_API_URL at build time (your own deployment), else the public demo. */
+export const DEFAULT_SERVER = import.meta.env.VITE_API_URL || 'https://petauto-demo-khpu.onrender.com';
 
 // ---- API types (subset of openapi/openapi.json) ----
 export type Species = 'DOG' | 'CAT' | 'RABBIT' | 'BIRD' | 'REPTILE' | 'RODENT' | 'OTHER';
@@ -196,6 +197,8 @@ export interface AppConfig {
   features: { store: boolean; plans: boolean; ai: boolean };
   /** Current document versions; absent on older servers. */
   policies?: { terms: string; privacy: string };
+  /** DEMO_MODE server: fictional data and simulated payments; absent on older servers (treated as demo). */
+  demo?: boolean;
   /** Presentations only: one-tap logins as the seeded demo accounts; absent on older servers. */
   demoLogin?: boolean;
   demoAccounts?: DemoAccount[];
@@ -931,6 +934,10 @@ export const api = {
   updateMe: (patch: Partial<Pick<Me, 'firstName' | 'lastName' | 'phone' | 'locale' | 'country' | 'currency'>>) =>
     request<Me>('PATCH', '/v1/me', patch),
   verifyEmail: (token: string) => request<void>('POST', '/v1/auth/verify-email', { token }, false),
+  /** Always answers 202: whether the address has an account is not disclosed. */
+  forgotPassword: (email: string) => request<unknown>('POST', '/v1/auth/password/forgot', { email }, false),
+  resetPassword: (token: string, newPassword: string) =>
+    request<void>('POST', '/v1/auth/password/reset', { token, newPassword }, false),
   resendVerification: () => request<unknown>('POST', '/v1/auth/resend-verification'),
   requestExport: () => request<{ status: string }>('POST', '/v1/me/data-export'),
   dataRequests: () =>

@@ -1,0 +1,70 @@
+# Render Blueprint for a real (non-demo) deployment of PetAuto: the API with the
+# web app at /app and /clinic, on a paid instance that never sleeps. Read
+# docs/ship.md first: it explains every secret below and what to prepare
+# (a Neon or Render Postgres database, an S3-compatible bucket, a mailbox that
+# offers SMTP, Stripe keys, the RSA key pair for login tokens).
+# Keep the free demo (render.yaml) as a separate service for presentations.
+services:
+  - type: web
+    name: petauto
+    runtime: docker
+    plan: starter
+    region: frankfurt
+    dockerfilePath: ./Dockerfile.demo
+    healthCheckPath: /readyz
+    autoDeploy: false # deploy on purpose, from a tag you tested
+    envVars:
+      - key: DEMO_MODE
+        value: 'false'
+      - key: NODE_ENV
+        value: production
+      - key: TRUST_PROXY
+        value: '1'
+      - key: JOBS_IN_PROCESS # reminders, recalls, privacy requests… run inside the API
+        value: 'true'
+      - key: DATABASE_URL # Postgres connection string (sslmode=require)
+        sync: false
+      - key: PUBLIC_API_URL # https://api.your-domain, the address of this service
+        sync: false
+      - key: APP_BASE_URL # https://api.your-domain/app — where e-mail links open the app
+        sync: false
+      - key: CORS_ORIGINS # https://api.your-domain (plus any other origin that serves the app)
+        sync: false
+      - key: SEED_ADMIN_EMAIL # the first PetAuto admin; created on the first start
+        sync: false
+      - key: SEED_ADMIN_PASSWORD # 10+ characters; change it in the app afterwards
+        sync: false
+      - key: JWT_PRIVATE_KEY # PKCS#8 PEM (docs/ship.md: openssl genpkey …)
+        sync: false
+      - key: JWT_PUBLIC_KEY # SPKI PEM
+        sync: false
+      - key: LOCAL_KMS_MASTER_KEY # openssl rand -base64 32; encrypts medical records — back it up, never rotate casually
+        sync: false
+      - key: S3_BUCKET
+        sync: false
+      - key: S3_REGION # 'auto' for Cloudflare R2
+        sync: false
+      - key: S3_ENDPOINT # https://<account>.r2.cloudflarestorage.com (R2) or your provider's S3 endpoint
+        sync: false
+      - key: S3_FORCE_PATH_STYLE
+        value: 'true'
+      - key: AWS_ACCESS_KEY_ID # the bucket's access key
+        sync: false
+      - key: AWS_SECRET_ACCESS_KEY
+        sync: false
+      - key: MAIL_PROVIDER
+        value: smtp
+      - key: SMTP_URL # smtps://user:password@smtp.your-provider.com:465
+        sync: false
+      - key: MAIL_FROM # PetAuto <no-reply@your-domain>
+        sync: false
+      - key: PAYMENTS_PROVIDER
+        value: stripe
+      - key: STRIPE_SECRET_KEY # sk_test_… until payments are reviewed (ALLOW_LIVE_PAYMENTS)
+        sync: false
+      - key: STRIPE_WEBHOOK_SECRET
+        sync: false
+      - key: ANTHROPIC_API_KEY # optional: the AI assistant and vet triage
+        sync: false
+      - key: AUTH_RATE_LIMIT_MAX
+        value: '20'
