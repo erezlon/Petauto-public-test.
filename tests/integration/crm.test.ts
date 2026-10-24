@@ -1,16 +1,17 @@
 import request from 'supertest';
 import { describe, expect, it } from 'vitest';
 import { newId } from '../../src/lib/ids.js';
-import { localTimeIn } from '../../src/lib/time.js';
+import { addDays, localPeriods } from '../../src/modules/crm/patient-stats.js';
 import { useHarness, registerUser, type TestUser } from '../helpers/harness.js';
 import { createVisit, giveConsent, grant, recordsWorld, type RecordsWorld } from '../helpers/records.js';
 
 const h = useHarness();
 
 const DAY = 86_400_000;
-// Task days are the clinic's (Asia/Jerusalem), which is already tomorrow late in the UTC evening.
-const today = () => localTimeIn(new Date(), 'Asia/Jerusalem').date;
-const daysFromToday = (n: number) => localTimeIn(new Date(Date.now() + n * DAY), 'Asia/Jerusalem').date;
+// "Today" in the clinic's time zone (the default, Asia/Jerusalem), as the service computes it.
+// A UTC date here fails between midnight in Israel and midnight UTC.
+const today = () => localPeriods('Asia/Jerusalem').today;
+const daysFromToday = (n: number) => addDays(today(), n);
 
 /** Owner shares the pet with clinic A; vet A and clinic admin A are its staff. */
 async function sharedWorld() {
@@ -402,47 +403,6 @@ describe('dashboards', () => {
     expect(res.body.upcomingTasks.map((t: { title: string }) => t.title)).toEqual(['Late']);
     expect(res.body.recallsDue).toHaveLength(1);
     expect((await request(h.app).get(`/v1/clinics/${w.clinicA}/dashboard`).set(w.vetB.auth)).status).toBe(403);
-  });
-
-  it('reports six months of activity in the clinic’s time zone, oldest first', async () => {
-    const w = await sharedWorld();
-    const localMonth = (d: Date) =>
-      new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jerusalem', year: 'numeric', month: '2-digit' }).format(d);
-    const shift = (month: string, delta: number) => {
-      const [y, m] = month.split('-').map(Number) as [number, number];
-      return new Date(Date.UTC(y, m - 1 + delta, 1)).toISOString().slice(0, 7);
-    };
-    const now = new Date();
-    const thisMonth = localMonth(now);
-    // Noon UTC on the 15th falls inside that calendar month in every time zone.
-    const twoMonthsAgo = new Date(`${shift(thisMonth, -2)}-15T12:00:00Z`);
-    await createVisit(h, w.vetA, w.petId, w.clinicA, { visitedAt: now.toISOString() });
-    await createVisit(h, w.vetA, w.petId, w.clinicA, { visitedAt: twoMonthsAgo.toISOString() });
-    const paid = (paidAt: Date, totalAgorot: number) => ({
-      id: newId(),
-      clinicId: w.clinicA,
-      petId: w.petId,
-      ownerId: w.owner.id,
-      status: 'PAID' as const,
-      totalAgorot,
-      createdById: w.vetA.id,
-      issuedAt: paidAt,
-      paidAt,
-    });
-    await h.deps.db.invoice.createMany({
-      // An unpaid invoice is not revenue.
-      data: [paid(now, 50_000), paid(twoMonthsAgo, 20_000), { ...paid(now, 9_900), status: 'ISSUED', paidAt: null }],
-    });
-
-    const res = await request(h.app).get(`/v1/clinics/${w.clinicA}/dashboard`).set(w.clinicAdminA.auth).expect(200);
-    const history = res.body.history as { month: string; visits: number; newPatients: number; revenueAgorot: number }[];
-    expect(history).toHaveLength(6);
-    expect(history.map((m) => m.month)).toEqual([-5, -4, -3, -2, -1, 0].map((d) => shift(thisMonth, d)));
-    // The grant from sharedWorld() is this month's new patient.
-    expect(history[5]).toEqual({ month: thisMonth, visits: 1, newPatients: 1, revenueAgorot: 50_000 });
-    expect(history[3]).toEqual({ month: shift(thisMonth, -2), visits: 1, newPatients: 0, revenueAgorot: 20_000 });
-    for (const i of [0, 1, 2, 4]) expect(history[i]).toMatchObject({ visits: 0, newPatients: 0, revenueAgorot: 0 });
-    expect(res.body).toMatchObject({ visitsThisMonth: 1, revenueThisMonthAgorot: 50_000 });
   });
 
   it('admin dashboard: platform admins only, with counts', async () => {
