@@ -1,7 +1,7 @@
 {
   "name": "petauto-clinic-desktop",
   "productName": "PetAuto Clinic",
-  "version": "0.9.0",
+  "version": "1.0.0",
   "description": "PetAuto Clinic desktop app: wraps the clinic web app in an Electron window.",
   "private": true,
   "license": "UNLICENSED",

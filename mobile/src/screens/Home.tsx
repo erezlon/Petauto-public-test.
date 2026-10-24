@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { api, type Membership } from '../api';
 import { useApp } from '../ctx';
 import { pick } from '../i18n';
@@ -16,6 +16,7 @@ import {
   useLoad,
 } from '../ui';
 import { fmt } from '../i18nExtra';
+import { MemberQr, MemberQrSheet } from '../qr';
 import { remindersChanged } from '../reminders';
 import { Assistant } from './Assistant';
 import { Care } from './Care';
@@ -23,8 +24,10 @@ import { ChatList, openCommunity } from './Community';
 import { Trainers } from './Trainers';
 import { Clinics, Emergency } from './Clinics';
 import { dueVaccines, VaccinesPanel } from './Medical';
-import { AddPet, Notifications, Plans, Sponsor } from './More';
+import { AddPet, Notifications, PetForm, Plans, Profile, Sponsor } from './More';
+import { MyInvoices } from './Billing';
 import { Store } from './Store';
+import { MyAppointments, NextAppointmentCard, useNextAppointment } from './Appointments';
 
 /** Time-of-day greeting, in the user's language. */
 function greeting(t: { goodMorning: string; goodAfternoon: string; goodEvening: string }) {
@@ -53,6 +56,45 @@ export function Home() {
     );
   }, [pets.map((p) => p.id).join()]);
   const posts = useLoad(() => api.feed().then((r) => r.items.slice(0, 2)));
+  const nextAppt = useNextAppointment();
+  const invoices = useLoad(() => api.myInvoices().catch(() => []), []);
+  // What the owner should look at, with a tap to the right place.
+  const attention: { key: string; text: string; onClick: () => void }[] = [
+    ...(me && !me.emailVerified
+      ? [
+          {
+            key: 'email',
+            text: t.attentionVerifyEmail,
+            onClick: () => push({ title: t.profile, render: () => <Profile /> }),
+          },
+        ]
+      : []),
+    ...(nextAppt.data?.status === 'REQUESTED'
+      ? [
+          {
+            key: 'appt',
+            text: t.attentionRequested,
+            onClick: () => push({ title: t.apptMine, render: () => <MyAppointments /> }),
+          },
+        ]
+      : []),
+    ...((invoices.data ?? []).filter((i) => i.status === 'ISSUED').length
+      ? [
+          {
+            key: 'pay',
+            text: fmt(t.attentionUnpaid, { n: (invoices.data ?? []).filter((i) => i.status === 'ISSUED').length }),
+            onClick: () => push({ title: t.myInvoices, render: () => <MyInvoices /> }),
+          },
+        ]
+      : []),
+    ...pets
+      .filter((p) => !p.microchipNumber)
+      .map((p) => ({
+        key: `chip-${p.id}`,
+        text: fmt(t.attentionMicrochip, { pet: p.name }),
+        onClick: () => push({ title: p.name, render: () => <PetForm pet={p} /> }),
+      })),
+  ];
   const careDone = useAction();
   const markCareDone = (petId: string, id: string) =>
     void careDone
@@ -62,6 +104,8 @@ export function Home() {
         remindersChanged();
       });
 
+  // The member card flips to a large QR code the clinic can scan or type in.
+  const [showQr, setShowQr] = useState(false);
   const photo = useAction();
   const uploadPhoto = (blob: Blob) =>
     pet &&
@@ -169,7 +213,13 @@ export function Home() {
 
       <div className="home-body">
         {pet && (
-          <div className="member-card">
+          <div
+            className="member-card"
+            onClick={(e) => {
+              // The photo picker and the plan button on the card keep their own job.
+              if (!(e.target as HTMLElement).closest('button, label, a, input')) setShowQr(true);
+            }}
+          >
             <div className="member-card-top">
               <span className="member-brand">
                 <LogoMark size={22} tile={false} /> PetAuto
@@ -205,6 +255,7 @@ export function Home() {
                   <strong dir="ltr">{pet.microchipNumber}</strong>
                 </div>
               )}
+              <MemberQr petId={pet.id} onClick={() => setShowQr(true)} />
             </div>
             {on.plans && (
               <div className="member-plan">
@@ -225,6 +276,20 @@ export function Home() {
                 )}
               </div>
             )}
+          </div>
+        )}
+        {pet && showQr && <MemberQrSheet pet={pet} onClose={() => setShowQr(false)} />}
+        {attention.length > 0 && (
+          <div className="card attention">
+            <p className="attention-title">
+              <Icon name="alert" size={16} /> {t.attentionTitle}
+            </p>
+            {attention.map((a) => (
+              <button key={a.key} className="attention-row" onClick={a.onClick}>
+                <span dir="auto">{a.text}</span>
+                <Icon name="chevron" size={16} />
+              </button>
+            ))}
           </div>
         )}
         {pet && !pet.photoUrl && (
@@ -281,6 +346,7 @@ export function Home() {
 
         <SectionTitle>{t.reminders}</SectionTitle>
         <div className="card list-card">
+          <NextAppointmentCard compact appointment={nextAppt.data} />
           {reminders.data?.map((r) => (
             <div key={`${r.pet.id}-${r.name}`} className="reminder">
               <span className={`reminder-dot ${r.state}`} />
@@ -330,9 +396,11 @@ export function Home() {
               </span>
             </button>
           )}
-          {reminders.data?.length === 0 && !care.data?.length && !unread.messages && !unread.notifications && (
-            <p className="muted center pad">{t.noReminders}</p>
-          )}
+          {reminders.data?.length === 0 &&
+            !care.data?.length &&
+            !nextAppt.data &&
+            !unread.messages &&
+            !unread.notifications && <p className="muted center pad">{t.noReminders}</p>}
         </div>
 
         {!!posts.data?.length && (

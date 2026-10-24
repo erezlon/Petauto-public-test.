@@ -2,7 +2,7 @@ import type { z } from 'zod';
 import type { Deps } from '../../deps.js';
 import type { Prisma } from '../../generated/prisma/client.js';
 import type { ClinicRole } from '../../generated/prisma/enums.js';
-import { badRequest, conflict, forbidden, notFound } from '../../lib/errors.js';
+import { AppError, badRequest, conflict, forbidden, notFound } from '../../lib/errors.js';
 import type { LocalizedText } from '../../lib/i18n/index.js';
 import { newId } from '../../lib/ids.js';
 import type { RequestCtx } from '../../lib/request-ctx.js';
@@ -11,6 +11,7 @@ import { writeAudit, type AuditActorRole } from '../audit/writer.js';
 import { notify } from '../notifications/service.js';
 import { custodianUserIds } from '../pets/custody.js';
 import { activeGrantWhere } from '../records/access.js';
+import { monthHistory } from './history.js';
 import { VACCINES, type VaccineCode } from '../records/vaccines.js';
 import { addDays, dateOnly, latestVaccinations, localPeriods, toDateColumn } from './patient-stats.js';
 import type { CreateNoteBody, CreateTaskBody, TasksQuery, UpdateTaskBody } from './schemas.js';
@@ -416,6 +417,29 @@ export function createCrmService(deps: Pick<Deps, 'db' | 'cipher' | 'storage' | 
       };
     },
 
+    /** Sends the recall for every due row not reminded in the last 14 days; the rest are counted as skipped. */
+    async sendAllRecalls(ctx: RequestCtx, clinicId: string, days: number) {
+      await requireStaff(ctx, clinicId);
+      const since = Date.now() - RECALL_COOLDOWN_DAYS * 86_400_000;
+      let sent = 0;
+      let skipped = 0;
+      for (const r of await recallRows(clinicId, days)) {
+        if (r.lastRecallAt && new Date(r.lastRecallAt).getTime() >= since) {
+          skipped += 1;
+          continue;
+        }
+        try {
+          await this.sendRecall(ctx, clinicId, r.pet.id, r.vaccineCode as VaccineCode);
+          sent += 1;
+        } catch (err) {
+          // A recall that went out meanwhile (another desk) is a skip, not a failure.
+          if (err instanceof AppError && err.status === 409) skipped += 1;
+          else throw err;
+        }
+      }
+      return { sent, skipped };
+    },
+
     async dashboard(ctx: RequestCtx, clinicId: string) {
       const { clinic } = await requireStaff(ctx, clinicId);
       const now = new Date();
@@ -432,6 +456,7 @@ export function createCrmService(deps: Pick<Deps, 'db' | 'cipher' | 'storage' | 
         paid,
         recent,
         upcoming,
+        history,
       ] = await Promise.all([
         db.visit.count({ where: finalAt(p.todayStart, p.tomorrowStart) }),
         db.visit.count({ where: finalAt(p.monthStart, p.nextMonthStart) }),
@@ -462,6 +487,7 @@ export function createCrmService(deps: Pick<Deps, 'db' | 'cipher' | 'storage' | 
           take: 5,
         }),
         openTasks(clinicId, 5),
+        monthHistory(db, clinicId, clinic.timeZone, now),
       ]);
       const recentVisits = await Promise.all(
         recent.map(async (v) => ({
@@ -487,6 +513,7 @@ export function createCrmService(deps: Pick<Deps, 'db' | 'cipher' | 'storage' | 
         recentVisits,
         upcomingTasks: upcoming,
         recallsDue: recallsDue.slice(0, 5),
+        history,
       };
     },
 

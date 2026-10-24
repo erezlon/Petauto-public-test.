@@ -11,11 +11,13 @@ import {
   type WeeklyHours,
 } from '../api';
 import { useApp } from '../ctx';
-import { languageInfo, pick } from '../i18n';
+import { intlLocale, languageInfo, pick } from '../i18n';
 import { Icon } from '../icons';
 import { fmt } from '../i18nExtra';
 import { CitySearch, countryName, myLocation, type Place } from './Clinics';
 import { CountryCurrency } from './Country';
+import { Help } from './Help';
+import { startClinic } from './Dashboard';
 import { LanguagePicker, TranslationNote } from './Language';
 import { VetApply } from './More';
 import { AdminDashboard } from './Dashboard';
@@ -448,7 +450,9 @@ function Reports() {
 
 /** More, for the clinic app: who you are, language, log out. */
 export function ClinicMore() {
-  const { t, me, logout, locale, push } = useApp();
+  const { t, me, logout, locale, push, clinics, setTab } = useApp();
+  const manages = me?.platformRole === 'PLATFORM_ADMIN' || clinics.some((c) => c.roles.includes('CLINIC_ADMIN'));
+  const clinicId = startClinic(clinics);
   const [server, setServer] = useState('');
   useEffect(() => {
     void settings.server().then(setServer);
@@ -473,6 +477,24 @@ export function ClinicMore() {
           )}
         </div>
       )}
+      {manages && clinicId && (
+        <>
+          <SectionTitle>{t.sectionClinicSettings}</SectionTitle>
+          <div className="card list-card menu">
+            <Row
+              icon="hospital"
+              title={t.clinicDetails}
+              subtitle={t.clinicHours}
+              onClick={() =>
+                push({ title: t.clinicDetails, render: () => <ClinicManage clinicId={clinicId} initial="details" /> })
+              }
+            />
+            <Row icon="users" title={t.tabStaff} onClick={() => setTab('team')} />
+            <Row icon="receipt" title={t.priceList} subtitle={t.billingSettings} onClick={() => setTab('billing')} />
+          </div>
+        </>
+      )}
+      <SectionTitle>{t.sectionAccount}</SectionTitle>
       <div className="card list-card menu">
         <Row
           icon="globe"
@@ -480,8 +502,6 @@ export function ClinicMore() {
           subtitle={languageInfo(locale)?.[1]}
           onClick={() => push({ title: t.language, render: () => <LanguagePicker /> })}
         />
-      </div>
-      <div className="card list-card menu">
         <Row
           icon="globe"
           title={t.countryAndCurrency}
@@ -489,8 +509,13 @@ export function ClinicMore() {
           onClick={() => push({ title: t.countryAndCurrency, render: () => <CountryCurrency /> })}
         />
       </div>
-      <SectionTitle>{t.legalAndPrivacy}</SectionTitle>
+      <SectionTitle>{t.sectionHelpLegal}</SectionTitle>
       <div className="card list-card menu">
+        <Row
+          icon="info"
+          title={t.helpTitle}
+          onClick={() => push({ title: t.helpTitle, render: () => <Help clinic /> })}
+        />
         <LegalRows only={['clinic', 'ai', 'privacy', 'terms']} />
         <Row icon="server" title={t.about} onClick={() => push({ title: t.about, render: () => <About /> })} />
       </div>
@@ -509,9 +534,9 @@ export function ClinicMore() {
 type ManageSection = 'team' | 'details' | 'hours';
 
 /** One clinic, for its admins and PetAuto admins: team, details, weekly hours. */
-export function ClinicManage({ clinicId }: { clinicId: string }) {
+export function ClinicManage({ clinicId, initial = 'team' }: { clinicId: string; initial?: ManageSection }) {
   const { t } = useApp();
-  const [section, setSection] = useState<ManageSection>('team');
+  const [section, setSection] = useState<ManageSection>(initial);
   const clinic = useLoad(() => api.clinic(clinicId), [clinicId]);
   return (
     <>
@@ -534,7 +559,8 @@ export function ClinicManage({ clinicId }: { clinicId: string }) {
 }
 
 function ClinicDetailsForm({ clinic: c, onSaved }: { clinic: ClinicFull; onSaved: (c: ClinicFull) => void }) {
-  const { t, me } = useApp();
+  const { t, me, locale } = useApp();
+  const plural = new Intl.PluralRules(intlLocale(locale));
   const isAdmin = me?.platformRole === 'PLATFORM_ADMIN';
   const [f, setF] = useState({
     nameHe: c.name.he,
@@ -548,6 +574,8 @@ function ClinicDetailsForm({ clinic: c, onSaved }: { clinic: ClinicFull; onSaved
     website: c.website ?? '',
     is24h: c.is24h,
     active: c.status === 'ACTIVE',
+    onlineBooking: c.onlineBooking ?? true,
+    slotMinutes: c.slotMinutes ?? 20,
   });
   const [saved, setSaved] = useState(false);
   const action = useAction();
@@ -571,6 +599,8 @@ function ClinicDetailsForm({ clinic: c, onSaved }: { clinic: ClinicFull; onSaved
         email: f.email.trim() || null,
         website: f.website.trim() || null,
         is24h: f.is24h,
+        // Only servers that know online booking (the clinic then carries the fields) accept them.
+        ...(c.onlineBooking !== undefined ? { onlineBooking: f.onlineBooking, slotMinutes: f.slotMinutes } : {}),
         // Only PetAuto admins may list or unlist a clinic.
         ...(isAdmin ? { status: f.active ? ('ACTIVE' as const) : ('INACTIVE' as const) } : {}),
       }),
@@ -614,6 +644,38 @@ function ClinicDetailsForm({ clinic: c, onSaved }: { clinic: ClinicFull; onSaved
         <input type="checkbox" checked={f.is24h} onChange={(e) => setF({ ...f, is24h: e.target.checked })} />
         <span>{t.clinic24h}</span>
       </label>
+      <div className="card toggle-card">
+        <div>
+          <strong>{t.apptOnlineBooking}</strong>
+          <p className="muted small">{t.apptOnlineBookingHint}</p>
+        </div>
+        <label className="switch">
+          <input
+            type="checkbox"
+            checked={f.onlineBooking}
+            onChange={(e) => {
+              setSaved(false);
+              setF({ ...f, onlineBooking: e.target.checked });
+            }}
+          />
+          <span />
+        </label>
+      </div>
+      <Field label={t.apptSlotMinutes}>
+        <select
+          value={f.slotMinutes}
+          onChange={(e) => {
+            setSaved(false);
+            setF({ ...f, slotMinutes: Number(e.target.value) });
+          }}
+        >
+          {[10, 15, 20, 30, 45, 60].map((n) => (
+            <option key={n} value={n}>
+              {fmt(plural.select(n) === 'few' ? t.apptMinutesFew : t.apptMinutes, { n })}
+            </option>
+          ))}
+        </select>
+      </Field>
       {isAdmin && (
         <div className="card toggle-card">
           <div>

@@ -66,6 +66,8 @@ export const ClinicSchema = z
     countryCode: z.string().meta({ description: 'ISO 3166-1 alpha-2' }),
     timeZone: z.string().meta({ description: 'IANA time zone the opening hours are in' }),
     openNow: z.boolean().meta({ description: 'At response time, Israel local time, including holiday hours' }),
+    onlineBooking: z.boolean().meta({ description: 'Owners may book appointments in the app' }),
+    slotMinutes: z.number().int().meta({ description: 'Length of an appointment slot' }),
     hours: z.array(WeeklyHoursSchema),
     specialHours: z.array(SpecialHoursSchema).meta({ description: 'Today and later' }),
     services: z.array(ClinicServiceSchema),
@@ -171,7 +173,12 @@ export const CreateClinicBody = z
   .meta({ id: 'CreateClinicRequest' });
 
 export const UpdateClinicBody = z
-  .object({ ...ClinicFields, status: z.enum(['ACTIVE', 'INACTIVE']) })
+  .object({
+    ...ClinicFields,
+    status: z.enum(['ACTIVE', 'INACTIVE']),
+    onlineBooking: z.boolean(),
+    slotMinutes: z.number().int().min(10).max(60),
+  })
   .partial()
   .strict()
   .refine((b) => Object.keys(b).length > 0, 'At least one field is required')

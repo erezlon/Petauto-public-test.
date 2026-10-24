@@ -9,6 +9,7 @@ import { createDb } from './lib/db.js';
 import { createLogger } from './lib/logger.js';
 import { createLogMailer } from './lib/mail/mailer.js';
 import { createSesMailer } from './lib/mail/ses.js';
+import { createSmtpMailer } from './lib/mail/smtp.js';
 import { createFakePaymentsProvider } from './lib/payments/fake.js';
 import { createStripePaymentsProvider } from './lib/payments/stripe.js';
 import { createRedisRateLimitStore } from './lib/rate-limit.js';
@@ -97,7 +98,9 @@ export async function createDeps(config: Config = loadConfig()): Promise<Deps> {
             from: config.MAIL_FROM,
             configurationSet: config.SES_CONFIGURATION_SET,
           })
-        : createLogMailer(logger, config.NODE_ENV !== 'production' || config.DEMO_MODE),
+        : config.MAIL_PROVIDER === 'smtp'
+          ? createSmtpMailer({ url: config.SMTP_URL!, from: config.MAIL_FROM })
+          : createLogMailer(logger, config.NODE_ENV !== 'production' || config.DEMO_MODE),
     passwords: createPasswordHasher(config.PASSWORD_HASH_PROFILE),
     jwt: await createJwtService({
       ...keys,

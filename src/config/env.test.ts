@@ -30,12 +30,21 @@ describe('loadConfig', () => {
       /LOCAL_KMS_MASTER_KEY/,
     );
     expect(() => loadConfig({ DATABASE_URL: 'postgresql://x/y', NODE_ENV: 'test' })).not.toThrow();
-    expect(() => loadConfig({ ...base, NODE_ENV: 'production', JWT_PRIVATE_KEY: 'k', JWT_PUBLIC_KEY: 'k' })).toThrow(
-      /KMS_MODE=aws/,
-    );
-    expect(() => loadConfig({ ...base, NODE_ENV: 'production', JWT_PRIVATE_KEY: 'k', JWT_PUBLIC_KEY: 'k' })).toThrow(
-      /MAIL_PROVIDER=ses/,
-    );
+    const prod = { ...base, NODE_ENV: 'production', JWT_PRIVATE_KEY: 'k', JWT_PUBLIC_KEY: 'k' };
+    expect(() => loadConfig({ ...prod, LOCAL_KMS_MASTER_KEY: undefined })).toThrow(/KMS_MODE=aws/);
+    expect(() => loadConfig(prod)).toThrow(/MAIL_PROVIDER=ses or smtp/);
+    expect(() => loadConfig({ ...prod, MAIL_PROVIDER: 'smtp' })).toThrow(/SMTP_URL/);
+    // Hosted production (docs/ship.md): SMTP mail, Stripe, the record key in an environment secret.
+    expect(() =>
+      loadConfig({
+        ...prod,
+        MAIL_PROVIDER: 'smtp',
+        SMTP_URL: 'smtps://u:p@smtp.example.com:465',
+        PAYMENTS_PROVIDER: 'stripe',
+        STRIPE_SECRET_KEY: 'sk_test_abc',
+        STRIPE_WEBHOOK_SECRET: 'whsec_x',
+      }),
+    ).not.toThrow();
   });
 
   it('allows only Stripe test keys unless live payments are explicitly enabled', () => {

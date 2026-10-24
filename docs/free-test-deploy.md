@@ -70,12 +70,14 @@ endpoint, with **Try it out** buttons.
 
 Demo accounts (password: your `SEED_ADMIN_PASSWORD`):
 
-| E-mail                     | Role           | Data                                                           |
-| -------------------------- | -------------- | -------------------------------------------------------------- |
-| `admin@petauto.local`      | Platform admin | Verifies clinics and organizations                             |
-| `noa.levi@example.co.il`   | Pet owner      | Two pets (שוקו the dog, מיצי the cat), one encrypted vet visit |
-| `yael.barak@example.co.il` | Vet            | Works at a demo clinic                                         |
-| `shelter@example.co.il`    | Shelter admin  | A verified organization with pets listed for sponsorship       |
+| E-mail                         | Role           | Data                                                           |
+| ------------------------------ | -------------- | -------------------------------------------------------------- |
+| `admin@petauto.local`          | Platform admin | Verifies clinics and organizations                             |
+| `noa.levi@example.co.il`       | Pet owner      | Two pets (שוקו the dog, מיצי the cat), one encrypted vet visit |
+| `avi.cohen@example.co.il`      | Pet owner      | לוקי the dog, one paid and one open invoice at the demo clinic |
+| `yael.barak@example.co.il`     | Vet            | Works at the demo clinic (Rehavia): patients, visits, tasks    |
+| `clinic.manager@example.co.il` | Clinic admin   | Runs the demo clinic: dashboard, billing settings, team        |
+| `shelter@example.co.il`        | Shelter admin  | A verified organization with pets listed for sponsorship       |
 
 16 fictional clinics in Jerusalem, Tel Aviv-Yafo and Haifa are loaded too.
 
@@ -129,6 +131,17 @@ Anthropic API key. In Render → Environment, add `ANTHROPIC_API_KEY=sk-ant-…`
 and `AI_DAILY_MESSAGES_PER_USER` (default 60). Each insight or answer is a paid
 API call, so set a spending limit in the Anthropic console. Without the key the
 app shows "not switched on for this server yet".
+
+**One-tap demo logins (presentations).** The welcome screen can show a "Try the
+demo as…" card with one chip per demo account, so a presenter logs in without
+typing a password (`POST /v1/auth/demo-login`). Off by default; anyone who knows
+the address can use it once it is on, so switch it on for the presentation and
+off afterwards.
+
+| Variable             | Default               | Meaning                                                                                                                                 |
+| -------------------- | --------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `DEMO_LOGIN_ENABLED` | `false`               | `true` lists the demo accounts in `GET /v1/app-config` and accepts them on `/v1/auth/demo-login`. Only valid together with `DEMO_MODE`. |
+| `SEED_ADMIN_EMAIL`   | `admin@petauto.local` | The seeded platform admin; also the "PetAuto admin" demo chip.                                                                          |
 
 **Keep it awake.** `.github/workflows/keep-awake.yml` calls `/healthz` every
 10 minutes, so the server rarely sleeps (Render's 750 free hours a month cover

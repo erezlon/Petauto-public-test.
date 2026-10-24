@@ -61,38 +61,41 @@ model User {
   createdAt     DateTime      @default(now()) @db.Timestamptz
   updatedAt     DateTime      @updatedAt @db.Timestamptz
 
-  refreshTokens   RefreshToken[]
-  emailTokens     EmailToken[]
-  consents        Consent[]
-  vetProfile      VetProfile?
-  pets            Pet[]
-  dataRequests    DataRequest[]
-  clinicRoles     ClinicStaff[]
-  grantsGiven     PetAccessGrant[]    @relation("GrantedBy")
-  visitsAuthored  Visit[]             @relation("VisitAuthor")
-  notifications   Notification[]
-  lostReports     LostPetReport[]
-  finderClaims    FinderClaim[]
-  payoutAccount   PayoutAccount?
-  disputesOpened  RewardDispute[]     @relation("DisputeOpener")
-  orgRoles        OrganizationStaff[]
-  membershipsPaid Membership[]
-  sponsorships    Sponsorship[]
-  posts           Post[]              @relation("PostAuthor")
-  comments        Comment[]           @relation("CommentAuthor")
-  chatsAsA        Conversation[]      @relation("ConversationUserA")
-  chatsAsB        Conversation[]      @relation("ConversationUserB")
-  messagesSent    Message[]           @relation("MessageSender")
-  groupsJoined    ChatGroupMember[]
-  groupMessages   ChatGroupMessage[]
-  storeOrders     StoreOrder[]
-  aiChats         AiConversation[]
-  invoicesBilled  Invoice[]           @relation("InvoiceOwner")
-  invoicesCreated Invoice[]           @relation("InvoiceAuthor")
-  clinicNotes     ClinicNote[]        @relation("NoteAuthor")
-  tasksAssigned   ClinicTask[]        @relation("TaskAssignee")
-  tasksCreated    ClinicTask[]        @relation("TaskAuthor")
-  triageNotes     TriageNote[]        @relation("TriageVet")
+  refreshTokens      RefreshToken[]
+  emailTokens        EmailToken[]
+  consents           Consent[]
+  vetProfile         VetProfile?
+  pets               Pet[]
+  dataRequests       DataRequest[]
+  clinicRoles        ClinicStaff[]
+  grantsGiven        PetAccessGrant[]    @relation("GrantedBy")
+  visitsAuthored     Visit[]             @relation("VisitAuthor")
+  notifications      Notification[]
+  lostReports        LostPetReport[]
+  finderClaims       FinderClaim[]
+  payoutAccount      PayoutAccount?
+  disputesOpened     RewardDispute[]     @relation("DisputeOpener")
+  orgRoles           OrganizationStaff[]
+  membershipsPaid    Membership[]
+  sponsorships       Sponsorship[]
+  posts              Post[]              @relation("PostAuthor")
+  comments           Comment[]           @relation("CommentAuthor")
+  chatsAsA           Conversation[]      @relation("ConversationUserA")
+  chatsAsB           Conversation[]      @relation("ConversationUserB")
+  messagesSent       Message[]           @relation("MessageSender")
+  groupsJoined       ChatGroupMember[]
+  groupMessages      ChatGroupMessage[]
+  storeOrders        StoreOrder[]
+  aiChats            AiConversation[]
+  invoicesBilled     Invoice[]           @relation("InvoiceOwner")
+  invoicesCreated    Invoice[]           @relation("InvoiceAuthor")
+  clinicNotes        ClinicNote[]        @relation("NoteAuthor")
+  tasksAssigned      ClinicTask[]        @relation("TaskAssignee")
+  tasksCreated       ClinicTask[]        @relation("TaskAuthor")
+  triageNotes        TriageNote[]        @relation("TriageVet")
+  appointmentsOwned  Appointment[]       @relation("AppointmentOwner")
+  appointmentsAsVet  Appointment[]       @relation("AppointmentVet")
+  appointmentsBooked Appointment[]       @relation("AppointmentBooker")
 }
 
 model RefreshToken {
@@ -228,6 +231,7 @@ model Pet {
   clinicNotes   ClinicNote[]
   clinicTasks   ClinicTask[]
   triageNotes   TriageNote[]
+  appointments  Appointment[]
 
   @@index([ownerId])
   @@index([organizationId])
@@ -273,24 +277,27 @@ enum ClinicStatus {
 
 // Clinics are created by platform admins (onboarding is curated in the MVP).
 model Clinic {
-  id          String                                @id @db.Uuid
-  name        Json // LocalizedText
-  address     Json // LocalizedText
-  citySlug    String // e.g. "jerusalem", "tel-aviv-yafo", "haifa"
-  cityName    Json // LocalizedText
-  phoneE164   String
-  email       String?
-  website     String?
+  id            String                                @id @db.Uuid
+  name          Json // LocalizedText
+  address       Json // LocalizedText
+  citySlug      String // e.g. "jerusalem", "tel-aviv-yafo", "haifa"
+  cityName      Json // LocalizedText
+  phoneE164     String
+  email         String?
+  website       String?
   // WGS84 point. Written and read via raw SQL (see clinics/repository.ts).
-  location    Unsupported("geography(Point, 4326)")
-  is24h       Boolean                               @default(false)
-  status      ClinicStatus                          @default(ACTIVE)
+  location      Unsupported("geography(Point, 4326)")
+  is24h         Boolean                               @default(false)
+  status        ClinicStatus                          @default(ACTIVE)
   /// ISO 3166-1 alpha-2, and the IANA zone its opening hours are written in.
-  countryCode String                                @default("IL") @db.Char(2)
-  timeZone    String                                @default("Asia/Jerusalem")
-  createdAt   DateTime                              @default(now()) @db.Timestamptz
-  updatedAt   DateTime                              @updatedAt @db.Timestamptz
-  deletedAt   DateTime?                             @db.Timestamptz
+  countryCode   String                                @default("IL") @db.Char(2)
+  timeZone      String                                @default("Asia/Jerusalem")
+  /// Online booking: owners may book themselves; slot length in minutes.
+  onlineBooking Boolean                               @default(true)
+  slotMinutes   Int                                   @default(20)
+  createdAt     DateTime                              @default(now()) @db.Timestamptz
+  updatedAt     DateTime                              @updatedAt @db.Timestamptz
+  deletedAt     DateTime?                             @db.Timestamptz
 
   hours        ClinicHours[]
   specialHours ClinicSpecialHours[]
@@ -304,6 +311,7 @@ model Clinic {
   notes        ClinicNote[]
   tasks        ClinicTask[]
   triageNotes  TriageNote[]
+  appointments Appointment[]
 
   @@index([location], type: Gist)
   @@index([citySlug])
@@ -460,6 +468,7 @@ model Visit {
   vaccinations Vaccination[]
   attachments  Attachment[]
   invoice      Invoice?
+  appointment  Appointment?
 
   @@index([petId, visitedAt(sort: Desc)])
   @@index([clinicId])
@@ -1456,4 +1465,51 @@ model TriageNote {
 
   @@index([petId, createdAt(sort: Desc)])
   @@index([clinicId, createdAt(sort: Desc)])
+}
+
+// ───────────────────────────── Appointments ─────────────────────────────────
+// Booked by the owner in the app or by the clinic at the desk. Times are
+// instants; the clinic's time zone decides the day they fall on. The reason is
+// a short booking note (not medical content), kept in clear.
+
+enum AppointmentStatus {
+  REQUESTED
+  CONFIRMED
+  /// Checked in at the desk, waiting to be seen.
+  ARRIVED
+  CANCELLED
+  COMPLETED
+  NO_SHOW
+}
+
+model Appointment {
+  id            String            @id @db.Uuid
+  clinicId      String            @db.Uuid
+  clinic        Clinic            @relation(fields: [clinicId], references: [id])
+  petId         String            @db.Uuid
+  pet           Pet               @relation(fields: [petId], references: [id], onDelete: Cascade)
+  /// The pet's owner account; null for pets held by an organization.
+  ownerId       String?           @db.Uuid
+  owner         User?             @relation("AppointmentOwner", fields: [ownerId], references: [id])
+  vetId         String?           @db.Uuid
+  vet           User?             @relation("AppointmentVet", fields: [vetId], references: [id], onDelete: SetNull)
+  bookedById    String            @db.Uuid
+  bookedBy      User              @relation("AppointmentBooker", fields: [bookedById], references: [id])
+  /// Booked at the desk by clinic staff (else online by a custodian).
+  bookedByStaff Boolean           @default(false)
+  startsAt      DateTime          @db.Timestamptz
+  endsAt        DateTime          @db.Timestamptz
+  reason        String?
+  status        AppointmentStatus @default(REQUESTED)
+  cancelReason  String?
+  visitId       String?           @unique @db.Uuid
+  visit         Visit?            @relation(fields: [visitId], references: [id])
+  /// The day-before reminder, sent once.
+  remindedAt    DateTime?         @db.Timestamptz
+  createdAt     DateTime          @default(now()) @db.Timestamptz
+  updatedAt     DateTime          @updatedAt @db.Timestamptz
+
+  @@index([clinicId, startsAt])
+  @@index([ownerId, startsAt])
+  @@index([petId, startsAt])
 }

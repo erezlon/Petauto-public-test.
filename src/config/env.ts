@@ -72,8 +72,10 @@ const EnvSchema = z
     APOLLO_API_KEY: z.string().optional(),
     APOLLO_BASE_URL: z.url().default('https://api.apollo.io'),
 
-    MAIL_PROVIDER: z.enum(['log', 'ses']).default('log'),
+    MAIL_PROVIDER: z.enum(['log', 'ses', 'smtp']).default('log'),
     MAIL_FROM: z.string().default('PetAuto <no-reply@petauto.example>'),
+    // smtp: any mailbox provider (smtps://user:password@smtp.example.com:465, or smtp://…:587 with STARTTLS).
+    SMTP_URL: z.string().optional(),
     SES_CONFIGURATION_SET: z.string().optional(),
 
     TERMS_VERSION: z.string().default('2026-10'),
@@ -92,10 +94,18 @@ const EnvSchema = z
     PUBLIC_API_URL: z.url().optional(),
     RENDER_EXTERNAL_URL: z.url().optional(),
     DEMO_JOBS_INTERVAL_MIN: z.coerce.number().int().min(0).default(5), // 0 disables in-process jobs
+    // Hosted production without a cloud scheduler (Render, a VM): run the scheduled jobs inside the API,
+    // every DEMO_JOBS_INTERVAL_MIN minutes. Off in AWS, where EventBridge runs them.
+    JOBS_IN_PROCESS: bool.default(false),
     // Clinic pilot: only the health file and what supports it. The shop, plans
     // and sponsoring, and the AI assistant are switched off (their endpoints are
     // not mounted) and the app hides them. See docs/pilot.md.
     PILOT_MODE: bool.default(false),
+    // Presentations only: one-tap login as the seeded demo accounts, without a
+    // password (POST /v1/auth/demo-login). Needs DEMO_MODE; off by default.
+    DEMO_LOGIN_ENABLED: bool.default(false),
+    // The seeded platform admin (prisma/seed); listed among the demo accounts.
+    SEED_ADMIN_EMAIL: z.email().default('admin@petauto.local'),
     // World cities for place search (scripts/build-cities.mjs), relative to the working directory.
     CITIES_FILE: z.string().default('data/cities.json.gz'),
     // The app's web build (mobile/dist, see docs/mobile-app.md "Web app and PWA"),
@@ -115,6 +125,9 @@ const EnvSchema = z
           path: ['ALLOW_LIVE_PAYMENTS'],
         });
       }
+    }
+    if (env.DEMO_LOGIN_ENABLED && !env.DEMO_MODE) {
+      ctx.addIssue({ code: 'custom', message: 'DEMO_LOGIN_ENABLED needs DEMO_MODE', path: ['DEMO_LOGIN_ENABLED'] });
     }
     if (env.KMS_MODE === 'local' && env.NODE_ENV !== 'test' && !env.DEMO_MODE) {
       const key = env.LOCAL_KMS_MASTER_KEY ? Buffer.from(env.LOCAL_KMS_MASTER_KEY, 'base64') : undefined;
@@ -144,9 +157,16 @@ const EnvSchema = z
     if (env.GROWTH_APOLLO_ENABLED && !env.APOLLO_API_KEY) {
       ctx.addIssue({ code: 'custom', message: 'GROWTH_APOLLO_ENABLED needs APOLLO_API_KEY', path: ['APOLLO_API_KEY'] });
     }
+    if (env.MAIL_PROVIDER === 'smtp' && !env.SMTP_URL) {
+      ctx.addIssue({ code: 'custom', message: 'MAIL_PROVIDER=smtp needs SMTP_URL', path: ['SMTP_URL'] });
+    }
     if (env.NODE_ENV === 'production' && !env.DEMO_MODE) {
-      if (env.MAIL_PROVIDER !== 'ses') {
-        ctx.addIssue({ code: 'custom', message: 'production requires MAIL_PROVIDER=ses', path: ['MAIL_PROVIDER'] });
+      if (env.MAIL_PROVIDER === 'log') {
+        ctx.addIssue({
+          code: 'custom',
+          message: 'production needs a real mail provider: MAIL_PROVIDER=ses or smtp',
+          path: ['MAIL_PROVIDER'],
+        });
       }
       if (env.PAYMENTS_PROVIDER !== 'stripe') {
         ctx.addIssue({
@@ -162,8 +182,14 @@ const EnvSchema = z
           path: ['JWT_PRIVATE_KEY'],
         });
       }
-      if (env.KMS_MODE !== 'aws') {
-        ctx.addIssue({ code: 'custom', message: 'production requires KMS_MODE=aws', path: ['KMS_MODE'] });
+      // Hosted production (docs/ship.md) may keep the record master key in an environment secret
+      // (KMS_MODE=local with LOCAL_KMS_MASTER_KEY, checked above); AWS deployments use KMS.
+      if (env.KMS_MODE !== 'aws' && !env.LOCAL_KMS_MASTER_KEY) {
+        ctx.addIssue({
+          code: 'custom',
+          message: 'production requires KMS_MODE=aws, or LOCAL_KMS_MASTER_KEY for hosted deployments',
+          path: ['KMS_MODE'],
+        });
       }
     }
     if (env.NODE_ENV === 'production' && env.PASSWORD_HASH_PROFILE !== 'standard') {

@@ -443,11 +443,26 @@ export function createBillingService(deps: BillingDeps) {
     async list(
       actor: Actor,
       clinicId: string,
-      q: { status?: InvoiceStatus | undefined; petId?: string | undefined; cursor?: string | undefined; limit: number },
+      q: {
+        status?: InvoiceStatus | undefined;
+        petId?: string | undefined;
+        /** Invoice date (issued, or opened while a draft) window: from inclusive, to exclusive. */
+        dates?: { from?: Date | undefined; to?: Date | undefined } | undefined;
+        cursor?: string | undefined;
+        limit: number;
+      },
     ) {
       await requireStaff(actor, clinicId, 'read');
+      const { from, to } = q.dates ?? {};
       return pageInvoices(
-        { clinicId, ...(q.status ? { status: q.status } : {}), ...(q.petId ? { petId: q.petId } : {}) },
+        {
+          clinicId,
+          ...(q.status ? { status: q.status } : {}),
+          ...(q.petId ? { petId: q.petId } : {}),
+          // Issued on or after `from` (a draft: opened on or after); opened before `to` (issuing comes later).
+          ...(from ? { OR: [{ issuedAt: { gte: from } }, { issuedAt: null, createdAt: { gte: from } }] } : {}),
+          ...(to ? { createdAt: { lt: to } } : {}),
+        },
         q,
       );
     },

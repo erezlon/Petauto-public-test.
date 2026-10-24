@@ -30,8 +30,10 @@ import { LocalNotifications } from '@capacitor/local-notifications';
 import { LanguagePicker, TranslationNote } from './Language';
 import { About, LegalRows } from './Legal';
 import { MyInvoices } from './Billing';
+import { MyAppointments } from './Appointments';
 import { Orders } from './Store';
 import { Trainers } from './Trainers';
+import { Help } from './Help';
 
 export function More() {
   const { t, me, push, unread, logout, locale, config, clinics } = useApp();
@@ -58,26 +60,27 @@ export function More() {
         </button>
       )}
 
+      <SectionTitle>{t.sectionMyPets}</SectionTitle>
       <div className="card list-card menu">
         <Row icon="paw" title={t.managePets} onClick={() => push({ title: t.managePets, render: () => <MyPets /> })} />
         <Row
-          icon="bell"
-          title={t.notifications}
-          onClick={() => push({ title: t.notifications, render: () => <Notifications /> })}
-          end={unread.notifications > 0 ? <span className="count-badge">{unread.notifications}</span> : undefined}
-        />
-        {on.store && (
-          <Row icon="bag" title={t.myOrders} onClick={() => push({ title: t.myOrders, render: () => <Orders /> })} />
-        )}
-        <Row
-          icon="receipt"
-          title={t.myInvoices}
-          onClick={() => push({ title: t.myInvoices, render: () => <MyInvoices /> })}
+          icon="calendar"
+          title={t.apptMine}
+          onClick={() => push({ title: t.apptMine, render: () => <MyAppointments /> })}
         />
         <Row
           icon="whistle"
           title={t.trainers}
           onClick={() => push({ title: t.trainers, render: () => <Trainers /> })}
+        />
+      </div>
+
+      <SectionTitle>{t.sectionMoney}</SectionTitle>
+      <div className="card list-card menu">
+        <Row
+          icon="receipt"
+          title={t.myInvoices}
+          onClick={() => push({ title: t.myInvoices, render: () => <MyInvoices /> })}
         />
         {on.plans && (
           <>
@@ -89,6 +92,13 @@ export function More() {
             />
           </>
         )}
+        {on.store && (
+          <Row icon="bag" title={t.myOrders} onClick={() => push({ title: t.myOrders, render: () => <Orders /> })} />
+        )}
+      </div>
+
+      <SectionTitle>{t.sectionFindHelp}</SectionTitle>
+      <div className="card list-card menu">
         <Row icon="hospital" title={t.clinics} onClick={() => push({ title: t.clinics, render: () => <Clinics /> })} />
         <Row
           icon="alert"
@@ -97,9 +107,15 @@ export function More() {
         />
       </div>
 
+      <SectionTitle>{t.sectionAccount}</SectionTitle>
       {remindersSupported() && <ReminderToggle />}
-
       <div className="card list-card menu">
+        <Row
+          icon="bell"
+          title={t.notifications}
+          onClick={() => push({ title: t.notifications, render: () => <Notifications /> })}
+          end={unread.notifications > 0 ? <span className="count-badge">{unread.notifications}</span> : undefined}
+        />
         {me && !me.emailVerified && (
           <Row
             icon="mail"
@@ -125,8 +141,9 @@ export function More() {
         />
       </div>
 
-      <SectionTitle>{t.legalAndPrivacy}</SectionTitle>
+      <SectionTitle>{t.sectionHelpLegal}</SectionTitle>
       <div className="card list-card menu">
+        <Row icon="info" title={t.helpTitle} onClick={() => push({ title: t.helpTitle, render: () => <Help /> })} />
         <LegalRows only={['terms', 'privacy', 'medical', 'community', 'ai']} />
         <Row icon="server" title={t.about} onClick={() => push({ title: t.about, render: () => <About /> })} />
       </div>
@@ -144,7 +161,7 @@ export function More() {
 }
 
 // ---- Profile and e-mail verification ----
-function Profile() {
+export function Profile() {
   const { t, me, reloadMe } = useApp();
   const [form, setForm] = useState({
     firstName: me?.firstName ?? '',
@@ -263,7 +280,7 @@ export const AddPet = () => <PetForm />;
 export const EditPet = ({ pet }: { pet: Pet }) => <PetForm pet={pet} />;
 
 /** Add a pet (photo required), or edit an existing one (photo optional, can be removed). */
-function PetForm({ pet }: { pet?: Pet }) {
+export function PetForm({ pet }: { pet?: Pet }) {
   const { t, reloadPets, selectPet, pop } = useApp();
   const [form, setForm] = useState({
     name: pet?.name ?? '',

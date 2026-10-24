@@ -27,6 +27,10 @@ export const NOTIFICATION_TYPES = [
   'INVOICE_ISSUED', // the clinic issued an invoice to the owner
   'INVOICE_PAID', // ...and it was paid (online or at the desk)
   'INVOICE_REMINDER', // an issued invoice is past its due date
+  'APPOINTMENT_REQUESTED', // an owner asked the clinic for an appointment (to its staff)
+  'APPOINTMENT_CONFIRMED', // the clinic confirmed (or booked) the owner's appointment
+  'APPOINTMENT_CANCELLED', // either side cancelled an appointment
+  'APPOINTMENT_REMINDER', // the appointment is tomorrow
 ] as const;
 export type NotificationType = (typeof NOTIFICATION_TYPES)[number];
 
@@ -61,6 +65,8 @@ const SAFE_KEYS = new Set([
   'title',
   'vaccineCode',
   'nextDueAt',
+  'appointmentId',
+  'startsAt',
 ]);
 
 /** Sends an in-app notification (and e-mail for important types). Never throws: delivery is best-effort. */

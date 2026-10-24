@@ -227,10 +227,21 @@ export const PatientsQuery = z.object({
     .meta({ description: 'Default: most recently shared first. lastVisit: latest first; due: soonest vaccine first' }),
 });
 
-export const ChipLookupQuery = z.object({
-  chip: z.string().regex(/^[0-9]{15}$/, 'Microchip number must be 15 digits'),
-  clinicId: z.uuid().optional().meta({ description: 'Vets: the clinic you are acting for' }),
-});
+export const ChipLookupQuery = z
+  .object({
+    chip: z
+      .string()
+      .regex(/^[0-9]{15}$/, 'Microchip number must be 15 digits')
+      .optional(),
+    member: z
+      .string()
+      .trim()
+      .regex(/^[0-9a-fA-F]{4} ?[0-9a-fA-F]{4}$/, 'Member number is 8 hexadecimal characters')
+      .optional()
+      .meta({ description: 'PetAuto member number (the last 8 characters of the pet id), instead of chip' }),
+    clinicId: z.uuid().optional().meta({ description: 'Vets: the clinic you are acting for' }),
+  })
+  .refine((q) => (q.chip ? 1 : 0) + (q.member ? 1 : 0) === 1, { message: 'Give exactly one of chip or member' });
 
 export const ChipLookupSchema = z
   .object({

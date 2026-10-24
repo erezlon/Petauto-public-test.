@@ -19,15 +19,17 @@ default that's the free test server at `https://petauto-demo-khpu.onrender.com`
 - **Home:**
   - a greeting, with message and notification icons;
   - a switcher between your pets, like switching family members;
-  - a digital member card (photo, member number, chip, plan);
+  - a digital member card (photo, member number, chip, plan) with a QR; tap it for a large QR and the numbers to show at the clinic's desk;
   - a card to ask the AI assistant about the selected pet;
   - a grid of services: medical file, vaccinations, AI assistant, care & weight, find a vet, emergency, lost pets, groups & parks, trainers, shop, plans, sponsoring;
+  - **Needs your attention:** an unverified e-mail, an appointment still awaiting the clinic's confirmation, invoices to pay, a pet without a microchip number — each row opens the right screen;
   - reminders: vaccines and care tasks that are due or overdue (care tasks can be marked done right there);
   - the latest posts from the community.
 - **Medical file** (per pet):
   - shortcuts to the AI assistant and to care & weight;
+  - **Book a visit:** pick a clinic that already knows the pet (or search), a day in the next two weeks and a free slot from the clinic's opening hours; the clinic confirms, the next appointment shows on Home, and a reminder arrives the day before; "Add to calendar" gives an .ics file (on Android, files such as this and the CSV exports open the system share sheet);
   - **Visits**, as a timeline: diagnosis, treatment, weight and vaccines.
-  - **Vaccinations**, with due and overdue status.
+  - **Vaccinations**, with due and overdue status, and a printable **vaccination certificate** (the rabies proof for a dog licence).
   - **Privacy & sharing:** turn emergency access on or off, give a clinic access or revoke it, and see who viewed the file.
 - **Shop:**
   - filter by pet (dog, cat, rabbit, bird, rodent, reptile) and by category (food, treats, toys, health, grooming, accessories, beds), or search;
@@ -38,13 +40,15 @@ default that's the free test server at `https://petauto-demo-khpu.onrender.com`
   - **Groups:** dog-park chats near you (or in Jerusalem, Tel Aviv-Yafo or Haifa), community groups you can search, join, leave or start.
   - **Lost:** lost pets nearby ("I found this pet", "Message the owner"), your reports and finders' reports, and reporting a missing pet.
   - **Messages:** private one-to-one chat with other owners; you can block the other person.
-- **More:**
+- **More**, grouped into pets and care, payments and membership, finding help, account and settings, help and legal:
   - your profile and pets (tap a pet to edit its details and photo, or remove it);
+  - **Help and support:** short answers to the common questions (the member card, sharing, booking, invoices, emergencies, data);
   - your shop orders and trainers nearby;
   - plans and coverage, with a price quote for your pet, and joining a plan;
   - sponsoring a shelter pet;
   - notifications;
   - clinics, and an emergency list of clinics open now;
+  - **My appointments:** upcoming and past, cancel up to two hours before;
   - **My invoices:** invoices and receipts from your clinics, with online payment where the clinic allows it (test payments on the test server) and a printable copy;
   - privacy: a copy of your data and the AI assistant consent; e-mail verification, language, and log out;
   - **Legal and privacy:** the terms of use, privacy policy, health-file guidelines, community guidelines, the AI notice and **About** (version, server, data sources). The documents are drafts in Hebrew, English and Arabic (`mobile/src/legal/`) until a lawyer has reviewed them; the sign-up form links to them and shows a short "what happens with your data" summary. When the server's `TERMS_VERSION` or `PRIVACY_POLICY_VERSION` changes, users are asked to accept the new version before they can continue.
@@ -71,6 +75,8 @@ default that's the free test server at `https://petauto-demo-khpu.onrender.com`
 - **Reminder notifications:** vaccines a week before and on the due day, and care tasks on the day, at 10:00. They are scheduled on the phone (no push service), so they arrive with the app closed and survive a restart; the app re-syncs them whenever it opens. Switch them off in More. The app asks for notification permission once, after the first login.
 - **Sleeping test server:** when the free server is waking up, the app shows "Connecting to PetAuto…" and retries reads and log-ins by itself (up to about two and a half minutes) instead of failing.
 - **Older phones:** Android 7 and later (Chrome 64+ WebView); the build includes fallbacks for older WebViews.
+
+**Demo logins:** with `DEMO_LOGIN_ENABLED=true` on a DEMO_MODE server the welcome screen shows a "Try the demo as…" card that logs in as one of the five demo accounts without a password. Keep it off except while presenting.
 
 **Disclaimers in context:** the health file, the emergency list, the AI assistant, the community composer, the trainers list and lost-pet notices each carry a short notice with a link to the relevant document.
 
@@ -186,11 +192,12 @@ the API with `WEB_DIR=mobile/dist` (or copy the folder to `web/` next to the
 server, the default). The API then also redirects `/` to `/app`. Without a web
 build, the API behaves as before.
 
-## Release builds (later)
+## Release builds
 
-For Google Play you need:
-
-1. A release keystore, kept out of the repository (for example as a CI secret).
-2. A `signingConfigs.release` block in `mobile/android/app/build.gradle`.
-3. Build with `./gradlew bundleRelease` to produce an `.aab`.
-4. Raise `versionCode` and `versionName` in `mobile/android/app/build.gradle` for every release.
+Signed release bundles and APKs come from the `release` job in
+`.github/workflows/android.yml` once the signing secrets are set; locally,
+`build.gradle` signs the release when `ANDROID_KEYSTORE_FILE` and the password
+variables are in the environment. `docs/ship.md` has the keystore, the
+`VITE_API_URL` build variable and the Play Store steps. Raise `versionCode`
+and `versionName` in `mobile/android/app/build.gradle` (and the version in
+`mobile/package.json`) for every release.

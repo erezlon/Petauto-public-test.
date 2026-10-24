@@ -309,11 +309,12 @@ export function Notice({
   );
 }
 
-export function Empty({ icon, text }: { icon: IconName; text: string }) {
+export function Empty({ icon, text, action }: { icon: IconName; text: string; action?: ReactNode }) {
   return (
     <div className="empty">
       <Icon name={icon} size={36} />
       <p>{text}</p>
+      {action}
     </div>
   );
 }

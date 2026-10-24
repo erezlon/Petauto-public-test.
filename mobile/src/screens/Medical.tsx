@@ -22,6 +22,7 @@ import {
 import { Assistant } from './Assistant';
 import { Care } from './Care';
 import { AddPet, EditPet } from './More';
+import { BookAppointment } from './Appointments';
 
 type Section = 'visits' | 'vaccines' | 'sharing';
 const SOON_DAYS = 30;
@@ -170,11 +171,19 @@ function PetSummary({ pet }: { pet: Pet }) {
 }
 
 function VisitsPanel({ pet }: { pet: Pet }) {
-  const { t, config } = useApp();
+  const { t, config, push } = useApp();
   const visits = useLoad(() => api.visits(pet.id), [pet.id]);
   if (visits.loading) return <Loading />;
   return (
     <>
+      <button
+        className="btn ghost block"
+        onClick={() =>
+          push({ title: `${t.apptBookVisit} · ${pet.name}`, render: () => <BookAppointment petId={pet.id} /> })
+        }
+      >
+        <Icon name="calendar" size={18} /> {t.apptBookVisit}
+      </button>
       <ErrorBox error={visits.error} onRetry={visits.reload} />
       {visits.data?.length === 0 && <Empty icon="file" text={t.noVisits} />}
       {config.features.ai && <TriageList petId={pet.id} forOwner />}
@@ -238,11 +247,22 @@ export function VisitCard({ visit: v }: { visit: Visit }) {
 export function VaccinesPanel({ pet }: { pet: Pet }) {
   const { t, locale } = useApp();
   const list = useLoad(() => api.vaccinations(pet.id), [pet.id]);
+  const print = useAction();
   if (list.loading) return <Loading />;
   const due = new Map(dueVaccines(list.data ?? []).map((d) => [d.name, d.state]));
   return (
     <>
       <ErrorBox error={list.error} onRetry={list.reload} />
+      <div className="doc-actions no-print">
+        <button
+          className="btn ghost"
+          disabled={print.busy}
+          onClick={() => void print.run(() => api.openHtml(api.certificateUrl(pet.id)))}
+        >
+          <Icon name="printer" size={18} /> {t.vaccinationCertificate}
+        </button>
+      </div>
+      <ErrorBox error={print.error} />
       {list.data?.length === 0 && <Empty icon="syringe" text={t.noVaccines} />}
       <div className="card list-card">
         {list.data?.map((v) => {

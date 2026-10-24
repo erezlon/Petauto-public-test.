@@ -12,6 +12,7 @@ describe('DEMO_MODE in-process jobs', () => {
       memberships: 'ok',
       'upload-cleanup': 'ok',
       'billing-reminders': 'ok',
+      'appointment-reminders': 'ok',
     });
   });
 });

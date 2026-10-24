@@ -42,3 +42,59 @@ jobs:
           name: PetAuto-Clinic-test-apk
           path: mobile/android/app/build/outputs/apk/clinic/debug/app-clinic-debug.apk
           retention-days: 30
+
+  # Signed release builds, when the signing secrets are set (docs/ship.md):
+  # ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD,
+  # and API_URL (the server the apps talk to). An AAB per app for the Play Store, an APK for sideloading.
+  release:
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mobile
+    env:
+      HAS_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - run: npm ci
+      - name: Build the web bundle against the production server
+        run: npm run build
+        env:
+          VITE_API_URL: ${{ secrets.API_URL }}
+      - run: npx cap sync android
+      - name: Write the keystore
+        if: env.HAS_KEYSTORE == 'true'
+        run: echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.keystore"
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+      - name: Build the release bundles and APKs
+        working-directory: mobile/android
+        run: ./gradlew bundleOwnerRelease bundleClinicRelease assembleOwnerRelease assembleClinicRelease --no-daemon
+        env:
+          ANDROID_KEYSTORE_FILE: ${{ env.HAS_KEYSTORE == 'true' && format('{0}/release.keystore', runner.temp) || '' }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PetAuto-release
+          path: |
+            mobile/android/app/build/outputs/bundle/ownerRelease/*.aab
+            mobile/android/app/build/outputs/apk/owner/release/*.apk
+          retention-days: 90
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PetAuto-Clinic-release
+          path: |
+            mobile/android/app/build/outputs/bundle/clinicRelease/*.aab
+            mobile/android/app/build/outputs/apk/clinic/release/*.apk
+          retention-days: 90

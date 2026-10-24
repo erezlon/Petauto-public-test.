@@ -18,7 +18,11 @@ export type AuditAction =
   | 'SHRED'
   | 'ISSUE'
   | 'PAY'
-  | 'VOID';
+  | 'VOID'
+  | 'BOOK'
+  | 'CONFIRM'
+  | 'CANCEL'
+  | 'LOGIN';
 
 export type AuditResource =
   | 'VISIT'
@@ -30,7 +34,9 @@ export type AuditResource =
   | 'PATIENT_LIST'
   | 'AUDIT_LOG'
   | 'CLINIC_STAFF'
-  | 'INVOICE';
+  | 'INVOICE'
+  | 'APPOINTMENT'
+  | 'SESSION';
 
 export type AuditActorRole = 'OWNER' | 'VET' | 'CLINIC_STAFF' | 'PLATFORM_ADMIN' | 'SYSTEM';
 
