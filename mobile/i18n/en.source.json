@@ -527,15 +527,7 @@
   "clinicActive": "Listed in the directory",
   "clinicActiveHint": "Turn off to hide the clinic from owners. Only PetAuto admins can change this.",
   "clinicSaved": "Saved",
-  "days": [
-    "Sunday",
-    "Monday",
-    "Tuesday",
-    "Wednesday",
-    "Thursday",
-    "Friday",
-    "Saturday"
-  ],
+  "days": ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"],
   "closedDay": "Closed",
   "addHours": "Add hours",
   "hoursHint": "Israel time. A day with no hours is closed. Holidays and one-off days are set separately.",
