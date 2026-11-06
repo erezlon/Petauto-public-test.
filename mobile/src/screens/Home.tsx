@@ -302,7 +302,11 @@ export function Home() {
               <span className="muted small">{t.addPhotoWhy}</span>
               <ErrorBox error={photo.error} />
             </div>
-            <PhotoButton onPicked={uploadPhoto} className="primary small">
+            <PhotoButton
+              onPicked={uploadPhoto}
+              onError={() => photo.setError?.(new Error(t.photoFailed))}
+              className="primary small"
+            >
               <Icon name="camera" size={16} /> {photo.busy ? t.uploading : t.addPhoto}
             </PhotoButton>
           </div>

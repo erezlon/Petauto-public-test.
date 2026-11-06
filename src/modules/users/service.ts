@@ -4,6 +4,7 @@ import type { ConsentType, Locale } from '../../generated/prisma/enums.js';
 import { AppError, conflict, notFound } from '../../lib/errors.js';
 import type { LocalizedText } from '../../lib/i18n/index.js';
 import { newId } from '../../lib/ids.js';
+import { PHOTO_CONTENT_TYPES, PHOTO_MAX_BYTES } from '../pets/schemas.js';
 import { revokeAllGrants } from '../records/grants.service.js';
 
 type UserRow = Prisma.UserGetPayload<{ include: { vetProfile: true } }>;
@@ -29,12 +30,29 @@ export const toUserDto = (u: Omit<UserRow, 'vetProfile'> & { vetProfile?: VetRow
   platformRole: u.platformRole,
   status: u.status,
   vetProfile: u.vetProfile ? toVetProfileDto(u.vetProfile) : null,
+  // Only the profile endpoints hand out the signed link (withPhoto); listings carry null.
+  photoUrl: null as string | null,
   createdAt: u.createdAt.toISOString(),
 });
 
-export function createUsersService({ db, config }: Deps) {
+const PHOTO_URL_TTL_SEC = 300;
+const UPLOAD_URL_TTL_SEC = 600;
+const EXTENSIONS: Record<(typeof PHOTO_CONTENT_TYPES)[number], string> = {
+  'image/jpeg': 'jpg',
+  'image/png': 'png',
+  'image/webp': 'webp',
+  'image/heic': 'heic',
+};
+const photoPrefix = (userId: string) => `users/${userId}/photo/`;
+
+export function createUsersService({ db, config, storage }: Deps) {
+  /** The profile with a short-lived link to its photo. */
+  const withPhoto = async (u: Parameters<typeof toUserDto>[0] & { photoKey: string | null }) => ({
+    ...toUserDto(u),
+    photoUrl: u.photoKey ? await storage.presignDownload(u.photoKey, PHOTO_URL_TTL_SEC) : null,
+  });
   const getMe = async (userId: string) =>
-    toUserDto(
+    withPhoto(
       await db.user.findUniqueOrThrow({
         where: { id: userId },
         include: { vetProfile: true },
@@ -43,6 +61,33 @@ export function createUsersService({ db, config }: Deps) {
 
   return {
     getMe,
+
+    /** A signed upload slot for a profile photo (same rules as pet photos). */
+    async createPhotoUpload(userId: string, contentType: (typeof PHOTO_CONTENT_TYPES)[number], sizeBytes: number) {
+      const key = `${photoPrefix(userId)}${newId()}.${EXTENSIONS[contentType]}`;
+      const upload = await storage.presignUpload(key, contentType, sizeBytes, UPLOAD_URL_TTL_SEC);
+      return { key, upload: { ...upload, expiresAt: upload.expiresAt.toISOString() } };
+    },
+
+    /** Attaches an uploaded photo after checking the object exists and is acceptable. */
+    async setPhoto(userId: string, key: string) {
+      if (!key.startsWith(photoPrefix(userId)) || key.includes('..'))
+        throw new AppError(400, 'upload_not_found', 'Key does not belong to this account');
+      const object = await storage.head(key);
+      const typeOk = (PHOTO_CONTENT_TYPES as readonly string[]).includes(object?.contentType ?? '');
+      if (!object || !typeOk || object.sizeBytes > PHOTO_MAX_BYTES) throw new AppError(400, 'upload_not_found');
+      const before = await db.user.findUniqueOrThrow({ where: { id: userId }, select: { photoKey: true } });
+      await db.user.update({ where: { id: userId }, data: { photoKey: key } });
+      if (before.photoKey && before.photoKey !== key) await storage.delete(before.photoKey);
+      return getMe(userId);
+    },
+
+    async removePhoto(userId: string) {
+      const u = await db.user.findUniqueOrThrow({ where: { id: userId }, select: { photoKey: true } });
+      if (!u.photoKey) return;
+      await db.user.update({ where: { id: userId }, data: { photoKey: null } });
+      await storage.delete(u.photoKey);
+    },
 
     async updateMe(
       userId: string,
@@ -202,7 +247,7 @@ export function createUsersService({ db, config }: Deps) {
         }
         return u;
       });
-      return toUserDto(updated);
+      return withPhoto(updated);
     },
 
     async adminListVets(q: { cursor?: string | undefined; limit: number; status: VetRow['status'] }) {

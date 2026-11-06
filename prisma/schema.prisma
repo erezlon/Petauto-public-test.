@@ -51,6 +51,8 @@ model User {
   passwordHash  String // argon2id
   firstName     String
   lastName      String
+  /// Profile photo: object key, served via signed URL only.
+  photoKey      String?
   locale        Locale        @default(he)
   /// ISO 3166-1 alpha-2; drives phone formats and the currency prices are shown in.
   country       String        @default("IL") @db.Char(2)

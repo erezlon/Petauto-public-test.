@@ -10,6 +10,7 @@ import {
   Field,
   formatDate,
   Initials,
+  PersonAvatar,
   Loading,
   money,
   PetAvatar,
@@ -45,7 +46,7 @@ export function More() {
     <div className="pad">
       {me && (
         <button className="card profile-card" onClick={() => push({ title: t.profile, render: () => <Profile /> })}>
-          <Initials name={`${me.firstName} ${me.lastName}`} />
+          <PersonAvatar name={`${me.firstName} ${me.lastName}`} photoUrl={me.photoUrl} />
           <span className="row-text">
             <strong>
               {me.firstName} {me.lastName}
@@ -172,6 +173,17 @@ export function Profile() {
   const [note, setNote] = useState<string | null>(null);
   const save = useAction();
   const verify = useAction();
+  const photo = useAction();
+  const setMyPhoto = (blob: Blob) =>
+    void photo.run(async () => {
+      await api.setMyPhoto(blob);
+      await reloadMe();
+    });
+  const removeMyPhoto = () =>
+    void photo.run(async () => {
+      await api.removeMyPhoto();
+      await reloadMe();
+    });
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -191,6 +203,25 @@ export function Profile() {
   return (
     <div className="pad">
       <form className="card form" onSubmit={submit}>
+        <div className="profile-photo">
+          <PhotoButton
+            onPicked={setMyPhoto}
+            onError={() => photo.setError?.(new Error(t.photoFailed))}
+            className="photo-pick"
+          >
+            <PersonAvatar name={`${me?.firstName ?? ''} ${me?.lastName ?? ''}`} photoUrl={me?.photoUrl} size="lg" />
+            <span className="link small">
+              <Icon name="camera" size={14} /> {photo.busy ? t.uploading : me?.photoUrl ? t.changePhoto : t.myPhoto}
+            </span>
+            <span className="muted tiny center">{t.myPhotoHint}</span>
+          </PhotoButton>
+          {me?.photoUrl && (
+            <button type="button" className="link small danger-text center-self" onClick={removeMyPhoto}>
+              <Icon name="trash" size={14} /> {t.removePhoto}
+            </button>
+          )}
+          <ErrorBox error={photo.error} />
+        </div>
         <div className="row2">
           <Field label={t.firstName}>
             <input required value={form.firstName} onChange={(e) => setForm({ ...form, firstName: e.target.value })} />
@@ -295,7 +326,7 @@ export function PetForm({ pet }: { pet?: Pet }) {
   const preview = useObjectUrl(photo);
   const action = useAction();
 
-  const [photoMissing, setPhotoMissing] = useState(false);
+  const [photoError, setPhotoError] = useState<unknown>();
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -320,7 +351,6 @@ export function PetForm({ pet }: { pet?: Pet }) {
       }
       return;
     }
-    if (!photo) return setPhotoMissing(true);
     const created = await action.run(() => api.createPet(fields));
     if (created) {
       if (photo) await action.run(() => api.setPetPhoto(created.id, photo));
@@ -349,9 +379,10 @@ export function PetForm({ pet }: { pet?: Pet }) {
         <PhotoButton
           onPicked={(p) => {
             setPhoto(p);
-            setPhotoMissing(false);
+            setPhotoError(undefined);
           }}
-          className={photoMissing ? 'photo-pick missing' : 'photo-pick'}
+          onError={() => setPhotoError(new Error(t.photoFailed))}
+          className="photo-pick"
         >
           <span className="pet-avatar xl">
             {shown ? <img src={shown} alt="" /> : <PetArt species={form.species} />}
@@ -359,10 +390,9 @@ export function PetForm({ pet }: { pet?: Pet }) {
           <span className="link small">
             <Icon name="camera" size={14} /> {shown ? t.changePhoto : t.addPhoto}
           </span>
-          <span className={photoMissing ? 'small danger-text center' : 'muted tiny center'}>
-            {photoMissing ? t.photoRequired : t.photoHint}
-          </span>
+          <span className="muted tiny center">{t.photoHint}</span>
         </PhotoButton>
+        <ErrorBox error={photoError} />
         {pet?.photoUrl && !photo && (
           <button type="button" className="link small danger-text center-self" onClick={() => void removePhoto()}>
             <Icon name="trash" size={14} /> {t.removePhoto}

@@ -247,6 +247,13 @@
           "lastName": {
             "type": "string"
           },
+          "photoUrl": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Signed link to the profile photo, short-lived"
+          },
           "locale": {
             "$ref": "#/components/schemas/Locale"
           },
@@ -290,6 +297,7 @@
           "phone",
           "firstName",
           "lastName",
+          "photoUrl",
           "locale",
           "country",
           "currency",
@@ -362,6 +370,87 @@
         ],
         "additionalProperties": false,
         "description": "Text per locale. `he` is required; `en`/`ar` optional."
+      },
+      "PhotoUpload": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string",
+            "description": "Pass to PUT /v1/pets/{petId}/photo after uploading"
+          },
+          "upload": {
+            "type": "object",
+            "properties": {
+              "url": {
+                "type": "string"
+              },
+              "method": {
+                "type": "string",
+                "enum": [
+                  "PUT"
+                ]
+              },
+              "headers": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "description": "Send exactly these headers with the upload"
+              },
+              "expiresAt": {
+                "type": "string",
+                "format": "date-time",
+                "description": "ISO-8601 timestamp (UTC)"
+              }
+            },
+            "required": [
+              "url",
+              "method",
+              "headers",
+              "expiresAt"
+            ]
+          }
+        },
+        "required": [
+          "key",
+          "upload"
+        ]
+      },
+      "PhotoUploadRequest": {
+        "type": "object",
+        "properties": {
+          "contentType": {
+            "type": "string",
+            "enum": [
+              "image/jpeg",
+              "image/png",
+              "image/webp",
+              "image/heic"
+            ]
+          },
+          "sizeBytes": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 5242880
+          }
+        },
+        "required": [
+          "contentType",
+          "sizeBytes"
+        ]
+      },
+      "SetPhotoRequest": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300
+          }
+        },
+        "required": [
+          "key"
+        ]
       },
       "UpdateMeRequest": {
         "type": "object",
@@ -558,6 +647,13 @@
           "lastName": {
             "type": "string"
           },
+          "photoUrl": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Signed link to the profile photo, short-lived"
+          },
           "locale": {
             "$ref": "#/components/schemas/Locale"
           },
@@ -598,6 +694,7 @@
           "phone",
           "firstName",
           "lastName",
+          "photoUrl",
           "locale",
           "country",
           "currency",
@@ -2141,87 +2238,6 @@
           }
         },
         "additionalProperties": false
-      },
-      "PhotoUpload": {
-        "type": "object",
-        "properties": {
-          "key": {
-            "type": "string",
-            "description": "Pass to PUT /v1/pets/{petId}/photo after uploading"
-          },
-          "upload": {
-            "type": "object",
-            "properties": {
-              "url": {
-                "type": "string"
-              },
-              "method": {
-                "type": "string",
-                "enum": [
-                  "PUT"
-                ]
-              },
-              "headers": {
-                "type": "object",
-                "additionalProperties": {
-                  "type": "string"
-                },
-                "description": "Send exactly these headers with the upload"
-              },
-              "expiresAt": {
-                "type": "string",
-                "format": "date-time",
-                "description": "ISO-8601 timestamp (UTC)"
-              }
-            },
-            "required": [
-              "url",
-              "method",
-              "headers",
-              "expiresAt"
-            ]
-          }
-        },
-        "required": [
-          "key",
-          "upload"
-        ]
-      },
-      "PhotoUploadRequest": {
-        "type": "object",
-        "properties": {
-          "contentType": {
-            "type": "string",
-            "enum": [
-              "image/jpeg",
-              "image/png",
-              "image/webp",
-              "image/heic"
-            ]
-          },
-          "sizeBytes": {
-            "type": "integer",
-            "minimum": 1,
-            "maximum": 5242880
-          }
-        },
-        "required": [
-          "contentType",
-          "sizeBytes"
-        ]
-      },
-      "SetPhotoRequest": {
-        "type": "object",
-        "properties": {
-          "key": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 300
-          }
-        },
-        "required": [
-          "key"
-        ]
       },
       "DataRequest": {
         "type": "object",
@@ -9515,6 +9531,183 @@
           },
           "409": {
             "description": "Conflict with current state",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/me/photo/upload-url": {
+      "post": {
+        "tags": [
+          "users"
+        ],
+        "summary": "Get a signed URL to upload my profile photo",
+        "description": "Upload with PUT and the returned headers, then call PUT /v1/me/photo.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PhotoUploadRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhotoUpload"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid credentials",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/me/photo": {
+      "put": {
+        "tags": [
+          "users"
+        ],
+        "summary": "Attach my uploaded profile photo",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetPhotoRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Me"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid credentials",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "users"
+        ],
+        "summary": "Remove my profile photo",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Success"
+          },
+          "400": {
+            "description": "Validation failed",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid credentials",
             "content": {
               "application/problem+json": {
                 "schema": {

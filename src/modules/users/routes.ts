@@ -16,6 +16,7 @@ import {
   VetProfileSchema,
   VetReviewBody,
 } from './schemas.js';
+import { PhotoUploadBody, PhotoUploadSchema, SetPhotoBody } from '../pets/schemas.js';
 import { createUsersService } from './service.js';
 import { AdminDashboardSchema } from '../crm/schemas.js';
 import { createCrmService } from '../crm/service.js';
@@ -34,6 +35,42 @@ export function registerUserRoutes(api: ApiRouter, deps: Deps) {
     status: 200,
     response: MeSchema,
     handler: ({ actor }) => users.getMe(actor.id),
+  });
+
+  api.route({
+    method: 'post',
+    path: '/v1/me/photo/upload-url',
+    tags: ['users'],
+    summary: 'Get a signed URL to upload my profile photo',
+    description: 'Upload with PUT and the returned headers, then call PUT /v1/me/photo.',
+    auth: 'user',
+    body: PhotoUploadBody,
+    status: 201,
+    response: PhotoUploadSchema,
+    handler: ({ actor, body }) => users.createPhotoUpload(actor.id, body.contentType, body.sizeBytes),
+  });
+
+  api.route({
+    method: 'put',
+    path: '/v1/me/photo',
+    tags: ['users'],
+    summary: 'Attach my uploaded profile photo',
+    auth: 'user',
+    body: SetPhotoBody,
+    status: 200,
+    response: MeSchema,
+    errors: [400],
+    handler: ({ actor, body }) => users.setPhoto(actor.id, body.key),
+  });
+
+  api.route({
+    method: 'delete',
+    path: '/v1/me/photo',
+    tags: ['users'],
+    summary: 'Remove my profile photo',
+    auth: 'user',
+    status: 204,
+    handler: ({ actor }) => users.removePhoto(actor.id),
   });
 
   api.route({

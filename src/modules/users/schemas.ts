@@ -20,6 +20,7 @@ export const MeSchema = z
     phone: z.string().nullable().meta({ description: 'E.164' }),
     firstName: z.string(),
     lastName: z.string(),
+    photoUrl: z.string().nullable().meta({ description: 'Signed link to the profile photo, short-lived' }),
     locale: LocaleSchema,
     country: z.string().meta({ description: 'ISO 3166-1 alpha-2' }),
     currency: z.string().meta({ description: 'ISO 4217; prices are shown in it, charges stay in ILS' }),

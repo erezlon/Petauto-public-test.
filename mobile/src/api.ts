@@ -34,6 +34,8 @@ export interface Me {
   emailVerified: boolean;
   firstName: string;
   lastName: string;
+  /** Short-lived signed link to the profile photo; absent on older servers. */
+  photoUrl?: string | null;
   phone: string | null;
   locale: ServerLocale;
   country?: string;
@@ -906,6 +908,24 @@ export async function downloadFile(path: string, fileName: string) {
   await saveFile(await res.blob(), fileName);
 }
 
+/** Uploads a resized JPEG through a signed link, then attaches it: `<base>/upload-url`, PUT to storage, PUT `<base>`. */
+async function uploadPhoto<T>(base: string, photo: Blob): Promise<T> {
+  const slot = await request<{ key: string; upload: { url: string } }>('POST', `${base}/upload-url`, {
+    contentType: 'image/jpeg',
+    sizeBytes: photo.size,
+  });
+  // The WebView's own fetch, not Capacitor's native HTTP bridge: binary bodies go
+  // through unchanged, and the storage link allows any origin (like a bucket's CORS).
+  const webFetch = (window as { CapacitorWebFetch?: typeof fetch }).CapacitorWebFetch ?? fetch;
+  const res = await webFetch(slot.upload.url, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'image/jpeg' },
+    body: photo,
+  });
+  if (!res.ok) throw new ApiError(res.status, `Upload failed (${res.status})`);
+  return request<T>('PUT', base, { key: slot.key });
+}
+
 // ---- Endpoints ----
 export const api = {
   // Account
@@ -955,23 +975,10 @@ export const api = {
   updatePet: (id: string, patch: Partial<NewPet & { emergencyAccessAllowed: boolean }>) =>
     request<Pet>('PATCH', `/v1/pets/${id}`, patch),
   /** Uploads a (resized) JPEG to the signed link the API hands out, then attaches it. */
-  async setPetPhoto(petId: string, photo: Blob) {
-    const slot = await request<{ key: string; upload: { url: string } }>('POST', `/v1/pets/${petId}/photo/upload-url`, {
-      contentType: 'image/jpeg',
-      sizeBytes: photo.size,
-    });
-    // The WebView's own fetch, not Capacitor's native HTTP bridge: binary bodies go
-    // through unchanged, and the storage link allows any origin (like a bucket's CORS).
-    const webFetch = (window as { CapacitorWebFetch?: typeof fetch }).CapacitorWebFetch ?? fetch;
-    const res = await webFetch(slot.upload.url, {
-      method: 'PUT',
-      headers: { 'Content-Type': 'image/jpeg' },
-      body: photo,
-    });
-    if (!res.ok) throw new ApiError(res.status, `Upload failed (${res.status})`);
-    return request<Pet>('PUT', `/v1/pets/${petId}/photo`, { key: slot.key });
-  },
+  setPetPhoto: (petId: string, photo: Blob) => uploadPhoto<Pet>(`/v1/pets/${petId}/photo`, photo),
   removePetPhoto: (petId: string) => request<void>('DELETE', `/v1/pets/${petId}/photo`),
+  setMyPhoto: (photo: Blob) => uploadPhoto<Me>('/v1/me/photo', photo),
+  removeMyPhoto: () => request<void>('DELETE', '/v1/me/photo'),
   visits: (petId: string) => items(request<{ items: Visit[] }>('GET', `/v1/pets/${petId}/visits`)),
   vaccinations: (petId: string) => items(request<{ items: Vaccination[] }>('GET', `/v1/pets/${petId}/vaccinations`)),
   grants: (petId: string) => items(request<{ items: AccessGrant[] }>('GET', `/v1/pets/${petId}/access-grants`)),
