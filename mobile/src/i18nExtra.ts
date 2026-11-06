@@ -351,6 +351,8 @@ export const extraEn = {
   emailVerifiedNotice: 'Your e-mail address is verified. You can log in.',
   backToLogin: 'Back to login',
   myPhoto: 'Your photo',
+  recordsVetsOnly:
+    'Visits and medical records are shown to the clinic’s vets. The desk sees the owner details, appointments, tasks and invoices.',
   myPhotoHint: 'Shown to the clinics you work with and in messages.',
   photoFailed: 'This image could not be read. Try another photo (JPEG or PNG).',
   sectionMyPets: 'My pets and care',
@@ -1048,6 +1050,8 @@ export const extraHe: ExtraStrings = {
   emailVerifiedNotice: 'כתובת הדוא״ל אומתה. אפשר להתחבר.',
   backToLogin: 'חזרה להתחברות',
   myPhoto: 'התמונה שלכם',
+  recordsVetsOnly:
+    'ביקורים ורשומות רפואיות מוצגים לוטרינרים של המרפאה. הדלפק רואה את פרטי הבעלים, התורים, המשימות והחשבוניות.',
   myPhotoHint: 'מוצגת למרפאות שאיתן אתם עובדים ובהודעות.',
   photoFailed: 'לא הצלחנו לקרוא את התמונה. נסו תמונה אחרת (JPEG או PNG).',
   sectionMyPets: 'חיות המחמד והטיפול',
@@ -1744,6 +1748,8 @@ export const extraAr: ExtraStrings = {
   emailVerifiedNotice: 'تم التحقق من بريدك الإلكتروني. يمكنك تسجيل الدخول.',
   backToLogin: 'العودة لتسجيل الدخول',
   myPhoto: 'صورتك',
+  recordsVetsOnly:
+    'الزيارات والسجلات الطبية تظهر للأطباء البيطريين في العيادة. يرى موظفو الاستقبال بيانات المالك والمواعيد والمهام والفواتير.',
   myPhotoHint: 'تظهر للعيادات التي تتعامل معها وفي الرسائل.',
   photoFailed: 'تعذّرت قراءة هذه الصورة. جرّب صورة أخرى (JPEG أو PNG).',
   sectionMyPets: 'حيواناتي والرعاية',

@@ -9,6 +9,7 @@ import {
   type NewVisit,
   type Patient,
   type VaccineCode,
+  type Visit,
 } from '../api';
 import { useApp } from '../ctx';
 import { intlLocale, pick } from '../i18n';
@@ -370,7 +371,11 @@ export function PatientFile({
   // Only vets record visits and run triage; clinic admins see the file.
   const isVet = clinics.some((c) => c.clinicId === clinicId && c.roles.includes('VET'));
   const canRecord = p.grant.canWrite && isVet;
-  const visits = useLoad(() => api.clinicVisits(p.petId, clinicId), [p.petId, clinicId]);
+  // Medical records are for the clinic's vets; the desk sees the file's other sections.
+  const visits = useLoad(
+    () => (isVet ? api.clinicVisits(p.petId, clinicId) : Promise.resolve([] as Visit[])),
+    [p.petId, clinicId, isVet],
+  );
   const docs = useAction();
   const contact = p.owner
     ? { name: `${p.owner.firstName} ${p.owner.lastName}`, phone: p.owner.phone, email: p.owner.email }
@@ -497,7 +502,8 @@ export function PatientFile({
           { value: 'billing', label: t.invoices },
         ]}
       />
-      {section === 'visits' && (
+      {section === 'visits' && !isVet && <Notice tone="neutral">{t.recordsVetsOnly}</Notice>}
+      {section === 'visits' && isVet && (
         <>
           {visits.loading && !visits.data && <Loading />}
           <ErrorBox error={visits.error} onRetry={visits.reload} />

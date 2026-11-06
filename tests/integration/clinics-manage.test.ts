@@ -177,7 +177,10 @@ describe('managing a clinic', () => {
       expect(
         (await request(h.app).put(`/v1/clinics/${clinic.id}/hours`).set(actor.auth).send({ hours: [] })).status,
       ).toBe(403);
-      expect((await request(h.app).get(`/v1/clinics/${clinic.id}/staff`).set(actor.auth)).status).toBe(403);
+      // The team list is readable by the clinic's own staff (the vet), not by outsiders.
+      expect((await request(h.app).get(`/v1/clinics/${clinic.id}/staff`).set(actor.auth)).status).toBe(
+        actor === vet ? 200 : 403,
+      );
     }
     expect((await request(h.app).patch(`/v1/clinics/${clinic.id}`).send({ is24h: true })).status).toBe(401);
   });

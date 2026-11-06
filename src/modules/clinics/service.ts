@@ -3,7 +3,7 @@ import type { Deps } from '../../deps.js';
 import type { Prisma } from '../../generated/prisma/client.js';
 import type { ClinicRole } from '../../generated/prisma/enums.js';
 import { decodeCursor, encodeCursor } from '../../lib/cursor.js';
-import { AppError, badRequest, conflict, notFound } from '../../lib/errors.js';
+import { AppError, badRequest, conflict, forbidden, notFound } from '../../lib/errors.js';
 import { pickText, type Locale, type LocalizedText } from '../../lib/i18n/index.js';
 import { newId } from '../../lib/ids.js';
 import { israelLocalTime, localTimeIn } from '../../lib/time.js';
@@ -306,8 +306,11 @@ export function createClinicsService({ db }: Pick<Deps, 'db'>) {
       return get(actor, clinicId, locale);
     },
 
+    /** The team, readable by everyone who works at the clinic (tasks are assigned to colleagues); managed by its admins. */
     async listStaff(actor: Actor, clinicId: string) {
-      await loadForManagement(actor, clinicId);
+      const clinic = await db.clinic.findUnique({ where: { id: clinicId }, select: { id: true, deletedAt: true } });
+      if (!clinic || clinic.deletedAt) throw notFound();
+      if (actor.platformRole !== 'PLATFORM_ADMIN' && !(await rolesAt(actor, clinicId)).length) throw forbidden();
       const rows = await db.clinicStaff.findMany({
         where: { clinicId },
         include: { user: { include: { vetProfile: true } } },
