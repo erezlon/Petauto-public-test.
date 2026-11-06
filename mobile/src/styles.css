@@ -176,6 +176,8 @@ button {
   max-width: 680px;
   margin-inline: auto;
   display: grid;
+  /* minmax(0, …): a grid item (a scrolling chip row, a long word) can never widen the screen. */
+  grid-template-columns: minmax(0, 1fr);
   gap: 12px;
 }
 .pad-y {
@@ -736,7 +738,7 @@ button.reminder:active {
 }
 .row2 {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 10px;
 }
 .check {
@@ -2302,7 +2304,7 @@ label.primary {
 /* ---- Care and weight ---- */
 .quick-pair {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 10px;
 }
 .card.quick {
@@ -3169,7 +3171,7 @@ details.card summary {
 @media (min-width: 720px) {
   .demo-chips {
     display: grid;
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .demo-chip {
     white-space: normal;
@@ -3692,4 +3694,35 @@ kbd {
 /* Checked-in patients stand out on the agenda. */
 .appt-row.arrived {
   background: color-mix(in srgb, var(--brand) 8%, transparent);
+}
+
+/* A person's photo in place of their initials (same circle). */
+.initials.photo {
+  padding: 0;
+  overflow: hidden;
+}
+.initials.photo img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.initials.photo.lg {
+  width: 96px;
+  height: 96px;
+  font-size: 28px;
+}
+.profile-photo {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  margin-bottom: 8px;
+}
+.profile-photo .photo-pick {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
 }

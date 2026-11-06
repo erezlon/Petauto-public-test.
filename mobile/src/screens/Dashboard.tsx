@@ -332,7 +332,7 @@ export function NewTaskForm({ clinicId, petId, onAdded }: { clinicId: string; pe
   const [kind, setKind] = useState<TaskKind>('FOLLOW_UP');
   const [dueAt, setDueAt] = useState('');
   const [assigneeId, setAssigneeId] = useState('');
-  const staff = useLoad(() => api.clinicStaff(clinicId), [clinicId]);
+  const staff = useLoad(() => api.clinicStaff(clinicId).catch(() => []), [clinicId]);
   const action = useAction();
   async function submit(e: FormEvent) {
     e.preventDefault();

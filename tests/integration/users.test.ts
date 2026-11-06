@@ -198,3 +198,29 @@ describe('admin user management', () => {
       .expect(404);
   });
 });
+
+describe('profile photos', () => {
+  it('issues a signed upload, attaches the uploaded object, serves a signed URL, and removes it', async () => {
+    const user = await registerUser(h);
+    const upload = await request(h.app)
+      .post('/v1/me/photo/upload-url')
+      .set(user.auth)
+      .send({ contentType: 'image/jpeg', sizeBytes: 1024 })
+      .expect(201);
+    expect(upload.body.key).toMatch(new RegExp(`^users/${user.id}/photo/[0-9a-f-]+\\.jpg$`));
+    // Before the upload happened, or with someone else's key: refused.
+    await request(h.app).put('/v1/me/photo').set(user.auth).send({ key: upload.body.key }).expect(400);
+    const other = await registerUser(h);
+    await request(h.app).put('/v1/me/photo').set(other.auth).send({ key: upload.body.key }).expect(400);
+
+    await h.deps.storage.put(upload.body.key, new Uint8Array(1024), 'image/jpeg');
+    const me = await request(h.app).put('/v1/me/photo').set(user.auth).send({ key: upload.body.key }).expect(200);
+    expect(me.body.photoUrl).toContain(encodeURIComponent(upload.body.key));
+    expect((await request(h.app).get('/v1/me').set(user.auth)).body.photoUrl).toContain('users%2F');
+    expect((await request(h.app).get('/v1/me').set(other.auth)).body.photoUrl).toBeNull();
+
+    await request(h.app).delete('/v1/me/photo').set(user.auth).expect(204);
+    expect((await request(h.app).get('/v1/me').set(user.auth)).body.photoUrl).toBeNull();
+    expect(await h.deps.storage.head(upload.body.key)).toBeNull();
+  });
+});

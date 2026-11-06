@@ -172,28 +172,62 @@ export function PetAvatar({
 const MAX_PHOTO_SIDE = 800;
 
 /** Shrinks a picked image to a JPEG of at most `maxSide` px per side (800 px is about 100–200 KB). */
+/** Decodes a picked image: createImageBitmap (honours EXIF orientation) with an <img> fallback for WebViews that lack it or refuse the format. */
+async function decodeImage(
+  file: Blob,
+): Promise<{ source: CanvasImageSource; width: number; height: number; done: () => void }> {
+  if (typeof createImageBitmap === 'function') {
+    try {
+      const bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' } as ImageBitmapOptions);
+      return { source: bitmap, width: bitmap.width, height: bitmap.height, done: () => bitmap.close() };
+    } catch {
+      /* fall through to the <img> decoder */
+    }
+  }
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const el = new Image();
+      el.onload = () => resolve(el);
+      el.onerror = () => reject(new Error('unreadable image'));
+      el.src = url;
+    });
+    return { source: img, width: img.naturalWidth, height: img.naturalHeight, done: () => URL.revokeObjectURL(url) };
+  } catch (e) {
+    URL.revokeObjectURL(url);
+    throw e;
+  }
+}
+
 export async function resizeImage(file: Blob, maxSide = MAX_PHOTO_SIDE): Promise<Blob> {
-  const bitmap = await createImageBitmap(file);
-  const scale = Math.min(1, maxSide / Math.max(bitmap.width, bitmap.height));
+  const { source, width, height, done } = await decodeImage(file);
+  if (!width || !height) {
+    done();
+    throw new Error('unreadable image');
+  }
+  const scale = Math.min(1, maxSide / Math.max(width, height));
   const canvas = document.createElement('canvas');
-  canvas.width = Math.round(bitmap.width * scale);
-  canvas.height = Math.round(bitmap.height * scale);
-  canvas.getContext('2d')!.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-  bitmap.close();
+  canvas.width = Math.max(1, Math.round(width * scale));
+  canvas.height = Math.max(1, Math.round(height * scale));
+  canvas.getContext('2d')!.drawImage(source, 0, 0, canvas.width, canvas.height);
+  done();
   return new Promise((resolve, reject) =>
-    canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('Could not read the image'))), 'image/jpeg', 0.85),
+    canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('unreadable image'))), 'image/jpeg', 0.85),
   );
 }
 
 /** Opens the gallery / camera (Android offers both) and returns a resized JPEG. */
 export function PhotoButton({
   onPicked,
+  onError,
   children,
   className = 'photo-btn',
   maxSide,
   multiple = false,
 }: {
   onPicked: (photo: Blob) => void;
+  /** An image that could not be read; without it the error is shown in a dialog. */
+  onError?: (error: unknown) => void;
   children: ReactNode;
   className?: string;
   maxSide?: number;
@@ -210,7 +244,8 @@ export function PhotoButton({
         onChange={(e) => {
           const files = [...(e.target.files ?? [])];
           e.target.value = '';
-          for (const file of files) void resizeImage(file, maxSide).then(onPicked, (err) => alert(String(err)));
+          for (const file of files)
+            void resizeImage(file, maxSide).then(onPicked, (err) => (onError ? onError(err) : alert(String(err))));
         }}
       />
     </label>
@@ -245,6 +280,17 @@ export function Initials({ name }: { name: string }) {
     .join('')
     .slice(0, 2);
   return <span className="initials">{letters}</span>;
+}
+
+/** A person: their photo when they have one, else their initials. */
+export function PersonAvatar({ name, photoUrl, size }: { name: string; photoUrl?: string | null; size?: 'lg' }) {
+  if (photoUrl)
+    return (
+      <span className={size ? `initials photo ${size}` : 'initials photo'}>
+        <img src={photoUrl} alt="" />
+      </span>
+    );
+  return <Initials name={name} />;
 }
 
 export function Segmented<T extends string>({

@@ -17,6 +17,7 @@ import { fmt } from '../i18nExtra';
 import { CitySearch, countryName, myLocation, type Place } from './Clinics';
 import { CountryCurrency } from './Country';
 import { Help } from './Help';
+import { Profile } from './More';
 import { startClinic } from './Dashboard';
 import { LanguagePicker, TranslationNote } from './Language';
 import { VetApply } from './More';
@@ -28,6 +29,7 @@ import {
   Field,
   formatDate,
   Initials,
+  PersonAvatar,
   Loading,
   Row,
   Segmented,
@@ -460,8 +462,8 @@ export function ClinicMore() {
   return (
     <div className="pad">
       {me && (
-        <div className="card profile-card">
-          <Initials name={`${me.firstName} ${me.lastName}`} />
+        <button className="card profile-card" onClick={() => push({ title: t.profile, render: () => <Profile /> })}>
+          <PersonAvatar name={`${me.firstName} ${me.lastName}`} photoUrl={me.photoUrl} />
           <span className="row-text">
             <strong>
               {me.firstName} {me.lastName}
@@ -475,7 +477,7 @@ export function ClinicMore() {
               {t.vetStatus[me.vetProfile.status]}
             </span>
           )}
-        </div>
+        </button>
       )}
       {manages && clinicId && (
         <>
