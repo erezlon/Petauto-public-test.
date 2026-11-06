@@ -628,6 +628,7 @@
   "emailVerifiedNotice": "Ihre E-Mail-Adresse ist bestätigt. Sie können sich anmelden.",
   "backToLogin": "Zurück zur Anmeldung",
   "myPhoto": "Ihr Foto",
+  "recordsVetsOnly": "Besuche und Krankenakten werden den Tierärzten der Klinik angezeigt. Der Empfang sieht die Halterdaten, Termine, Aufgaben und Rechnungen.",
   "myPhotoHint": "Wird den Kliniken, mit denen Sie zusammenarbeiten, und in Nachrichten angezeigt.",
   "photoFailed": "Dieses Bild konnte nicht gelesen werden. Versuchen Sie ein anderes Foto (JPEG oder PNG).",
   "sectionMyPets": "Meine Tiere und ihre Versorgung",

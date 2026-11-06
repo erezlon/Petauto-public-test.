@@ -628,6 +628,7 @@
   "emailVerifiedNotice": "Voamarina ny adiresy mailakao. Afaka miditra ianao.",
   "backToLogin": "Hiverina amin'ny fidirana",
   "myPhoto": "Ny sarinao",
+  "recordsVetsOnly": "Ny fitsidihana sy ny firaketana ara-pitsaboana dia aseho amin'ny dokotera bibin'ny toeram-pitsaboana. Ny birao dia mahita ny mombamomba ny tompony, ny fotoana, ny asa ary ny faktiora.",
   "myPhotoHint": "Aseho amin'ny toeram-pitsaboana iarahanao miasa sy ao amin'ny hafatra.",
   "photoFailed": "Tsy afaka novakiana ity sary ity. Andramo sary hafa (JPEG na PNG).",
   "sectionMyPets": "Ny biby fiompiko sy ny fikarakarana",

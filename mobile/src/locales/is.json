@@ -945,6 +945,7 @@
   "emailVerifiedNotice": "Netfangið þitt er staðfest. Þú getur skráð þig inn.",
   "backToLogin": "Aftur í innskráningu",
   "myPhoto": "Myndin þín",
+  "recordsVetsOnly": "Heimsóknir og sjúkraskrár birtast dýralæknum stofunnar. Móttakan sér upplýsingar um eigandann, tímabókanir, verkefni og reikninga.",
   "myPhotoHint": "Birtist þeim dýralæknastofum sem þú vinnur með og í skilaboðum.",
   "photoFailed": "Ekki tókst að lesa þessa mynd. Prófaðu aðra mynd (JPEG eða PNG).",
   "sectionMyPets": "Dýrin mín og umönnun",

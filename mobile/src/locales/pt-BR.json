@@ -628,6 +628,7 @@
   "emailVerifiedNotice": "Seu endereço de e-mail foi confirmado. Você já pode entrar.",
   "backToLogin": "Voltar ao login",
   "myPhoto": "Sua foto",
+  "recordsVetsOnly": "As consultas e os registros médicos são exibidos aos veterinários da clínica. A recepção vê os dados do tutor, os agendamentos, as tarefas e as faturas.",
   "myPhotoHint": "Aparece para as clínicas com que você trabalha e nas mensagens.",
   "photoFailed": "Não foi possível ler esta imagem. Tente outra foto (JPEG ou PNG).",
   "sectionMyPets": "Meus pets e cuidados",

@@ -945,6 +945,7 @@
   "emailVerifiedNotice": "Jūsu e-pasta adrese ir apstiprināta. Varat pieteikties.",
   "backToLogin": "Atpakaļ uz pieteikšanos",
   "myPhoto": "Jūsu fotoattēls",
+  "recordsVetsOnly": "Vizītes un medicīniskie ieraksti ir redzami klīnikas veterinārārstiem. Reģistratūra redz īpašnieka datus, pierakstus, uzdevumus un rēķinus.",
   "myPhotoHint": "Redzams klīnikām, ar kurām sadarbojaties, un ziņās.",
   "photoFailed": "Šo attēlu neizdevās nolasīt. Mēģiniet citu fotoattēlu (JPEG vai PNG).",
   "sectionMyPets": "Mani mājdzīvnieki un aprūpe",

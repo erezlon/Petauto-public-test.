@@ -628,6 +628,7 @@
   "emailVerifiedNotice": "Zure helbide elektronikoa egiaztatu da. Saioa has dezakezu.",
   "backToLogin": "Itzuli saio-hasierara",
   "myPhoto": "Zure argazkia",
+  "recordsVetsOnly": "Bisitak eta historia klinikoa klinikako albaitariei erakusten zaizkie. Harrerak jabearen datuak, hitzorduak, zereginak eta fakturak ikusten ditu.",
   "myPhotoHint": "Lan egiten duzun klinikei eta mezuetan erakusten zaie.",
   "photoFailed": "Ezin izan da irudi hau irakurri. Probatu beste argazki bat (JPEG edo PNG).",
   "sectionMyPets": "Nire maskotak eta zaintza",

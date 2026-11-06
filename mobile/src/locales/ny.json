@@ -628,6 +628,7 @@
   "emailVerifiedNotice": "Adilesi yanu ya imelo yatsimikizidwa. Mutha kulowa.",
   "backToLogin": "Bwererani kuti mulowe",
   "myPhoto": "Chithunzi chanu",
+  "recordsVetsOnly": "Maulendo ndi zolemba zachipatala zimaonetsedwa kwa madokotala a ziweto a chipatala. Desiki imaona zambiri za mwini, mapangano, ntchito ndi ma invoice.",
   "myPhotoHint": "Chimaoneka ku zipatala zomwe mumagwira nazo ntchito komanso mu mauthenga.",
   "photoFailed": "Chithunzichi sichinathe kuwerengedwa. Yesani chithunzi china (JPEG kapena PNG).",
   "sectionMyPets": "Ziweto zanga ndi chisamaliro",

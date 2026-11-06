@@ -623,6 +623,7 @@
   "emailVerifiedNotice": "您的电子邮箱已验证，可以登录了。",
   "backToLogin": "返回登录",
   "myPhoto": "您的照片",
+  "recordsVetsOnly": "就诊和病历会显示给诊所的兽医。前台可看到主人信息、预约、任务和发票。",
   "myPhotoHint": "会显示给与您合作的诊所，并出现在消息中。",
   "photoFailed": "无法读取此图片。请换一张照片（JPEG 或 PNG）。",
   "sectionMyPets": "我的宠物与护理",

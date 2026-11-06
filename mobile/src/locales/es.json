@@ -628,6 +628,7 @@
   "emailVerifiedNotice": "Su dirección de correo electrónico está verificada. Ya puede iniciar sesión.",
   "backToLogin": "Volver al inicio de sesión",
   "myPhoto": "Su foto",
+  "recordsVetsOnly": "Las visitas y los registros médicos se muestran a los veterinarios de la clínica. La recepción ve los datos del dueño, las citas, las tareas y las facturas.",
   "myPhotoHint": "Se muestra a las clínicas con las que trabaja y en los mensajes.",
   "photoFailed": "No se ha podido leer esta imagen. Pruebe con otra foto (JPEG o PNG).",
   "sectionMyPets": "Mis mascotas y sus cuidados",

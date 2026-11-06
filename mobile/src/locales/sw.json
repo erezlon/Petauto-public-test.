@@ -628,6 +628,7 @@
   "emailVerifiedNotice": "Anwani yako ya barua pepe imethibitishwa. Unaweza kuingia.",
   "backToLogin": "Rudi kwenye kuingia",
   "myPhoto": "Picha yako",
+  "recordsVetsOnly": "Ziara na rekodi za matibabu huonyeshwa kwa madaktari wa mifugo wa kliniki. Mapokezi huona maelezo ya mmiliki, miadi, kazi na ankara.",
   "myPhotoHint": "Inaonekana kwa kliniki unazofanya nazo kazi na kwenye ujumbe.",
   "photoFailed": "Picha hii haikuweza kusomwa. Jaribu picha nyingine (JPEG au PNG).",
   "sectionMyPets": "Wanyama wangu na utunzaji",

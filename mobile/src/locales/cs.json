@@ -628,6 +628,7 @@
   "emailVerifiedNotice": "Vaše e-mailová adresa je ověřena. Můžete se přihlásit.",
   "backToLogin": "Zpět na přihlášení",
   "myPhoto": "Vaše fotografie",
+  "recordsVetsOnly": "Návštěvy a zdravotní dokumentace se zobrazují veterinářům kliniky. Recepce vidí údaje o majiteli, objednávky, úkoly a faktury.",
   "myPhotoHint": "Zobrazuje se klinikám, se kterými spolupracujete, a ve zprávách.",
   "photoFailed": "Tento obrázek se nepodařilo načíst. Zkuste jinou fotografii (JPEG nebo PNG).",
   "sectionMyPets": "Moji mazlíčci a péče",

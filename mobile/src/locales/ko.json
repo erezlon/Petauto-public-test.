@@ -628,6 +628,7 @@
   "emailVerifiedNotice": "이메일 주소가 인증되었습니다. 로그인할 수 있습니다.",
   "backToLogin": "로그인으로 돌아가기",
   "myPhoto": "내 사진",
+  "recordsVetsOnly": "진료와 의료 기록은 클리닉의 수의사에게 표시됩니다. 접수처에는 보호자 정보, 예약, 작업, 청구서가 표시됩니다.",
   "myPhotoHint": "함께 일하는 병원과 메시지에 표시됩니다.",
   "photoFailed": "이 이미지를 읽을 수 없습니다. 다른 사진을 사용해 보세요 (JPEG 또는 PNG).",
   "sectionMyPets": "내 반려동물과 케어",

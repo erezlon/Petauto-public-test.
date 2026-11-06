@@ -628,6 +628,7 @@
   "emailVerifiedNotice": "Endagiriro ya imeyiro yo ekakasiddwa. Osobola okuyingira.",
   "backToLogin": "Ddayo ku kuyingira",
   "myPhoto": "Ekifaananyi kyo",
+  "recordsVetsOnly": "Okukyalira n'ebiwandiiko by'obujjanjabi bilagibwa abasawo b'ensolo ab'eddwaliro. Ab'oku meeza balaba ebikwata ku nnannyini ensolo, entegeka z'okulabagana, emirimu ne invoice.",
   "myPhotoHint": "Kirabibwa amalwaliro g'okolera nago ne mu bubaka.",
   "photoFailed": "Ekifaananyi kino tekisobose kusomebwa. Gezaako ekifaananyi ekirala (JPEG oba PNG).",
   "sectionMyPets": "Ensolo zange n'okulabirira",

@@ -628,6 +628,7 @@
   "emailVerifiedNotice": "Aterese ea hau ea imeile e netefalitsoe. U ka kena.",
   "backToLogin": "Khutlela ho kena",
   "myPhoto": "Foto ya hao",
+  "recordsVetsOnly": "Diketelo le direkoto tsa bongaka di bontshwa dingaka tsa diphoofolo tsa kliniki. Tafole ya kamohelo e bona dintlha tsa mong'a phoofolo, likopano, mesebetsi le di-invoice.",
   "myPhotoHint": "E bontshwa ho dikliniki tseo o sebetsang le tsona le melaetseng.",
   "photoFailed": "Foto ena ha e a kgona ho balwa. Leka foto e nngwe (JPEG kapa PNG).",
   "sectionMyPets": "Diphoofolo tsa ka le tlhokomelo",

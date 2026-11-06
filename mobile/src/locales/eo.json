@@ -628,6 +628,7 @@
   "emailVerifiedNotice": "Via retpoŝtadreso estas kontrolita. Vi povas ensaluti.",
   "backToLogin": "Reen al ensaluto",
   "myPhoto": "Via foto",
+  "recordsVetsOnly": "Vizitoj kaj medicinaj registroj estas montrataj al la bestkuracistoj de la kliniko. La akceptejo vidas la datumojn de la posedanto, rendevuojn, taskojn kaj fakturojn.",
   "myPhotoHint": "Montrata al la klinikoj, kun kiuj vi laboras, kaj en mesaĝoj.",
   "photoFailed": "Ne eblis legi ĉi tiun bildon. Provu alian foton (JPEG aŭ PNG).",
   "sectionMyPets": "Miaj bestoj kaj prizorgo",

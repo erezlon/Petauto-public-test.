@@ -628,6 +628,7 @@
   "emailVerifiedNotice": "Adres e-mail został zweryfikowany. Można się zalogować.",
   "backToLogin": "Powrót do logowania",
   "myPhoto": "Państwa zdjęcie",
+  "recordsVetsOnly": "Wizyty i dokumentacja medyczna są widoczne dla weterynarzy kliniki. Recepcja widzi dane właściciela, terminy wizyt, zadania i faktury.",
   "myPhotoHint": "Widoczne dla klinik, z którymi Państwo współpracują, oraz w wiadomościach.",
   "photoFailed": "Nie udało się odczytać tego obrazu. Prosimy spróbować innego zdjęcia (JPEG lub PNG).",
   "sectionMyPets": "Moje zwierzęta i opieka",

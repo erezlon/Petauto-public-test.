@@ -628,6 +628,7 @@
   "emailVerifiedNotice": "Il Suo indirizzo e-mail è verificato. Può accedere.",
   "backToLogin": "Torna all’accesso",
   "myPhoto": "La sua foto",
+  "recordsVetsOnly": "Le visite e le cartelle cliniche sono visibili ai veterinari della clinica. La reception vede i dati del proprietario, gli appuntamenti, le attività e le fatture.",
   "myPhotoHint": "Viene mostrata alle cliniche con cui collabora e nei messaggi.",
   "photoFailed": "Non è stato possibile leggere questa immagine. Provi con un'altra foto (JPEG o PNG).",
   "sectionMyPets": "I miei animali e le loro cure",

@@ -945,6 +945,7 @@
   "emailVerifiedNotice": "Sähköpostiosoitteesi on vahvistettu. Voit kirjautua sisään.",
   "backToLogin": "Takaisin kirjautumiseen",
   "myPhoto": "Kuvasi",
+  "recordsVetsOnly": "Käynnit ja potilastiedot näytetään klinikan eläinlääkäreille. Vastaanotto näkee omistajan tiedot, ajanvaraukset, tehtävät ja laskut.",
   "myPhotoHint": "Näkyy klinikoille, joiden kanssa työskentelet, sekä viesteissä.",
   "photoFailed": "Tätä kuvaa ei voitu lukea. Kokeile toista kuvaa (JPEG tai PNG).",
   "sectionMyPets": "Lemmikkini ja hoito",

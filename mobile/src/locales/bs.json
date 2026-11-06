@@ -628,6 +628,7 @@
   "emailVerifiedNotice": "Vaša e-mail adresa je potvrđena. Možete se prijaviti.",
   "backToLogin": "Nazad na prijavu",
   "myPhoto": "Vaša fotografija",
+  "recordsVetsOnly": "Posjete i medicinska dokumentacija prikazuju se veterinarima klinike. Recepcija vidi podatke o vlasniku, termine, zadatke i fakture.",
   "myPhotoHint": "Prikazuje se klinikama s kojima sarađujete i u porukama.",
   "photoFailed": "Ovu sliku nije bilo moguće pročitati. Pokušajte s drugom fotografijom (JPEG ili PNG).",
   "sectionMyPets": "Moji ljubimci i njega",

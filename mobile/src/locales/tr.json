@@ -628,6 +628,7 @@
   "emailVerifiedNotice": "E-posta adresiniz doğrulandı. Giriş yapabilirsiniz.",
   "backToLogin": "Girişe dön",
   "myPhoto": "Fotoğrafınız",
+  "recordsVetsOnly": "Ziyaretler ve tıbbi kayıtlar kliniğin veterinerlerine gösterilir. Resepsiyon sahibinin bilgilerini, randevuları, görevleri ve faturaları görür.",
   "myPhotoHint": "Birlikte çalıştığınız kliniklere ve mesajlarda gösterilir.",
   "photoFailed": "Bu görsel okunamadı. Başka bir fotoğraf deneyin (JPEG veya PNG).",
   "sectionMyPets": "Evcil hayvanlarım ve bakım",

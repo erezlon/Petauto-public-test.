@@ -628,6 +628,7 @@
   "emailVerifiedNotice": "Votre adresse e-mail est vérifiée. Vous pouvez vous connecter.",
   "backToLogin": "Retour à la connexion",
   "myPhoto": "Votre photo",
+  "recordsVetsOnly": "Les consultations et les dossiers médicaux sont visibles par les vétérinaires de la clinique. L’accueil voit les coordonnées du propriétaire, les rendez-vous, les tâches et les factures.",
   "myPhotoHint": "Visible par les cliniques avec lesquelles vous travaillez et dans les messages.",
   "photoFailed": "Cette image n’a pas pu être lue. Essayez une autre photo (JPEG ou PNG).",
   "sectionMyPets": "Mes animaux et leurs soins",

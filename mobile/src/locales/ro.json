@@ -628,6 +628,7 @@
   "emailVerifiedNotice": "Adresa dvs. de e-mail este verificată. Vă puteți autentifica.",
   "backToLogin": "Înapoi la autentificare",
   "myPhoto": "Fotografia dumneavoastră",
+  "recordsVetsOnly": "Vizitele și fișele medicale sunt afișate veterinarilor clinicii. Recepția vede datele proprietarului, programările, sarcinile și facturile.",
   "myPhotoHint": "Se afișează clinicilor cu care colaborați și în mesaje.",
   "photoFailed": "Această imagine nu a putut fi citită. Încercați altă fotografie (JPEG sau PNG).",
   "sectionMyPets": "Animalele mele și îngrijirea lor",

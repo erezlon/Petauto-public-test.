@@ -628,6 +628,7 @@
   "emailVerifiedNotice": "メールアドレスが確認されました。ログインできます。",
   "backToLogin": "ログインに戻る",
   "myPhoto": "あなたの写真",
+  "recordsVetsOnly": "受診と診療記録はクリニックの獣医師に表示されます。受付には飼い主の情報、予約、タスク、請求書が表示されます。",
   "myPhotoHint": "連携している動物病院とメッセージに表示されます。",
   "photoFailed": "この画像を読み込めませんでした。別の写真をお試しください（JPEG または PNG）。",
   "sectionMyPets": "マイペットとケア",
