@@ -6,3 +6,6 @@ prisma/migrations
 openapi/openapi.json
 package-lock.json
 mobile/android
+writer-android/build
+writer-android/app/build
+writer-android/.gradle

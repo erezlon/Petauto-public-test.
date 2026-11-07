@@ -95,7 +95,7 @@ as `dont` → `don't`.
 
 - **Your words.** Every word you type and leave is counted; after two uses it
   is part of your vocabulary and never corrected (names, slang, invented words).
-  Add words by hand under Settings → *Words and corrections Muse has learned*.
+  Add words by hand under Settings → _Words and corrections Muse has learned_.
 - **Your word pairs.** Which word follows which, for the next-word predictions
   and as a tie-breaker between candidates.
 - **Corrections you keep.** An accepted correction gets a bonus next time, even
@@ -104,19 +104,19 @@ as `dont` → `don't`.
 - **Corrections you undo.** An undone correction is never made again; undoing
   the same one twice adds the typed word to your vocabulary.
 
-The *Learned* screen lists all of it with a remove button per entry, and a
+The _Learned_ screen lists all of it with a remove button per entry, and a
 "Forget all". "Learn from my typing" switches the learning off.
 
 ## Where things are
 
-| Path | What |
-| --- | --- |
+| Path                                              | What                                                                                                                                                                                              |
+| ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `app/src/main/java/com/erezlon/muse/autocorrect/` | The engine: `Lexicon` (dictionary), `PersonalModel` (what is learned), `EditDistance` + `KeyboardLayout` (how far a typo is), `Corrector` (scoring), `AutocorrectEngine` (edits, undo, the strip) |
-| `app/src/main/java/com/erezlon/muse/ai/` | `Prompts` (one system prompt per kind of text, one user message per action) and `ClaudeService` (streaming through the SDK) |
-| `app/src/main/java/com/erezlon/muse/data/` | Documents (one JSON file each), settings, the encrypted API key, the text types |
-| `app/src/main/java/com/erezlon/muse/ui/` | Library, editor, settings and learned-words screens |
-| `app/src/main/assets/words_en.txt` | The word list, most common first |
-| `app/src/test/` | JUnit tests for the autocorrect: typos, undo, learning, the strip |
+| `app/src/main/java/com/erezlon/muse/ai/`          | `Prompts` (one system prompt per kind of text, one user message per action) and `ClaudeService` (streaming through the SDK)                                                                       |
+| `app/src/main/java/com/erezlon/muse/data/`        | Documents (one JSON file each), settings, the encrypted API key, the text types                                                                                                                   |
+| `app/src/main/java/com/erezlon/muse/ui/`          | Library, editor, settings and learned-words screens                                                                                                                                               |
+| `app/src/main/assets/words_en.txt`                | The word list, most common first                                                                                                                                                                  |
+| `app/src/test/`                                   | JUnit tests for the autocorrect: typos, undo, learning, the strip                                                                                                                                 |
 
 ## Building
 
