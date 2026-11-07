@@ -1,0 +1,16 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- A quill nib with a spark: writing, helped along. -->
+    <path
+        android:fillColor="#F5E9C9"
+        android:pathData="M54,22 C66,30 74,44 72,60 L60,78 L54,86 L48,78 L36,60 C34,44 42,30 54,22 Z" />
+    <path
+        android:fillColor="#2E2A4A"
+        android:pathData="M54,42 C57,42 59,44 59,47 L55,70 L53,70 L49,47 C49,44 51,42 54,42 Z" />
+    <path
+        android:fillColor="#E8B04B"
+        android:pathData="M76,24 L78.5,31.5 L86,34 L78.5,36.5 L76,44 L73.5,36.5 L66,34 L73.5,31.5 Z" />
+</vector>

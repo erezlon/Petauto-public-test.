@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<full-backup-content>
+    <!-- The API key lives in muse_secure.xml and is encrypted with a device key; it would not decrypt elsewhere. -->
+    <exclude domain="sharedpref" path="muse_secure.xml" />
+</full-backup-content>
