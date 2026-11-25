@@ -22,7 +22,7 @@ import { AuthScreen, clearEmailLink, parseEmailLink } from './screens/Auth';
 import { Community } from './screens/Community';
 import { Home } from './screens/Home';
 import { Medical } from './screens/Medical';
-import { More } from './screens/More';
+import { More, Notifications } from './screens/More';
 import { Store } from './screens/Store';
 import { ClinicHome } from './screens/Clinic';
 import { AdminTab, ClinicMore, StaffWelcome, TeamTab } from './screens/ClinicApp';
@@ -438,6 +438,16 @@ export function App() {
                   title="Ctrl+K"
                 >
                   <Icon name="search" size={20} />
+                </button>
+                <button
+                  className="icon-btn rail-bell"
+                  onClick={() => state.push({ title: t.notifications, render: () => <Notifications /> })}
+                  aria-label={t.notifications}
+                >
+                  <Icon name="bell" size={20} />
+                  {unread.notifications > 0 && (
+                    <span className="tab-badge">{unread.notifications > 9 ? '9+' : unread.notifications}</span>
+                  )}
                 </button>
               </div>
             )}
