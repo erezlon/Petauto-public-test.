@@ -31,6 +31,7 @@ import {
   Sheet,
   useAction,
   useLoad,
+  useOpenDocument,
 } from '../ui';
 
 const ils = (agorot: number) => ({ amountAgorot: agorot, currency: 'ILS' as const });
@@ -358,6 +359,7 @@ export function InvoiceForm({
 /** One invoice: lines, totals, and the actions its status allows. */
 export function InvoiceDetail({ clinicId, id, onChanged }: { clinicId: string; id: string; onChanged: () => void }) {
   const { t, locale, push, pop } = useApp();
+  const openDocument = useOpenDocument();
   const inv = useLoad(() => api.invoice(clinicId, id), [clinicId, id]);
   const action = useAction();
   const [paySheet, setPaySheet] = useState(false);
@@ -414,7 +416,9 @@ export function InvoiceDetail({ clinicId, id, onChanged }: { clinicId: string; i
           <button
             className="btn ghost"
             onClick={() =>
-              void api.openHtml(`/v1/clinics/${clinicId}/invoices/${id}/html`).catch((e) => alert(String(e)))
+              void openDocument(`/v1/clinics/${clinicId}/invoices/${id}/html`, t.invoice, 'invoice.html').catch((e) =>
+                alert(String(e)),
+              )
             }
           >
             <Icon name="printer" size={16} /> {t.printInvoice}
@@ -842,6 +846,7 @@ export function MyInvoices() {
 
 function MyInvoice({ id, onChanged }: { id: string; onChanged: () => void }) {
   const { t, locale } = useApp();
+  const openDocument = useOpenDocument();
   const inv = useLoad(() => api.myInvoice(id), [id]);
   const action = useAction();
   const [paid, setPaid] = useState(false);
@@ -878,7 +883,9 @@ function MyInvoice({ id, onChanged }: { id: string; onChanged: () => void }) {
         )}
         <button
           className="btn ghost"
-          onClick={() => void api.openHtml(`/v1/me/invoices/${id}/html`).catch((e) => alert(String(e)))}
+          onClick={() =>
+            void openDocument(`/v1/me/invoices/${id}/html`, t.invoice, 'invoice.html').catch((e) => alert(String(e)))
+          }
         >
           <Icon name="printer" size={16} /> {t.printInvoice}
         </button>

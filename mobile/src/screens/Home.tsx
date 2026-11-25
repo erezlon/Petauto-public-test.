@@ -5,6 +5,7 @@ import { pick } from '../i18n';
 import { Icon, type IconName } from '../icons';
 import { LogoMark } from '../Logo';
 import {
+  dayString,
   ErrorBox,
   formatDate,
   memberNo,
@@ -42,14 +43,15 @@ export function Home() {
 
   const memberships = useLoad(() => (on.plans ? api.myMemberships() : Promise.resolve([])), [pets.length, on.plans]);
   const reminders = useLoad(async () => {
+    // One pet's failed list (a cold server, a pet deleted elsewhere) must not blank the card.
     const lists = await Promise.all(
-      pets.map(async (p) => ({ pet: p, due: dueVaccines(await api.vaccinations(p.id)) })),
+      pets.map(async (p) => ({ pet: p, due: dueVaccines(await api.vaccinations(p.id).catch(() => [])) })),
     );
     return lists.flatMap(({ pet: p, due }) => due.map((d) => ({ ...d, pet: p })));
   }, [pets.map((p) => p.id).join()]);
   // Care tasks due within a week (or overdue), across all pets.
   const care = useLoad(async () => {
-    const soon = new Date(Date.now() + 7 * 86_400_000).toISOString().slice(0, 10);
+    const soon = dayString(new Date(Date.now() + 7 * 86_400_000));
     const lists = await Promise.all(pets.map(async (p) => ({ pet: p, items: await api.care(p.id).catch(() => []) })));
     return lists.flatMap(({ pet: p, items }) =>
       items.filter((c) => c.nextDueAt <= soon).map((c) => ({ ...c, pet: p })),

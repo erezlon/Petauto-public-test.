@@ -1,6 +1,7 @@
+import { Capacitor } from '@capacitor/core';
 import { Component, useEffect, useState, type ReactNode } from 'react';
-import { ApiError, type Money, type Species } from './api';
-import { useI18n } from './ctx';
+import { api, ApiError, fetchDocument, saveFile, type Money, type Species } from './api';
+import { useApp, useI18n } from './ctx';
 import { Icon, type IconName } from './icons';
 import { intlLocale, type Locale, type Strings } from './i18n';
 import { PetArt } from './petArt';
@@ -95,8 +96,18 @@ export function useAction() {
   return { busy, error, run, setError };
 }
 
+/** A day-only date ('2026-11-25') is a calendar day, not UTC midnight: parsed as local time so it never shows a day off. */
+export const parseDate = (iso: string) =>
+  /^\d{4}-\d{2}-\d{2}$/.test(iso)
+    ? new Date(Number(iso.slice(0, 4)), Number(iso.slice(5, 7)) - 1, Number(iso.slice(8, 10)))
+    : new Date(iso);
+
+/** A date as 'YYYY-MM-DD' in local time (today by default), for date inputs and day comparisons. */
+export const dayString = (d = new Date()) =>
+  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
 export const formatDate = (iso: string, locale: Locale) =>
-  new Date(iso).toLocaleDateString(intlLocale(locale), { year: 'numeric', month: 'short', day: 'numeric' });
+  parseDate(iso).toLocaleDateString(intlLocale(locale), { year: 'numeric', month: 'short', day: 'numeric' });
 
 export const formatDateTime = (iso: string, locale: Locale) =>
   new Date(iso).toLocaleString(intlLocale(locale), {
@@ -435,7 +446,7 @@ export function Sheet({
 /** Pet age as "4 yrs" / "7 mo", marked approximate when the DOB is an estimate. */
 export function ageText(pet: { dateOfBirth: string | null; dobIsEstimate: boolean }, t: Strings): string | null {
   if (!pet.dateOfBirth) return null;
-  const dob = new Date(pet.dateOfBirth);
+  const dob = parseDate(pet.dateOfBirth);
   const now = new Date();
   const months = (now.getFullYear() - dob.getFullYear()) * 12 + now.getMonth() - dob.getMonth();
   const text = months >= 12 ? `${Math.floor(months / 12)} ${t.years}` : `${Math.max(months, 0)} ${t.months}`;
@@ -488,4 +499,49 @@ export function useObjectUrl(blob: Blob | null) {
     return () => URL.revokeObjectURL(u);
   }, [blob]);
   return url;
+}
+
+/**
+ * Opens a printable server page (a certificate, an invoice): a new tab on the web
+ * and the desktop; on the phone an in-app page, since the WebView would load the
+ * document over the app with no way back.
+ */
+export function useOpenDocument() {
+  const { push } = useApp();
+  return async (path: string, title: string, fileName: string) => {
+    if (!Capacitor.isNativePlatform()) return api.openHtml(path);
+    const html = await fetchDocument(path);
+    push({ title, render: () => <HtmlPage html={html} fileName={fileName} /> });
+  };
+}
+
+/** The document in a frame, with a share button (a browser, print, a file) through the system sheet. */
+function HtmlPage({ html, fileName }: { html: string; fileName: string }) {
+  const { t } = useI18n();
+  const share = useAction();
+  return (
+    <div className="html-page">
+      <div className="doc-actions">
+        <button
+          className="btn ghost"
+          disabled={share.busy}
+          onClick={() => void share.run(() => saveFile(new Blob([html], { type: 'text/html' }), fileName))}
+        >
+          <Icon name="share" size={18} /> {t.shareDocument}
+        </button>
+      </div>
+      <ErrorBox error={share.error} />
+      <iframe
+        className="html-frame"
+        title={fileName}
+        srcDoc={html}
+        sandbox="allow-same-origin"
+        onLoad={(e) => {
+          // Same origin (srcdoc): size the frame to the document so the page scrolls as one.
+          const doc = e.currentTarget.contentDocument;
+          if (doc) e.currentTarget.style.height = `${doc.documentElement.scrollHeight + 8}px`;
+        }}
+      />
+    </div>
+  );
 }
