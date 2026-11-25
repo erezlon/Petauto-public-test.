@@ -906,7 +906,12 @@ export async function saveFile(blob: Blob, fileName: string) {
       reader.readAsDataURL(blob);
     });
     const { uri } = await Filesystem.writeFile({ path: fileName, data, directory: Directory.Cache });
-    await Share.share({ title: fileName, url: uri });
+    try {
+      await Share.share({ title: fileName, url: uri });
+    } catch (e) {
+      // Dismissing the share sheet is not an error (the plugin rejects with "Share canceled").
+      if (!/cancel/i.test(String((e as { message?: unknown } | null)?.message ?? e))) throw e;
+    }
     return;
   }
   const url = URL.createObjectURL(blob);
@@ -919,25 +924,38 @@ export async function saveFile(blob: Blob, fileName: string) {
   setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }
 
+/** A fetch outside request(): a failed connection is reported the same way (ApiError 0, "server unreachable"). */
+async function connect(fetchOnce: () => Promise<Response>): Promise<Response> {
+  try {
+    return await fetchOnce();
+  } catch {
+    throw new ApiError(0, 'network');
+  }
+}
+
 export async function downloadFile(path: string, fileName: string) {
-  const res = await fetch(`${await settings.server()}${path}`, {
-    headers: {
-      ...(tokens ? { Authorization: `Bearer ${tokens.accessToken}` } : {}),
-      'Accept-Language': currentLocale,
-    },
-  });
+  const res = await connect(async () =>
+    fetch(`${await settings.server()}${path}`, {
+      headers: {
+        ...(tokens ? { Authorization: `Bearer ${tokens.accessToken}` } : {}),
+        'Accept-Language': currentLocale,
+      },
+    }),
+  );
   if (!res.ok) throw new ApiError(res.status, res.statusText);
   await saveFile(await res.blob(), fileName);
 }
 
 /** A printable server page (an invoice, a certificate) fetched with the session, as HTML. */
 export async function fetchDocument(path: string): Promise<string> {
-  const res = await fetch(`${await settings.server()}${path}`, {
-    headers: {
-      ...(tokens ? { Authorization: `Bearer ${tokens.accessToken}` } : {}),
-      'Accept-Language': currentLocale,
-    },
-  });
+  const res = await connect(async () =>
+    fetch(`${await settings.server()}${path}`, {
+      headers: {
+        ...(tokens ? { Authorization: `Bearer ${tokens.accessToken}` } : {}),
+        'Accept-Language': currentLocale,
+      },
+    }),
+  );
   if (!res.ok) throw new ApiError(res.status, res.statusText);
   return res.text();
 }
@@ -951,11 +969,13 @@ async function uploadPhoto<T>(base: string, photo: Blob): Promise<T> {
   // The WebView's own fetch, not Capacitor's native HTTP bridge: binary bodies go
   // through unchanged, and the storage link allows any origin (like a bucket's CORS).
   const webFetch = (window as { CapacitorWebFetch?: typeof fetch }).CapacitorWebFetch ?? fetch;
-  const res = await webFetch(slot.upload.url, {
-    method: 'PUT',
-    headers: { 'Content-Type': 'image/jpeg' },
-    body: photo,
-  });
+  const res = await connect(() =>
+    webFetch(slot.upload.url, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'image/jpeg' },
+      body: photo,
+    }),
+  );
   if (!res.ok) throw new ApiError(res.status, `Upload failed (${res.status})`);
   return request<T>('PUT', base, { key: slot.key });
 }
@@ -1251,8 +1271,9 @@ export const api = {
     request<Invoice>('POST', `/v1/clinics/${clinicId}/invoices/${id}/void`, { reason }),
   /**
    * A printable server page (an invoice, a certificate) opened in a new browser tab.
-   * Web and desktop only: a phone's WebView loads the "new window" over the app with
-   * no way back, so screens go through useOpenDocument (ui.tsx), which shows it in-app there.
+   * Web browsers only: a phone's WebView and the desktop app's single window load the "new
+   * window" over the app with no way back, so screens go through useOpenDocument (ui.tsx),
+   * which shows it in-app there.
    */
   openHtml: async (path: string) => {
     const html = await fetchDocument(path);

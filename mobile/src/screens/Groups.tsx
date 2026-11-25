@@ -205,6 +205,7 @@ function GroupChat({ id, onChanged }: { id: string; onChanged: () => void }) {
         const page = await api.groupMessages(id, lastId.current);
         if (!live) return;
         merge(page.items);
+        setError(undefined); // a poll that failed earlier (offline for a moment) is over
         if (page.items.some((m) => !m.mine)) await api.readGroup(id).catch(() => {});
       } catch (e) {
         if (live) setError(e);

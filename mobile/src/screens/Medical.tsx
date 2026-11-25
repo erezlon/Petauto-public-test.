@@ -43,7 +43,7 @@ export function dueVaccines(list: Vaccination[]) {
     .map((v) => {
       const days = (new Date(v.nextDueAt).getTime() - now) / 86_400_000;
       return {
-        name: v.vaccineName.he,
+        name: v.vaccineName,
         nextDueAt: v.nextDueAt,
         state: days < 0 ? 'overdue' : days <= SOON_DAYS ? 'soon' : 'ok',
       };
@@ -266,7 +266,7 @@ export function VaccinesPanel({ pet }: { pet: Pet }) {
   const print = useAction();
   const openDocument = useOpenDocument();
   if (list.loading) return <Loading />;
-  const due = new Map(dueVaccines(list.data ?? []).map((d) => [d.name, d.state]));
+  const due = new Map(dueVaccines(list.data ?? []).map((d) => [d.name.he, d.state]));
   return (
     <>
       <ErrorBox error={list.error} onRetry={list.reload} />

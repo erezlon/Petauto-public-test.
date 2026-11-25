@@ -1,5 +1,5 @@
 import { Capacitor } from '@capacitor/core';
-import { Component, useEffect, useState, type ReactNode } from 'react';
+import { Component, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { api, ApiError, fetchDocument, saveFile, type Money, type Patient, type Species } from './api';
 import { useApp, useI18n } from './ctx';
 import { Icon, type IconName } from './icons';
@@ -413,6 +413,57 @@ export function Row({
   );
 }
 
+// Open sheets, dialogs and sub-screens, the topmost last: Escape and the Android back button
+// close the top one (App's back handler calls closeTopSheet before popping a page).
+const openSheets: { close: () => void }[] = [];
+
+/** Closes the topmost open sheet or dialog; false when none is open. */
+export function closeTopSheet(): boolean {
+  const top = openSheets.at(-1);
+  if (!top) return false;
+  top.close();
+  return true;
+}
+
+const FOCUSABLE =
+  'input:not([type="hidden"]), button:not([disabled]), select, textarea, a[href], [tabindex]:not([tabindex="-1"])';
+
+/**
+ * Registers a sheet, dialog or sub-screen while it is open (`active`): the Android back button and,
+ * unless `escape` is false, the Escape key close the topmost one. With `focus` the keyboard focus
+ * moves to the first control inside that element (so do not use autoFocus there) and goes back to
+ * the element that opened it when it closes.
+ */
+export function useDismiss(
+  onClose: () => void,
+  {
+    active = true,
+    escape = true,
+    focus,
+  }: { active?: boolean; escape?: boolean; focus?: RefObject<HTMLElement | null> } = {},
+) {
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
+  useEffect(() => {
+    if (!active) return;
+    const entry = { close: () => closeRef.current() };
+    openSheets.push(entry);
+    const opener = focus ? document.activeElement : null;
+    const box = focus?.current;
+    if (box) (box.querySelector<HTMLElement>(FOCUSABLE) ?? box).focus({ preventScroll: true });
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && openSheets.at(-1) === entry) entry.close();
+    };
+    if (escape) window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      const i = openSheets.indexOf(entry);
+      if (i >= 0) openSheets.splice(i, 1);
+      if (opener instanceof HTMLElement && opener !== document.body && opener.isConnected) opener.focus();
+    };
+  }, [active, escape]);
+}
+
 /** Simple bottom sheet with a list of choices. */
 export function Sheet({
   title,
@@ -426,9 +477,18 @@ export function Sheet({
   onClose: () => void;
 }) {
   const { t } = useI18n();
+  const box = useRef<HTMLDivElement>(null);
+  useDismiss(onClose, { focus: box });
   return (
     <div className="sheet-backdrop" onClick={onClose}>
-      <div className="sheet" onClick={(e) => e.stopPropagation()}>
+      <div
+        className="sheet"
+        role="dialog"
+        aria-modal="true"
+        aria-label={title}
+        ref={box}
+        onClick={(e) => e.stopPropagation()}
+      >
         <h3>{title}</h3>
         {options.map((o) => (
           <button key={o.value} className={`sheet-option${o.tone ? ` ${o.tone}` : ''}`} onClick={() => onPick(o.value)}>
@@ -527,27 +587,39 @@ export function useObjectUrl(blob: Blob | null) {
   return url;
 }
 
+/** The clinic desktop app: Electron around the hosted web app (desktop/main.js; its preload exposes `petautoDesktop`). */
+export const isDesktopApp = () => 'petautoDesktop' in window || navigator.userAgent.includes('Electron');
+
 /**
- * Opens a printable server page (a certificate, an invoice): a new tab on the web
- * and the desktop; on the phone an in-app page, since the WebView would load the
- * document over the app with no way back.
+ * Opens a printable server page (a certificate, an invoice): a new tab on the web; on the
+ * phone and in the desktop app an in-app page, since the WebView (and the desktop app's
+ * single window) would load the document over the app with no way back.
  */
 export function useOpenDocument() {
   const { push } = useApp();
   return async (path: string, title: string, fileName: string) => {
-    if (!Capacitor.isNativePlatform()) return api.openHtml(path);
+    if (!Capacitor.isNativePlatform() && !isDesktopApp()) return api.openHtml(path);
     const html = await fetchDocument(path);
     push({ title, render: () => <HtmlPage html={html} fileName={fileName} /> });
   };
 }
 
-/** The document in a frame, with a share button (a browser, print, a file) through the system sheet. */
+/**
+ * The document in a frame, with a share button (a browser, print, a file) through the system
+ * sheet on the phone, and a print button where the platform can print (the desktop app).
+ */
 function HtmlPage({ html, fileName }: { html: string; fileName: string }) {
   const { t } = useI18n();
   const share = useAction();
+  const frame = useRef<HTMLIFrameElement>(null);
   return (
     <div className="html-page">
       <div className="doc-actions">
+        {!Capacitor.isNativePlatform() && (
+          <button className="btn ghost" onClick={() => frame.current?.contentWindow?.print()}>
+            <Icon name="printer" size={18} /> {t.print}
+          </button>
+        )}
         <button
           className="btn ghost"
           disabled={share.busy}
@@ -561,7 +633,8 @@ function HtmlPage({ html, fileName }: { html: string; fileName: string }) {
         className="html-frame"
         title={fileName}
         srcDoc={html}
-        sandbox="allow-same-origin"
+        ref={frame}
+        sandbox="allow-same-origin allow-modals"
         onLoad={(e) => {
           // Same origin (srcdoc): size the frame to the document so the page scrolls as one.
           const doc = e.currentTarget.contentDocument;

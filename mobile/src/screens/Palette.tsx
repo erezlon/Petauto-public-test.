@@ -6,7 +6,7 @@ import { api, type MyClinic, type Patient } from '../api';
 import { useApp } from '../ctx';
 import { pick } from '../i18n';
 import { Icon, type IconName } from '../icons';
-import { Loading, memberNo, PetAvatar, useWide } from '../ui';
+import { Loading, memberNo, PetAvatar, useDismiss, useWide } from '../ui';
 import { InvoiceDetail, InvoiceForm } from './Billing';
 import { PatientFile } from './Clinic';
 import { startClinic, TasksPage } from './Dashboard';
@@ -61,8 +61,8 @@ export function CommandPalette({ clinics }: { clinics: MyClinic[] }) {
   const [loading, setLoading] = useState(false);
   const listRef = useRef<HTMLDivElement>(null);
   const boxRef = useRef<HTMLDivElement>(null);
-  // Where the keyboard focus was before the palette opened; it goes back there on close.
-  const openerRef = useRef<HTMLElement | null>(null);
+  // Escape and the Android back button close it; the focus moves into the box and back to the opener.
+  useDismiss(() => setOpen(false), { active: open, focus: boxRef });
   const clinicId = startClinic(clinics);
   const isClinicAdmin = clinics.some((c) => c.roles.includes('CLINIC_ADMIN'));
 
@@ -98,11 +98,8 @@ export function CommandPalette({ clinics }: { clinics: MyClinic[] }) {
       setPatients(null);
       setQ('');
       setIndex(0);
-      openerRef.current?.focus?.();
-      openerRef.current = null;
       return;
     }
-    openerRef.current = document.activeElement as HTMLElement | null;
     let live = true;
     setLoading(true);
     api
@@ -178,8 +175,7 @@ export function CommandPalette({ clinics }: { clinics: MyClinic[] }) {
   };
   // Keys work wherever the focus is inside the dialog; Tab stays inside it.
   const onDialogKey = (e: ReactKeyboardEvent<HTMLDivElement>) => {
-    if (e.key === 'Escape') close();
-    else if (e.key === 'ArrowDown' && total) setIndex((i) => (i + 1) % total);
+    if (e.key === 'ArrowDown' && total) setIndex((i) => (i + 1) % total);
     else if (e.key === 'ArrowUp' && total) setIndex((i) => (i - 1 + total) % total);
     else if (e.key === 'Enter' && e.target instanceof HTMLInputElement) activate(index);
     else if (e.key === 'Tab') {
@@ -209,7 +205,6 @@ export function CommandPalette({ clinics }: { clinics: MyClinic[] }) {
         <div className="palette-input">
           <Icon name="search" size={18} />
           <input
-            autoFocus
             dir="auto"
             placeholder={t.palettePlaceholder}
             value={q}

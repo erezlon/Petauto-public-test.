@@ -381,6 +381,7 @@ export function ChatScreen({ id }: { id: string }) {
         const page = await api.messages(id, lastId.current);
         if (!live) return;
         merge(page.items);
+        setError(undefined); // a poll that failed earlier (offline for a moment) is over
         if (page.items.some((m) => !m.mine)) await api.markRead(id).then(refreshUnread, () => {});
       } catch (e) {
         if (live) setError(e);
