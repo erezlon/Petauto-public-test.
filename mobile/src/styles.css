@@ -3752,3 +3752,15 @@ kbd {
   border-radius: 12px;
   background: #fff;
 }
+
+/* The pet chips were drawn for the dark Home hero; on the booking page they sit on the light surface. */
+.booking .pet-chip {
+  border-color: var(--line);
+  background: var(--surface);
+  color: var(--text);
+}
+.booking .pet-chip.active {
+  border-color: var(--brand);
+  background: var(--brand);
+  color: #fff;
+}
