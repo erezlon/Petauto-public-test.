@@ -152,8 +152,11 @@ function createMainWindow() {
 
   const wc = mainWindow.webContents;
 
-  // target=_blank / window.open → system browser, never a new Electron window.
+  // target=_blank / window.open → system browser, never a new Electron window. A blob: URL (a
+  // document the app built in memory; its origin reads as the server's) cannot open outside
+  // and must not replace the app, so it gets a child window of its own.
   wc.setWindowOpenHandler(({ url }) => {
+    if (url.startsWith('blob:')) return { action: 'allow' };
     if (isServerUrl(url)) {
       mainWindow.loadURL(url);
     } else {
@@ -162,8 +165,13 @@ function createMainWindow() {
     return { action: 'deny' };
   });
 
-  // Stay inside the server's origin; anything else goes to the system browser.
+  // Stay inside the server's origin; anything else goes to the system browser. A blob: document
+  // would replace the app with no way back: it opens through window.open (above) instead.
   wc.on('will-navigate', (event, url) => {
+    if (url.startsWith('blob:')) {
+      event.preventDefault();
+      return;
+    }
     if (isServerUrl(url) || isOfflinePage(url)) return;
     event.preventDefault();
     openExternal(url);

@@ -6,7 +6,7 @@ import { LOCALES, pick } from '../i18n';
 import { fmt } from '../i18nExtra';
 import { type IconName, Icon } from '../icons';
 import { LANGUAGES } from '../languages';
-import { ErrorBox, Field, Notice } from '../ui';
+import { ErrorBox, Field, Notice, useDismiss } from '../ui';
 import { DataSummary, LegalSheet, type LegalDocKey } from './Legal';
 
 /** Puts React nodes into a "{terms} and {privacy}" template. */
@@ -148,6 +148,13 @@ export function AuthScreen({
   const [error, setError] = useState<unknown>();
   const [doc, setDoc] = useState<LegalDocKey | null>(null);
   const [showData, setShowData] = useState(false);
+  const backToLogin = () => {
+    if (mode === 'reset') clearEmailLink();
+    setMode('login');
+    setError(undefined);
+  };
+  // The Android back button returns to the login form from 'create account', 'forgot' and 'reset'.
+  useDismiss(backToLogin, { active: mode !== 'login', escape: false });
 
   useEffect(() => {
     void settings.server().then(setServer);
@@ -359,8 +366,8 @@ export function AuthScreen({
             type="button"
             className="link"
             onClick={() => {
-              if (mode === 'reset') clearEmailLink();
-              setMode(mode === 'login' ? 'register' : 'login');
+              if (mode !== 'login') return backToLogin();
+              setMode('register');
               setError(undefined);
             }}
           >

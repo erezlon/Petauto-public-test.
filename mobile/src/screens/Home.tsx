@@ -231,7 +231,11 @@ export function Home() {
             <div className="member-main">
               <span className="avatar-edit">
                 <PetAvatar species={pet.species} photoUrl={pet.photoUrl} size="lg" />
-                <PhotoButton onPicked={uploadPhoto} className="avatar-cam">
+                <PhotoButton
+                  onPicked={uploadPhoto}
+                  onError={() => photo.setError?.(new Error(t.photoFailed))}
+                  className="avatar-cam"
+                >
                   <Icon name="camera" size={14} />
                   <span className="sr-only">{pet.photoUrl ? t.changePhoto : t.addPhoto}</span>
                 </PhotoButton>
@@ -280,6 +284,9 @@ export function Home() {
             )}
           </div>
         )}
+        {/* The card's camera badge: its upload state (the add-a-photo card below has its own). */}
+        {!!pet?.photoUrl && photo.busy && <p className="muted small center">{t.uploading}</p>}
+        {!!pet?.photoUrl && <ErrorBox error={photo.error} />}
         {pet && showQr && <MemberQrSheet pet={pet} onClose={() => setShowQr(false)} />}
         {attention.length > 0 && (
           <div className="card attention">
@@ -354,10 +361,10 @@ export function Home() {
         <div className="card list-card">
           <NextAppointmentCard compact appointment={nextAppt.data} />
           {reminders.data?.map((r) => (
-            <div key={`${r.pet.id}-${r.name}`} className="reminder">
+            <div key={`${r.pet.id}-${r.name.he}`} className="reminder">
               <span className={`reminder-dot ${r.state}`} />
               <span className="reminder-text">
-                <strong>{r.name}</strong> · <span dir="auto">{r.pet.name}</span>
+                <strong>{pick(r.name, locale)}</strong> · <span dir="auto">{r.pet.name}</span>
                 <span className="muted small">
                   {' '}
                   {t.vaccineDue}: {formatDate(r.nextDueAt, locale)}

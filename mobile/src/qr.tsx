@@ -1,11 +1,11 @@
 // The owner app's member card carries a QR code with the pet's member number
 // ("PETAUTO:AB12CD34"); a clinic types or scans it into the patient search.
 import QRCode from 'qrcode';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { Pet } from './api';
 import { useApp } from './ctx';
 import { Icon } from './icons';
-import { memberNo } from './ui';
+import { memberNo, useDismiss } from './ui';
 
 /** The text encoded in a member card's QR code. */
 export const memberQrText = (petId: string) => `PETAUTO:${memberNo(petId).replace(/\s/g, '')}`;
@@ -47,13 +47,8 @@ export function MemberQr({ petId, onClick }: { petId: string; onClick: () => voi
 /** The card "flipped": a large QR code with the member number and microchip, to show at the clinic. */
 export function MemberQrSheet({ pet, onClose }: { pet: Pet; onClose: () => void }) {
   const { t } = useApp();
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
+  const box = useRef<HTMLDivElement>(null);
+  useDismiss(onClose, { focus: box });
   return (
     <div className="sheet-backdrop qr-backdrop" onClick={onClose}>
       <div
@@ -61,6 +56,7 @@ export function MemberQrSheet({ pet, onClose }: { pet: Pet; onClose: () => void 
         role="dialog"
         aria-modal="true"
         aria-label={t.showAtClinic}
+        ref={box}
         onClick={(e) => e.stopPropagation()}
       >
         <h3>{t.showAtClinic}</h3>

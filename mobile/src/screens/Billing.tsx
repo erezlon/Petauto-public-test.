@@ -417,7 +417,7 @@ export function InvoiceDetail({ clinicId, id, onChanged }: { clinicId: string; i
             className="btn ghost"
             onClick={() =>
               void openDocument(`/v1/clinics/${clinicId}/invoices/${id}/html`, t.invoice, 'invoice.html').catch((e) =>
-                alert(String(e)),
+                alert(errorText(e, t)),
               )
             }
           >
@@ -900,7 +900,9 @@ function MyInvoice({ id, onChanged }: { id: string; onChanged: () => void }) {
         <button
           className="btn ghost"
           onClick={() =>
-            void openDocument(`/v1/me/invoices/${id}/html`, t.invoice, 'invoice.html').catch((e) => alert(String(e)))
+            void openDocument(`/v1/me/invoices/${id}/html`, t.invoice, 'invoice.html').catch((e) =>
+              alert(errorText(e, t)),
+            )
           }
         >
           <Icon name="printer" size={16} /> {t.printInvoice}

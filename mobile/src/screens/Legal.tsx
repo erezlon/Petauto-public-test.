@@ -1,9 +1,9 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { api, settings } from '../api';
 import { useApp, useI18n } from '../ctx';
 import { Icon } from '../icons';
 import { legalFor, type LegalDoc, type LegalTexts } from '../legal';
-import { ErrorBox, Notice, Row } from '../ui';
+import { ErrorBox, Notice, Row, useDismiss } from '../ui';
 
 export type LegalDocKey = Exclude<keyof LegalTexts, 'draftNotice' | 'dataSummary'>;
 
@@ -58,15 +58,10 @@ export function LegalView({ doc }: { doc: LegalDocKey }) {
 export function LegalSheet({ doc, onClose }: { doc: LegalDocKey; onClose: () => void }) {
   const titles = useLegalTitles();
   const { t } = useI18n();
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
+  const box = useRef<HTMLDivElement>(null);
+  useDismiss(onClose, { focus: box });
   return (
-    <div className="legal-sheet" role="dialog" aria-modal="true" aria-label={titles[doc]}>
+    <div className="legal-sheet" role="dialog" aria-modal="true" aria-label={titles[doc]} ref={box}>
       <header className="appbar">
         <button className="icon-btn" onClick={onClose} aria-label={t.close}>
           <Icon name="x" />

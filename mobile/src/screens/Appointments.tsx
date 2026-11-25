@@ -298,6 +298,7 @@ export function BookAppointment({
   const [tz, setTz] = useState<string | undefined>(undefined);
   const [booked, setBooked] = useState<Appointment | null>(null);
   const action = useAction();
+  const calendar = useAction();
   // The clinic's zone: given with the clinic, else looked up once it is chosen (null when unknown),
   // else learnt from its first availability answer. Days are counted at the clinic, not on the device.
   const picked = useLoad(
@@ -402,10 +403,14 @@ export function BookAppointment({
           <p className="muted small">{requested ? t.apptRequestedText : t.apptConfirmedText}</p>
           <button
             className="btn ghost block"
-            onClick={() => void saveFile(calendarFile(a, title, a.reason ?? ''), 'petauto-appointment.ics')}
+            disabled={calendar.busy}
+            onClick={() =>
+              void calendar.run(() => saveFile(calendarFile(a, title, a.reason ?? ''), 'petauto-appointment.ics'))
+            }
           >
             <Icon name="calendar" size={18} /> {t.apptAddToCalendar}
           </button>
+          <ErrorBox error={calendar.error} />
           <button className="btn primary block" onClick={pop}>
             {t.apptDone}
           </button>
