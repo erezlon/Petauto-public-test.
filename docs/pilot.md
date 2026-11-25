@@ -65,6 +65,19 @@ overdue tasks, unpaid invoices and what was paid this month; the day's
 revenue; upcoming tasks; vaccine recalls (one tap sends the owner a
 reminder, at most once per 14 days, or "Send all"); recent visits.
 
+### Correcting a visit, attachments, notifications
+
+Records are never edited in place. A vet of the clinic that wrote a visit can
+**amend** it (a corrected version is added, with the reason; the owner sees
+both) or mark it as **entered in error** (it stays in the file, faded, with
+the reason, and no longer counts). Visits take **photos and reports**
+(attached after the visit is saved, or later from the visit card); owners can
+open them too. The desk (a clinic admin without the vet role) sees the owner
+details, appointments, tasks and invoices of a patient, not the medical
+records. The clinic app has its own **Notifications** screen (More, and the
+bell on the desktop rail), and a vet whose licence was rejected can apply
+again from the welcome screen.
+
 ### Appointments
 
 Owners book from the app (a clinic card, or Medical → Book a visit) into free

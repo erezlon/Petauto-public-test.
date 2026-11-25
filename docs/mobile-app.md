@@ -28,9 +28,9 @@ default that's the free test server at `https://petauto-demo-khpu.onrender.com`
 - **Medical file** (per pet):
   - shortcuts to the AI assistant and to care & weight;
   - **Book a visit:** pick a clinic that already knows the pet (or search), a day in the next two weeks and a free slot from the clinic's opening hours; the clinic confirms, the next appointment shows on Home, and a reminder arrives the day before; "Add to calendar" gives an .ics file (on Android, files such as this and the CSV exports open the system share sheet);
-  - **Visits**, as a timeline: diagnosis, treatment, weight and vaccines.
+  - **Visits**, as a timeline: diagnosis, treatment, weight and vaccines, with the clinic's photos and reports attached; a corrected visit shows both versions and the reason, and older visits load on demand.
   - **Vaccinations**, with due and overdue status, and a printable **vaccination certificate** (the rabies proof for a dog licence).
-  - **Privacy & sharing:** turn emergency access on or off, give a clinic access or revoke it, and see who viewed the file.
+  - **Privacy & sharing:** turn emergency access on or off, give a clinic access (the first time, the app asks for your consent to the processing of medical data, in plain words) or revoke it, and see who viewed the file, in your language.
 - **Shop:**
   - filter by pet (dog, cat, rabbit, bird, rodent, reptile) and by category (food, treats, toys, health, grooming, accessories, beds), or search;
   - a cart with free shipping from ₪199, checkout with a delivery address, and **test payments** (no card is charged on the test server);
@@ -43,6 +43,7 @@ default that's the free test server at `https://petauto-demo-khpu.onrender.com`
 - **More**, grouped into pets and care, payments and membership, finding help, account and settings, help and legal:
   - your profile and pets (tap a pet to edit its details and photo, or remove it);
   - **Help and support:** short answers to the common questions (the member card, sharing, booking, invoices, emergencies, data);
+  - **Privacy:** a copy of your data, the AI consent, and deleting your account (a 30-day grace period during which you can cancel);
   - your shop orders and trainers nearby;
   - plans and coverage, with a price quote for your pet, and joining a plan;
   - sponsoring a shelter pet;
