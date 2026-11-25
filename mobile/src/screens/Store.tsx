@@ -11,7 +11,7 @@ import {
 import { useApp } from '../ctx';
 import { Icon, type IconName } from '../icons';
 import { fmt } from '../i18nExtra';
-import { Empty, ErrorBox, Field, formatDate, Loading, money, SectionTitle, useAction, useLoad } from '../ui';
+import { Empty, ErrorBox, Field, formatDate, Loading, money, Notice, SectionTitle, useAction, useLoad } from '../ui';
 
 const CATEGORIES: { id: ProductCategory; icon: IconName; tint: string }[] = [
   { id: 'FOOD', icon: 'bowl', tint: '#fff1dc' },
@@ -374,7 +374,14 @@ function Payment({ initial, testMode }: { initial: StoreOrder; testMode: boolean
               </button>
             </>
           ) : (
-            <p className="notice small">{t.PENDING_PAYMENT}</p>
+            <>
+              <Notice tone="warn" icon="info">
+                {t.payOnlineUnavailableOrder}
+              </Notice>
+              <button className="btn primary block" onClick={() => setTab('store')}>
+                {t.done}
+              </button>
+            </>
           )}
         </>
       )}
@@ -415,9 +422,11 @@ function OrderSummary({ order: o }: { order: StoreOrder }) {
 }
 
 export function Orders() {
-  const { t } = useApp();
+  const { t, config } = useApp();
   const list = useLoad(() => api.myOrders());
   const action = useAction();
+  // AppConfig.demo means simulated payments; the Store tab's flag is only a fallback for older servers.
+  const canTestPay = config.demo ?? testMode;
   const cancel = async (o: StoreOrder) => {
     if (!confirm(`${t.cancelOrder}?`)) return;
     if (await action.run(() => api.cancelOrder(o.id))) list.reload();
@@ -430,12 +439,17 @@ export function Orders() {
       {list.loading && !list.data && <Loading />}
       <ErrorBox error={list.error ?? action.error} onRetry={list.reload} />
       {list.data?.length === 0 && <Empty icon="bag" text={t.noOrders} />}
+      {!canTestPay && list.data?.some((o) => o.status === 'PENDING_PAYMENT') && (
+        <Notice tone="warn" icon="info">
+          {t.payOnlineUnavailableOrder}
+        </Notice>
+      )}
       {list.data?.map((o) => (
         <div key={o.id}>
           <OrderSummary order={o} />
           {o.status === 'PENDING_PAYMENT' && (
             <div className="row-actions">
-              {testMode && (
+              {canTestPay && (
                 <button className="btn small primary" disabled={action.busy} onClick={() => void pay(o)}>
                   {t.testPayment}
                 </button>

@@ -2007,6 +2007,11 @@ label.primary {
   font-weight: 600;
   box-shadow: 0 6px 18px rgba(11, 94, 115, 0.3);
 }
+/* On a tab the scrollport runs under the fixed tab bar, so the sticky bar must clear it;
+   a pushed page (the clinic app's store) has no tab bar below it. */
+.content:not(.page) .cart-bar {
+  bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom) + 10px);
+}
 .cart-bar strong {
   margin-inline-start: auto;
 }

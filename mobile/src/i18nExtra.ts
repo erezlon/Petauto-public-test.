@@ -715,6 +715,10 @@ export const extraEn = {
   apptMinutesFew: '{n} min',
   apptNotPatient: 'This pet is no longer shared with the clinic, so a visit cannot be recorded.',
   emailLabel: 'E-mail',
+  payOnlineUnavailableOrder:
+    'Online card payment is not available in the app yet. Your order is saved and will be confirmed by e-mail.',
+  payOnlineUnavailableInvoice:
+    'Online card payment is not available in the app yet. The invoice can be paid at the clinic.',
 };
 
 export type ExtraStrings = typeof extraEn;
@@ -1405,6 +1409,8 @@ export const extraHe: ExtraStrings = {
   apptMinutesFew: '{n} דק׳',
   apptNotPatient: 'חיית המחמד אינה משותפת עוד עם המרפאה, ולכן לא ניתן לתעד ביקור.',
   emailLabel: 'דוא״ל',
+  payOnlineUnavailableOrder: 'תשלום בכרטיס אונליין עדיין אינו זמין באפליקציה. ההזמנה נשמרה ותאושר בדוא״ל.',
+  payOnlineUnavailableInvoice: 'תשלום בכרטיס אונליין עדיין אינו זמין באפליקציה. אפשר לשלם את החשבונית במרפאה.',
 };
 
 export const extraAr: ExtraStrings = {
@@ -2104,6 +2110,9 @@ export const extraAr: ExtraStrings = {
   apptMinutesFew: '{n} دقائق',
   apptNotPatient: 'لم يعد الحيوان الأليف مشتركًا مع العيادة، لذا لا يمكن تسجيل زيارة.',
   emailLabel: 'البريد الإلكتروني',
+  payOnlineUnavailableOrder:
+    'الدفع بالبطاقة عبر الإنترنت غير متاح في التطبيق بعد. تم حفظ طلبك وسيتم تأكيده عبر البريد الإلكتروني.',
+  payOnlineUnavailableInvoice: 'الدفع بالبطاقة عبر الإنترنت غير متاح في التطبيق بعد. يمكن دفع الفاتورة في العيادة.',
 };
 
 /** Fills `{name}` placeholders. */
