@@ -1,7 +1,15 @@
 // Appointments: owners book a slot at a clinic and follow their appointments;
 // the clinic app shows the day's agenda and books at the desk.
 import { useEffect, useState } from 'react';
-import { api, saveFile, type Appointment, type AppointmentStatus, type ClinicHit, type Species } from '../api';
+import {
+  api,
+  saveFile,
+  type Appointment,
+  type AppointmentStatus,
+  type ClinicHit,
+  type Patient,
+  type Species,
+} from '../api';
 import { useApp } from '../ctx';
 import { intlLocale, pick, type Locale } from '../i18n';
 import { Icon } from '../icons';
@@ -13,6 +21,7 @@ import {
   formatDate,
   Loading,
   Notice,
+  patientMatcher,
   PetAvatar,
   SectionTitle,
   useAction,
@@ -104,7 +113,15 @@ interface PetChoice {
   name: string;
   species: Species;
   photoUrl?: string | null;
+  /** The owner's name, shown at the desk to tell two patients of the same name apart. */
+  owner?: string;
 }
+const patientChoice = (p: Patient): PetChoice => ({
+  id: p.petId,
+  name: p.name,
+  species: p.species,
+  owner: p.owner ? `${p.owner.firstName} ${p.owner.lastName}` : undefined,
+});
 interface ClinicChoice {
   id: string;
   name: string;
@@ -270,7 +287,9 @@ export function BookAppointment({
   const staff = !!staffClinicId;
   const fixedClinicId = staffClinicId ?? clinicId;
 
-  const [pet, setPet] = useState<string | null>(petId ?? app.pet?.id ?? null);
+  // At the desk nothing is preselected: the receptionist's own pet is not one of the clinic's patients.
+  const [pet, setPet] = useState<string | null>(petId ?? (staffClinicId ? null : (app.pet?.id ?? null)));
+  const [find, setFind] = useState('');
   const [clinic, setClinic] = useState<ClinicChoice | null>(null);
   const [date, setDate] = useState(todayKey());
   const [slot, setSlot] = useState<string | null>(null);
@@ -308,9 +327,18 @@ export function BookAppointment({
   // Pets to choose from: my pets, or the clinic's patients.
   const patients = useLoad(() => (staffClinicId ? api.patients(staffClinicId) : Promise.resolve([])), [staffClinicId]);
   const pets: PetChoice[] = staff
-    ? (patients.data ?? []).map((p) => ({ id: p.petId, name: p.name, species: p.species }))
+    ? (patients.data ?? []).map(patientChoice)
     : app.pets.map((p) => ({ id: p.id, name: p.name, species: p.species, photoUrl: p.photoUrl }));
   const chosenPet = pets.find((p) => p.id === pet) ?? null;
+  // The desk types to narrow a long patient list; the chosen patient stays chosen while hidden.
+  const shownPets = staff && find.trim() ? (patients.data ?? []).filter(patientMatcher(find)).map(patientChoice) : pets;
+  const choosePet = (id: string) => {
+    setPet(id);
+    if (!fixedClinicId) {
+      setClinic(null);
+      setSlot(null);
+    }
+  };
 
   // The clinic: given, or chosen among the pet's clinics / a search.
   const fixed = useLoad(() => (fixedClinicId ? api.clinic(fixedClinicId) : Promise.resolve(null)), [fixedClinicId]);
@@ -404,21 +432,30 @@ export function BookAppointment({
           }
         />
       )}
+      {staff && !!pets.length && (
+        <input
+          className="search-input"
+          type="search"
+          dir="auto"
+          placeholder={t.searchPatientsMember}
+          value={find}
+          onChange={(e) => setFind(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && shownPets[0]) choosePet(shownPets[0].id);
+          }}
+        />
+      )}
+      {staff && !!pets.length && shownPets.length === 0 && <Empty icon="search" text={t.paletteNoResults} />}
       <div className="chips scroll-x">
-        {pets.map((p) => (
-          <button
-            key={p.id}
-            className={p.id === pet ? 'pet-chip active' : 'pet-chip'}
-            onClick={() => {
-              setPet(p.id);
-              if (!fixedClinicId) {
-                setClinic(null);
-                setSlot(null);
-              }
-            }}
-          >
+        {shownPets.map((p) => (
+          <button key={p.id} className={p.id === pet ? 'pet-chip active' : 'pet-chip'} onClick={() => choosePet(p.id)}>
             <PetAvatar species={p.species} photoUrl={p.photoUrl} size="sm" />
             <span dir="auto">{p.name}</span>
+            {p.owner && (
+              <span className="pet-chip-owner" dir="auto">
+                {p.owner}
+              </span>
+            )}
           </button>
         ))}
       </div>

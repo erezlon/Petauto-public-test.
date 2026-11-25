@@ -874,6 +874,11 @@ button.reminder:active {
 .pet-chip.add {
   padding: 7px 11px;
 }
+.pet-chip-owner {
+  font-size: 0.78rem;
+  font-weight: 400;
+  opacity: 0.8;
+}
 .home-body {
   padding: 0 16px 16px;
   margin-top: -40px;

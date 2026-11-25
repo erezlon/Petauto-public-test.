@@ -1,5 +1,5 @@
 import { Component, useEffect, useState, type ReactNode } from 'react';
-import { ApiError, type Money, type Species } from './api';
+import { ApiError, type Money, type Patient, type Species } from './api';
 import { useI18n } from './ctx';
 import { Icon, type IconName } from './icons';
 import { intlLocale, type Locale, type Strings } from './i18n';
@@ -449,6 +449,32 @@ export const memberNo = (petId: string) =>
     .slice(-8)
     .toUpperCase()
     .replace(/(.{4})/, '$1 ');
+
+/** The 8-character member number from the owner's card ("AB12 CD34", or "PETAUTO:AB12CD34" from its QR code), or null. */
+export const memberQuery = (s: string) => {
+  const m = s
+    .replace(/^\s*PETAUTO:/i, '')
+    .replace(/\s/g, '')
+    .toUpperCase();
+  return /^[0-9A-F]{8}$/.test(m) ? m : null;
+};
+
+/**
+ * What the desk typed, matched against a patient: pet name, owner name, the digits of a phone or
+ * microchip number, or a member number. Shared by the Patients tab and desk booking.
+ */
+export const patientMatcher = (q: string) => {
+  const digits = (s: string) => s.replace(/\D/g, '');
+  const needle = q.trim().toLocaleLowerCase();
+  const num = digits(q);
+  const member = memberQuery(q);
+  return (p: Patient) =>
+    !needle ||
+    p.name.toLocaleLowerCase().includes(needle) ||
+    (member !== null && memberNo(p.petId).replace(/\s/g, '') === member) ||
+    (num.length >= 3 && (p.microchipNumber?.includes(num) || digits(p.owner?.phone ?? '').includes(num))) ||
+    `${p.owner?.firstName ?? ''} ${p.owner?.lastName ?? ''}`.toLocaleLowerCase().includes(needle);
+};
 
 /** Keeps one broken screen from blanking the whole app. */
 export class ErrorBoundary extends Component<{ children: ReactNode; resetKey: unknown }, { error: unknown }> {
