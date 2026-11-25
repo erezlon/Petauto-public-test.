@@ -635,6 +635,18 @@ export interface Sponsorship {
   membership: Membership;
   startedAt: string;
 }
+/** A privacy request: a copy of my data, or the deletion of my account. */
+export interface DataRequest {
+  id: string;
+  type: 'EXPORT' | 'ERASURE';
+  status: 'PENDING' | 'PROCESSING' | 'COMPLETED' | 'CANCELLED' | 'FAILED';
+  /** For erasure: the end of the grace period; it can be cancelled until then. */
+  executeAfter: string;
+  createdAt: string;
+  completedAt: string | null;
+  /** Completed exports only; a signed link valid for 15 minutes. */
+  downloadUrl: string | null;
+}
 export interface LostReport {
   id: string;
   status: 'OPEN' | 'FOUND' | 'CLOSED' | 'EXPIRED';
@@ -728,9 +740,11 @@ export const settings = {
 };
 
 let tokens: TokenPair | null = null;
-let onLoggedOut: () => void = () => {};
+/** Why the app lost its session without the user logging out: the refresh token was rejected. */
+export type LogoutReason = 'expired';
+let onLoggedOut: (reason: LogoutReason) => void = () => {};
 
-export async function loadSession(onLogout: () => void): Promise<boolean> {
+export async function loadSession(onLogout: (reason: LogoutReason) => void): Promise<boolean> {
   onLoggedOut = onLogout;
   const raw = await get(KEYS.tokens);
   tokens = raw ? (JSON.parse(raw) as TokenPair) : null;
@@ -816,15 +830,16 @@ async function request<T>(
     res = null;
   }
   // Reads and log-ins are safe to repeat; other writes are not retried blindly.
+  // A device that knows it is offline is not a sleeping server: fail at once, with the retry.
   const repeatable = method === 'GET' || path.startsWith('/v1/auth/');
-  if (!woke && repeatable && SLEEPY.has(res?.status ?? 0)) {
+  if (!woke && repeatable && navigator.onLine !== false && SLEEPY.has(res?.status ?? 0)) {
     if (await warmUp()) return request<T>(method, path, body, auth, retried, true);
   }
   if (!res) throw new ApiError(0, 'network');
   if (res.status === 401 && auth && tokens && !retried) {
     if (await refresh()) return request<T>(method, path, body, auth, true, woke);
     await saveTokens(null);
-    onLoggedOut();
+    onLoggedOut('expired');
   }
   if (res.status === 204) return undefined as T;
   const text = await res.text();
@@ -959,14 +974,12 @@ export const api = {
   resetPassword: (token: string, newPassword: string) =>
     request<void>('POST', '/v1/auth/password/reset', { token, newPassword }, false),
   resendVerification: () => request<unknown>('POST', '/v1/auth/resend-verification'),
-  requestExport: () => request<{ status: string }>('POST', '/v1/me/data-export'),
-  dataRequests: () =>
-    items(
-      request<{ items: { id: string; type: string; status: string; createdAt: string; downloadUrl: string | null }[] }>(
-        'GET',
-        '/v1/me/data-requests',
-      ),
-    ),
+  requestExport: () => request<DataRequest>('POST', '/v1/me/data-export'),
+  dataRequests: () => items(request<{ items: DataRequest[] }>('GET', '/v1/me/data-requests')),
+  /** Schedules the account's erasure after the server's grace period; needs the current password. */
+  requestErasure: (password: string) => request<DataRequest>('POST', '/v1/me/erasure', { password }),
+  /** Calls off a scheduled erasure while it is still PENDING (409 once it runs). */
+  cancelErasure: () => request<DataRequest>('POST', '/v1/me/erasure/cancel'),
 
   // Pets and medical records
   pets: () => items(request<{ items: Pet[] }>('GET', '/v1/pets')),

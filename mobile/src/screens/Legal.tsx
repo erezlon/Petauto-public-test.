@@ -3,7 +3,7 @@ import { api, settings } from '../api';
 import { useApp, useI18n } from '../ctx';
 import { Icon } from '../icons';
 import { legalFor, type LegalDoc, type LegalTexts } from '../legal';
-import { Notice, Row } from '../ui';
+import { ErrorBox, Notice, Row } from '../ui';
 
 export type LegalDocKey = Exclude<keyof LegalTexts, 'draftNotice' | 'dataSummary'>;
 
@@ -213,6 +213,7 @@ export function PolicyGate({
   onAccepted: () => void;
 }) {
   const { t } = useI18n();
+  const { logout } = useApp();
   const [open, setOpen] = useState<LegalDocKey | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>();
@@ -239,13 +240,13 @@ export function PolicyGate({
         <Row icon="file" title={t.termsOfUse} onClick={() => setOpen('terms')} />
         <Row icon="lock" title={t.privacyPolicy} onClick={() => setOpen('privacy')} />
       </div>
-      {!!error && (
-        <Notice tone="danger" icon="alert">
-          {String(error)}
-        </Notice>
-      )}
+      <ErrorBox error={error} />
       <button className="primary" disabled={busy} onClick={() => void accept()}>
         {t.acceptAndContinue}
+      </button>
+      {/* Not accepting, or the wrong account: the way out is to log out. */}
+      <button className="link" disabled={busy} onClick={logout}>
+        {t.logout}
       </button>
       {open && <LegalSheet doc={open} onClose={() => setOpen(null)} />}
     </div>

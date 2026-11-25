@@ -13,6 +13,7 @@ import {
   PersonAvatar,
   Loading,
   money,
+  Notice,
   PetAvatar,
   PhotoButton,
   relTime,
@@ -163,7 +164,7 @@ export function More() {
 
 // ---- Profile and e-mail verification ----
 export function Profile() {
-  const { t, me, reloadMe } = useApp();
+  const { t, me, reloadMe, config } = useApp();
   const [form, setForm] = useState({
     firstName: me?.firstName ?? '',
     lastName: me?.lastName ?? '',
@@ -171,6 +172,7 @@ export function Profile() {
   });
   const [code, setCode] = useState('');
   const [note, setNote] = useState<string | null>(null);
+  const [resent, setResent] = useState(false);
   const save = useAction();
   const verify = useAction();
   const photo = useAction();
@@ -252,24 +254,37 @@ export function Profile() {
             className="card form"
             onSubmit={(e) => {
               e.preventDefault();
+              setResent(false);
+              // The e-mail carries a link; a pasted link's token is what the server wants.
+              let token = code.trim();
+              try {
+                token = new URL(token).searchParams.get('token') ?? token;
+              } catch {
+                // a bare code
+              }
               void verify.run(async () => {
-                await api.verifyEmail(code.trim());
+                await api.verifyEmail(token);
                 reloadMe();
               });
             }}
           >
-            <p className="muted small">{t.verifyHint}</p>
+            <p className="muted small">{(config.demo ?? true) ? t.verifyHint : t.verifyHintLive}</p>
             <Field label={t.verifyCode}>
               <input required dir="ltr" value={code} onChange={(e) => setCode(e.target.value)} />
             </Field>
             <ErrorBox error={verify.error} />
+            {resent && <p className="ok-text small">{t.resent}</p>}
             <button className="primary" disabled={verify.busy}>
               {t.verify}
             </button>
             <button
               type="button"
               className="link small"
-              onClick={() => void verify.run(() => api.resendVerification()).then(() => setNote(t.resent))}
+              disabled={verify.busy}
+              onClick={() => {
+                setResent(false);
+                void verify.run(() => api.resendVerification().then(() => true)).then((ok) => ok && setResent(true));
+              }}
             >
               {t.resend}
             </button>
@@ -312,7 +327,12 @@ export const EditPet = ({ pet }: { pet: Pet }) => <PetForm pet={pet} />;
 
 /** Add a pet (photo required), or edit an existing one (photo optional, can be removed). */
 export function PetForm({ pet }: { pet?: Pet }) {
-  const { t, reloadPets, selectPet, pop } = useApp();
+  const { t, pets, reloadPets, selectPet, pop } = useApp();
+  // A pet this form created whose photo then failed to upload: the next Save edits it instead.
+  const [createdId, setCreatedId] = useState<string | null>(null);
+  const petId = pet?.id ?? createdId;
+  // The `pet` prop is a snapshot from when the page was pushed; the context has the live record.
+  const live = petId ? (pets.find((p) => p.id === petId) ?? pet) : undefined;
   const [form, setForm] = useState({
     name: pet?.name ?? '',
     species: (pet?.species ?? 'DOG') as Species,
@@ -339,10 +359,10 @@ export function PetForm({ pet }: { pet?: Pet }) {
       dateOfBirth: form.dateOfBirth || null,
       microchipNumber: form.microchipNumber.trim() || null,
     };
-    if (pet) {
+    if (petId) {
       const saved = await action.run(async () => {
-        await api.updatePet(pet.id, fields);
-        if (photo) await api.setPetPhoto(pet.id, photo);
+        await api.updatePet(petId, fields);
+        if (photo) await api.setPetPhoto(petId, photo);
         return true;
       });
       if (saved) {
@@ -353,15 +373,17 @@ export function PetForm({ pet }: { pet?: Pet }) {
     }
     const created = await action.run(() => api.createPet(fields));
     if (created) {
-      if (photo) await action.run(() => api.setPetPhoto(created.id, photo));
+      // The pet exists now; a failed upload keeps the form open with the error and the picked photo.
+      const photoOk = photo ? await action.run(() => api.setPetPhoto(created.id, photo).then(() => true)) : true;
       await reloadPets();
       selectPet(created.id);
-      pop();
+      if (photoOk) pop();
+      else setCreatedId(created.id);
     }
   }
 
   async function removePhoto() {
-    if (pet && (await action.run(() => api.removePetPhoto(pet.id).then(() => true)))) await reloadPets();
+    if (petId && (await action.run(() => api.removePetPhoto(petId).then(() => true)))) await reloadPets();
   }
 
   async function remove() {
@@ -371,7 +393,7 @@ export function PetForm({ pet }: { pet?: Pet }) {
       pop();
     }
   }
-  const shown = preview ?? pet?.photoUrl ?? null;
+  const shown = preview ?? live?.photoUrl ?? null;
 
   return (
     <div className="pad">
@@ -393,7 +415,7 @@ export function PetForm({ pet }: { pet?: Pet }) {
           <span className="muted tiny center">{t.photoHint}</span>
         </PhotoButton>
         <ErrorBox error={photoError} />
-        {pet?.photoUrl && !photo && (
+        {live?.photoUrl && !photo && (
           <button type="button" className="link small danger-text center-self" onClick={() => void removePhoto()}>
             <Icon name="trash" size={14} /> {t.removePhoto}
           </button>
@@ -461,6 +483,7 @@ export function PetForm({ pet }: { pet?: Pet }) {
           />
           <span>{t.neutered}</span>
         </label>
+        {createdId && <p className="muted small">{t.petSavedPhotoFailed}</p>}
         <ErrorBox error={action.error} />
         <button className="primary" disabled={action.busy}>
           {t.save}
@@ -566,6 +589,7 @@ export function Plans() {
     <div className="pad">
       <SectionTitle>{t.myMemberships}</SectionTitle>
       {mine.loading && <Loading />}
+      <ErrorBox error={mine.error} onRetry={mine.reload} />
       {mine.data?.length === 0 && <p className="muted pad-y">{t.noMemberships}</p>}
       <div className="card list-card">
         {mine.data?.map((m) => (
@@ -650,8 +674,11 @@ export function Sponsor() {
   const mine = useLoad(() => api.mySponsorships());
   const action = useAction();
 
+  // The plan a sponsorship buys for this species; none until the plans have loaded.
+  const planFor = (species: Species) => plans.data?.find((p) => p.species.includes(species));
+
   async function sponsor(petId: string, species: Species) {
-    const plan = plans.data?.find((p) => p.species.includes(species));
+    const plan = planFor(species);
     if (!plan) return;
     if (!confirm(`${t.sponsor}: ${pick(plan.name, locale)} · ${money(plan.price, locale)}?`)) return;
     const ok = await action.run(() => api.sponsor(petId, plan.id));
@@ -678,7 +705,11 @@ export function Sponsor() {
                 icon="heart"
                 title={<span dir="auto">{s.petName}</span>}
                 subtitle={`${pick(s.organization.name, locale)} · ${pick(s.membership.plan.name, locale)}`}
-                end={<span className={`pill ${s.status === 'ACTIVE' ? 'ok' : ''}`}>{s.status}</span>}
+                end={
+                  <span className={`pill ${s.status === 'ACTIVE' ? 'ok' : ''}`}>
+                    {t[s.status as TextKey] ?? s.status}
+                  </span>
+                }
               />
             ))}
           </div>
@@ -686,7 +717,13 @@ export function Sponsor() {
       )}
       <SectionTitle>{t.sponsorTitle}</SectionTitle>
       {available.loading && <Loading />}
-      <ErrorBox error={available.error ?? action.error} onRetry={available.reload} />
+      <ErrorBox
+        error={available.error ?? plans.error ?? action.error}
+        onRetry={() => {
+          available.reload();
+          plans.reload();
+        }}
+      />
       {available.data?.length === 0 && <Empty icon="heart" text={t.noSponsorable} />}
       <ul className="list">
         {available.data?.map((p) => (
@@ -701,7 +738,11 @@ export function Sponsor() {
               </span>
               <span className="small">{pick(p.organization.name, locale)}</span>
             </span>
-            <button className="primary small" disabled={action.busy} onClick={() => void sponsor(p.petId, p.species)}>
+            <button
+              className="primary small"
+              disabled={action.busy || !planFor(p.species)}
+              onClick={() => void sponsor(p.petId, p.species)}
+            >
               <Icon name="heart" size={16} /> {t.sponsor}
             </button>
           </li>
@@ -743,12 +784,37 @@ export function Notifications() {
 
 // ---- Privacy ----
 function Privacy() {
-  const { t, locale, config } = useApp();
+  const { t, locale, config, reloadMe } = useApp();
   const requests = useLoad(() => api.dataRequests());
   const aiConsent = useLoad(() =>
     api.consents().then((c) => c.find((x) => x.type === 'AI_ASSISTANT')?.granted === true),
   );
   const action = useAction();
+  // Account deletion: a scheduled erasure can be cancelled until its grace period ends.
+  const erase = useAction();
+  const [deleting, setDeleting] = useState(false);
+  const [password, setPassword] = useState('');
+  const pendingErasure = requests.data?.find((r) => r.type === 'ERASURE' && r.status === 'PENDING');
+
+  async function requestErasure(e: FormEvent) {
+    e.preventDefault();
+    if (!confirm(t.deleteAccountConfirm)) return;
+    const ok = await erase.run(() => api.requestErasure(password).then(() => true));
+    if (ok) {
+      setPassword('');
+      setDeleting(false);
+      requests.reload();
+      reloadMe();
+    }
+  }
+
+  async function cancelErasure() {
+    if (await erase.run(() => api.cancelErasure().then(() => true))) {
+      requests.reload();
+      reloadMe();
+    }
+  }
+
   return (
     <div className="pad">
       <div className="card intro-card">
@@ -794,20 +860,73 @@ function Privacy() {
           />
         </div>
       )}
+      <ErrorBox error={requests.error} onRetry={requests.reload} />
       <div className="card list-card">
-        {requests.data
-          ?.filter((r) => r.type === 'EXPORT')
-          .map((r) => (
-            <Row
-              key={r.id}
-              icon="file"
-              title={formatDate(r.createdAt, locale)}
-              subtitle={r.status}
-              {...(r.downloadUrl ? { onClick: () => window.open(r.downloadUrl!, '_blank') } : {})}
-              end={r.downloadUrl ? <span className="pill brand">{t.downloadExport}</span> : undefined}
-            />
-          ))}
+        {requests.data?.map((r) => (
+          <Row
+            key={r.id}
+            icon={r.type === 'ERASURE' ? 'trash' : 'file'}
+            title={formatDate(r.createdAt, locale)}
+            subtitle={`${r.type === 'ERASURE' ? t.dataReqErasure : t.dataReqExport} · ${
+              t[`dataReq_${r.status}` as TextKey] ?? r.status
+            }`}
+            {...(r.downloadUrl ? { onClick: () => window.open(r.downloadUrl!, '_blank') } : {})}
+            end={r.downloadUrl ? <span className="pill brand">{t.downloadExport}</span> : undefined}
+          />
+        ))}
       </div>
+
+      <SectionTitle>{t.deleteAccount}</SectionTitle>
+      {pendingErasure ? (
+        <Notice
+          tone="danger"
+          icon="alert"
+          action={
+            <button className="link" disabled={erase.busy} onClick={() => void cancelErasure()}>
+              {t.cancelDeletion}
+            </button>
+          }
+        >
+          {fmt(t.deletionScheduled, { date: formatDate(pendingErasure.executeAfter, locale) })}
+        </Notice>
+      ) : deleting ? (
+        <form className="card form" onSubmit={requestErasure}>
+          <p className="muted small">{t.deleteAccountHint}</p>
+          <Field label={t.currentPassword}>
+            <input
+              required
+              type="password"
+              dir="ltr"
+              autoComplete="current-password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+            />
+          </Field>
+          <button className="primary danger-bg" disabled={erase.busy || !password}>
+            <Icon name="trash" size={18} /> {t.deleteAccount}
+          </button>
+          <button
+            type="button"
+            className="link"
+            disabled={erase.busy}
+            onClick={() => {
+              setDeleting(false);
+              setPassword('');
+              erase.setError(undefined);
+            }}
+          >
+            {t.cancel}
+          </button>
+        </form>
+      ) : (
+        <>
+          <p className="muted small">{t.deleteAccountHint}</p>
+          <div className="card list-card menu">
+            <Row icon="trash" title={t.deleteAccount} tone="danger" onClick={() => setDeleting(true)} />
+          </div>
+        </>
+      )}
+      <ErrorBox error={erase.error} />
     </div>
   );
 }
