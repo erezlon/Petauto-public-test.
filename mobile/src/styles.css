@@ -3736,3 +3736,19 @@ kbd {
   gap: 6px;
   cursor: pointer;
 }
+
+/* A server document (certificate, invoice) shown in-app on the phone, with a share button above it */
+.html-page {
+  display: grid;
+  gap: 8px;
+  padding: 12px 16px;
+  max-width: 680px;
+  margin-inline: auto;
+}
+.html-frame {
+  width: 100%;
+  min-height: 70vh;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #fff;
+}

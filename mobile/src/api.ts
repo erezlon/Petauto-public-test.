@@ -712,6 +712,8 @@ export class ApiError extends Error {
     readonly status: number,
     message: string,
     readonly fieldErrors: { path: string; message: string }[] = [],
+    /** The server's problem code (`consent_required`…), when it sent one. */
+    readonly code?: string,
   ) {
     super(message);
   }
@@ -851,8 +853,13 @@ async function request<T>(
     throw new ApiError(res.status === 200 ? 502 : res.status, `HTTP ${res.status}`);
   }
   if (!res.ok) {
-    const p = (data ?? {}) as { title?: string; detail?: string; errors?: { path: string; message: string }[] };
-    throw new ApiError(res.status, p.detail ?? p.title ?? `HTTP ${res.status}`, p.errors ?? []);
+    const p = (data ?? {}) as {
+      title?: string;
+      detail?: string;
+      code?: string;
+      errors?: { path: string; message: string }[];
+    };
+    throw new ApiError(res.status, p.detail ?? p.title ?? `HTTP ${res.status}`, p.errors ?? [], p.code);
   }
   return data as T;
 }
@@ -921,6 +928,18 @@ export async function downloadFile(path: string, fileName: string) {
   });
   if (!res.ok) throw new ApiError(res.status, res.statusText);
   await saveFile(await res.blob(), fileName);
+}
+
+/** A printable server page (an invoice, a certificate) fetched with the session, as HTML. */
+export async function fetchDocument(path: string): Promise<string> {
+  const res = await fetch(`${await settings.server()}${path}`, {
+    headers: {
+      ...(tokens ? { Authorization: `Bearer ${tokens.accessToken}` } : {}),
+      'Accept-Language': currentLocale,
+    },
+  });
+  if (!res.ok) throw new ApiError(res.status, res.statusText);
+  return res.text();
 }
 
 /** Uploads a resized JPEG through a signed link, then attaches it: `<base>/upload-url`, PUT to storage, PUT `<base>`. */
@@ -992,7 +1011,12 @@ export const api = {
   removePetPhoto: (petId: string) => request<void>('DELETE', `/v1/pets/${petId}/photo`),
   setMyPhoto: (photo: Blob) => uploadPhoto<Me>('/v1/me/photo', photo),
   removeMyPhoto: () => request<void>('DELETE', '/v1/me/photo'),
-  visits: (petId: string) => items(request<{ items: Visit[] }>('GET', `/v1/pets/${petId}/visits`)),
+  /** One page of a pet's visits, newest first; `nextCursor` fetches the older ones. */
+  visits: (petId: string, cursor?: string) =>
+    request<{ items: Visit[]; nextCursor: string | null }>(
+      'GET',
+      `/v1/pets/${petId}/visits${qs({ cursor, limit: 50 })}`,
+    ),
   vaccinations: (petId: string) => items(request<{ items: Vaccination[] }>('GET', `/v1/pets/${petId}/vaccinations`)),
   grants: (petId: string) => items(request<{ items: AccessGrant[] }>('GET', `/v1/pets/${petId}/access-grants`)),
   grant: (petId: string, clinicId: string) =>
@@ -1225,16 +1249,14 @@ export const api = {
     }),
   voidInvoice: (clinicId: string, id: string, reason: string) =>
     request<Invoice>('POST', `/v1/clinics/${clinicId}/invoices/${id}/void`, { reason }),
-  /** A printable server page (an invoice): fetched with the session, opened in a new tab for printing. */
+  /**
+   * A printable server page (an invoice, a certificate) opened in a new browser tab.
+   * Web and desktop only: a phone's WebView loads the "new window" over the app with
+   * no way back, so screens go through useOpenDocument (ui.tsx), which shows it in-app there.
+   */
   openHtml: async (path: string) => {
-    const res = await fetch(`${await settings.server()}${path}`, {
-      headers: {
-        ...(tokens ? { Authorization: `Bearer ${tokens.accessToken}` } : {}),
-        'Accept-Language': currentLocale,
-      },
-    });
-    if (!res.ok) throw new ApiError(res.status, res.statusText);
-    const url = URL.createObjectURL(await res.blob());
+    const html = await fetchDocument(path);
+    const url = URL.createObjectURL(new Blob([html], { type: 'text/html' }));
     const w = window.open(url, '_blank');
     if (!w) window.location.assign(url);
     setTimeout(() => URL.revokeObjectURL(url), 60_000);

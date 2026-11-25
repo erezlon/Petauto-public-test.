@@ -33,6 +33,7 @@ import {
   Segmented,
   useAction,
   useLoad,
+  useOpenDocument,
   useWide,
 } from '../ui';
 import { VisitCard } from './Medical';
@@ -365,6 +366,7 @@ export function PatientFile({
     [p.petId, clinicId, isVet],
   );
   const docs = useAction();
+  const openDocument = useOpenDocument();
   const contact = p.owner
     ? { name: `${p.owner.firstName} ${p.owner.lastName}`, phone: p.owner.phone, email: p.owner.email }
     : p.organization
@@ -465,7 +467,11 @@ export function PatientFile({
           <button
             className="btn ghost"
             disabled={docs.busy}
-            onClick={() => void docs.run(() => api.openHtml(api.certificateUrl(p.petId, clinicId)))}
+            onClick={() =>
+              void docs.run(() =>
+                openDocument(api.certificateUrl(p.petId, clinicId), t.certificate, 'certificate.html'),
+              )
+            }
           >
             <Icon name="file" size={18} /> {t.certificate}
           </button>

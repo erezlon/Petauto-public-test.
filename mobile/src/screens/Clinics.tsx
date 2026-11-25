@@ -1,5 +1,5 @@
 import { Geolocation } from '@capacitor/geolocation';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { api, type NearbyClinic, type WorldPlace } from '../api';
 import { useApp } from '../ctx';
 import type { Strings, TextKey } from '../i18n';
@@ -181,30 +181,60 @@ export function CitySearch({
 }
 
 function ClinicList({ openNow }: { openNow: boolean }) {
-  const { t } = useApp();
+  const { t, me } = useApp();
   const [place, setPlace] = useState<Place['key'] | null>(null);
   const [clinics, setClinics] = useState<NearbyClinic[] | null>(null);
   const [loading, setLoading] = useState(false);
+  // An emergency also asks for the phone's location; until it answers the list may still be empty.
+  const [locating, setLocating] = useState(openNow);
   const [error, setError] = useState<unknown>();
+  const seq = useRef(0); // only the latest search may fill the list
+  const picked = useRef(false); // the user chose a place: a late location answer must not override it
 
   async function search(p: Place) {
+    const n = ++seq.current;
     setPlace(p.key);
     setLoading(true);
     setError(undefined);
     setClinics(null);
     try {
-      setClinics(await api.clinicsNear(p.lat, p.lng, { openNow, radiusKm: openNow ? 30 : 15 }));
+      const found = await api.clinicsNear(p.lat, p.lng, { openNow, radiusKm: openNow ? 30 : 15 });
+      if (n === seq.current) setClinics(found);
     } catch (e) {
-      setError(e);
+      if (n === seq.current) setError(e);
     } finally {
-      setLoading(false);
+      if (n === seq.current) setLoading(false);
     }
   }
 
+  // Starts at the last place chosen (Tel Aviv for users in Israel) rather than an empty screen;
+  // an emergency also tries the phone's location and moves there once it is known.
+  useEffect(() => {
+    const start = startPlace(me?.country);
+    if (start) void search(start);
+    if (!openNow) return;
+    let live = true;
+    void myLocation().then((near) => {
+      if (!live) return;
+      setLocating(false);
+      if (near && !picked.current) void search(near);
+    });
+    return () => {
+      live = false;
+    };
+  }, []);
+
   return (
     <>
-      <PlacePicker value={place} onPick={(p) => void search(p)} />
-      {loading && <Loading />}
+      <PlacePicker
+        value={place}
+        onPick={(p) => {
+          picked.current = true;
+          void search(p);
+        }}
+      />
+      {!place && !locating && <p className="muted small">{t.choosePlace}</p>}
+      {(loading || (locating && !clinics)) && <Loading />}
       <ErrorBox error={error} />
       {clinics?.length === 0 && <Empty icon="hospital" text={t.noClinics} />}
       <ul className="list">

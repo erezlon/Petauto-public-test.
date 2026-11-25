@@ -754,6 +754,38 @@ export const extraEn = {
   emailVerifiedNow: 'Your e-mail address is verified.',
   sessionExpired: 'Your session expired. Please log in again.',
   petSavedPhotoFailed: 'The pet was saved, but the photo could not be uploaded. Try again or go back.',
+  // Sharing the health file: the one-time medical-data consent, the access log
+  medicalConsentTitle: 'Sharing the health file',
+  medicalConsentText:
+    'To share {pet}’s file with {clinic}, PetAuto needs your permission to process your pet’s medical records: visits, diagnoses, treatments, vaccinations and weight. The clinic’s staff will see the file, and its vets can add to it. You can take the access away at any time under “Clinics with access”.',
+  medicalConsentHint:
+    'Your pet’s records are personal data about you as the owner and are protected as sensitive data. Only clinics you choose can see them.',
+  medicalConsentAgree: 'I agree and share',
+  auditActions: {
+    READ: 'Opened a record',
+    LIST: 'Viewed the file',
+    CREATE: 'Added a record',
+    AMEND: 'Amended a record',
+    MARK_IN_ERROR: 'Marked a record as entered in error',
+    GRANT: 'Access given',
+    REVOKE: 'Access revoked',
+    UPLOAD_URL: 'Started a file upload',
+    UPLOAD_COMPLETE: 'Uploaded a file',
+    DOWNLOAD_URL: 'Downloaded a file',
+    LOOKUP: 'Looked up by microchip',
+    EXPORT: 'Exported data',
+    SHRED: 'Deleted data',
+    BOOK: 'Booked an appointment',
+    CONFIRM: 'Confirmed an appointment',
+    CANCEL: 'Cancelled an appointment',
+    ISSUE: 'Issued an invoice',
+    PAY: 'Paid an invoice',
+    VOID: 'Voided an invoice',
+  },
+  auditRoles: { OWNER: 'Owner', VET: 'Vet', PLATFORM_ADMIN: 'PetAuto staff', SYSTEM: 'System' },
+  weightInvalid: 'Enter a weight between 0.1 and 200 kg, for example 12.5.',
+  // A server document (certificate, invoice) shown in-app on the phone
+  shareDocument: 'Share / save',
 };
 
 export type ExtraStrings = typeof extraEn;
@@ -1477,6 +1509,36 @@ export const extraHe: ExtraStrings = {
   emailVerifiedNow: 'כתובת הדוא״ל אומתה.',
   sessionExpired: 'פג תוקף ההתחברות. התחברו שוב.',
   petSavedPhotoFailed: 'חיית המחמד נשמרה, אבל לא הצלחנו להעלות את התמונה. נסו שוב או חזרו אחורה.',
+  medicalConsentTitle: 'שיתוף תיק הבריאות',
+  medicalConsentText:
+    'כדי לשתף את התיק של {pet} עם {clinic}, PetAuto זקוקה לאישורכם לעבד את הרשומות הרפואיות של חיית המחמד: ביקורים, אבחנות, טיפולים, חיסונים ומשקל. צוות המרפאה יראה את התיק, והווטרינרים שלה יוכלו להוסיף לו. אפשר לבטל את הגישה בכל עת תחת "מרפאות עם גישה".',
+  medicalConsentHint:
+    'הרשומות של חיית המחמד הן מידע אישי עליכם כבעלים ומוגנות כמידע רגיש. רק מרפאות שבחרתם יכולות לראות אותן.',
+  medicalConsentAgree: 'אני מסכים/ה ומשתף/ת',
+  auditActions: {
+    READ: 'פתיחת רשומה',
+    LIST: 'צפייה בתיק',
+    CREATE: 'הוספת רשומה',
+    AMEND: 'תיקון רשומה',
+    MARK_IN_ERROR: 'סימון רשומה כשגויה',
+    GRANT: 'מתן גישה',
+    REVOKE: 'ביטול גישה',
+    UPLOAD_URL: 'התחלת העלאת קובץ',
+    UPLOAD_COMPLETE: 'העלאת קובץ',
+    DOWNLOAD_URL: 'הורדת קובץ',
+    LOOKUP: 'איתור לפי שבב',
+    EXPORT: 'ייצוא נתונים',
+    SHRED: 'מחיקת נתונים',
+    BOOK: 'קביעת תור',
+    CONFIRM: 'אישור תור',
+    CANCEL: 'ביטול תור',
+    ISSUE: 'הפקת חשבונית',
+    PAY: 'תשלום חשבונית',
+    VOID: 'ביטול חשבונית',
+  },
+  auditRoles: { OWNER: 'בעלים', VET: 'וטרינר/ית', PLATFORM_ADMIN: 'צוות PetAuto', SYSTEM: 'מערכת' },
+  weightInvalid: 'יש להזין משקל בין 0.1 ל־200 ק״ג, למשל 12.5.',
+  shareDocument: 'שיתוף / שמירה',
 };
 
 export const extraAr: ExtraStrings = {
@@ -2210,6 +2272,36 @@ export const extraAr: ExtraStrings = {
   emailVerifiedNow: 'تم تأكيد عنوان بريدك الإلكتروني.',
   sessionExpired: 'انتهت صلاحية جلستك. يرجى تسجيل الدخول مجددًا.',
   petSavedPhotoFailed: 'تم حفظ الحيوان الأليف، لكن تعذّر رفع الصورة. حاول مجددًا أو ارجع.',
+  medicalConsentTitle: 'مشاركة الملف الصحي',
+  medicalConsentText:
+    'لمشاركة ملف {pet} مع {clinic}، تحتاج PetAuto إلى إذنك لمعالجة السجلات الطبية لحيوانك الأليف: الزيارات والتشخيصات والعلاجات والتطعيمات والوزن. سيرى طاقم العيادة الملف، ويمكن لأطبائها البيطريين الإضافة إليه. يمكنك سحب الصلاحية في أي وقت من «عيادات لديها صلاحية».',
+  medicalConsentHint:
+    'سجلات حيوانك الأليف هي بيانات شخصية عنك بصفتك المالك، وهي محمية كبيانات حساسة. لا يراها سوى العيادات التي تختارها.',
+  medicalConsentAgree: 'أوافق وأشارك',
+  auditActions: {
+    READ: 'فتح سجل',
+    LIST: 'الاطّلاع على الملف',
+    CREATE: 'إضافة سجل',
+    AMEND: 'تعديل سجل',
+    MARK_IN_ERROR: 'وضع علامة على سجل كمُدخل بالخطأ',
+    GRANT: 'منح صلاحية',
+    REVOKE: 'إلغاء صلاحية',
+    UPLOAD_URL: 'بدء رفع ملف',
+    UPLOAD_COMPLETE: 'رفع ملف',
+    DOWNLOAD_URL: 'تنزيل ملف',
+    LOOKUP: 'بحث برقم الشريحة',
+    EXPORT: 'تصدير بيانات',
+    SHRED: 'حذف بيانات',
+    BOOK: 'حجز موعد',
+    CONFIRM: 'تأكيد موعد',
+    CANCEL: 'إلغاء موعد',
+    ISSUE: 'إصدار فاتورة',
+    PAY: 'دفع فاتورة',
+    VOID: 'إبطال فاتورة',
+  },
+  auditRoles: { OWNER: 'المالك', VET: 'طبيب/ة بيطري/ة', PLATFORM_ADMIN: 'فريق PetAuto', SYSTEM: 'النظام' },
+  weightInvalid: 'أدخل وزنًا بين 0.1 و200 كغ، مثلًا 12.5.',
+  shareDocument: 'مشاركة / حفظ',
 };
 
 /** Fills `{name}` placeholders. */

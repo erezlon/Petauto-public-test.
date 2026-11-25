@@ -4,7 +4,7 @@ import { useApp } from '../ctx';
 import { Icon, type IconName } from '../icons';
 import { fmt } from '../i18nExtra';
 import { remindersChanged } from '../reminders';
-import { Empty, ErrorBox, Field, formatDate, Loading, SectionTitle, useAction, useLoad } from '../ui';
+import { dayString, Empty, ErrorBox, Field, formatDate, Loading, SectionTitle, useAction, useLoad } from '../ui';
 
 const KINDS: { id: CareKind; icon: IconName; every?: number }[] = [
   { id: 'FLEA_TICK', icon: 'shield', every: 30 },
@@ -16,7 +16,6 @@ const KINDS: { id: CareKind; icon: IconName; every?: number }[] = [
   { id: 'OTHER', icon: 'clock' },
 ];
 const iconOf = (k: CareKind) => KINDS.find((x) => x.id === k)!.icon;
-const today = () => new Date().toISOString().slice(0, 10);
 
 /** Care reminders and the weight log for one pet. */
 export function Care({ pet }: { pet: Pet }) {
@@ -94,7 +93,7 @@ function AddCare({ pet, onAdded }: { pet: Pet; onAdded: () => void }) {
   const [kind, setKind] = useState<CareKind>('FLEA_TICK');
   const [title, setTitle] = useState('');
   const [every, setEvery] = useState('30');
-  const [due, setDue] = useState(today());
+  const [due, setDue] = useState(dayString());
   const action = useAction();
 
   function pickKind(k: CareKind) {
@@ -177,7 +176,10 @@ function WeightLog({ pet, weights, onChanged }: { pet: Pet; weights: Weight[] | 
   async function add(e: FormEvent) {
     e.preventDefault();
     const n = Number(kg.replace(',', '.'));
-    if (!(n > 0 && n <= 200)) return;
+    if (!(n > 0 && n <= 200)) {
+      action.setError(t.weightInvalid);
+      return;
+    }
     if (await action.run(() => api.addWeight(pet.id, n))) {
       setKg('');
       onChanged();
@@ -221,7 +223,10 @@ function WeightLog({ pet, weights, onChanged }: { pet: Pet; weights: Weight[] | 
             dir="ltr"
             placeholder={t.weightKg}
             value={kg}
-            onChange={(e) => setKg(e.target.value.replace(/[^\d.,]/g, ''))}
+            onChange={(e) => {
+              action.setError(undefined);
+              setKg(e.target.value.replace(/[^\d.,]/g, ''));
+            }}
           />
           <button className="btn primary small" disabled={action.busy || !kg}>
             <Icon name="plus" size={16} /> {t.addWeight}
