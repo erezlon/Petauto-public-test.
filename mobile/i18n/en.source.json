@@ -527,15 +527,7 @@
   "clinicActive": "Listed in the directory",
   "clinicActiveHint": "Turn off to hide the clinic from owners. Only PetAuto admins can change this.",
   "clinicSaved": "Saved",
-  "days": [
-    "Sunday",
-    "Monday",
-    "Tuesday",
-    "Wednesday",
-    "Thursday",
-    "Friday",
-    "Saturday"
-  ],
+  "days": ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"],
   "closedDay": "Closed",
   "addHours": "Add hours",
   "hoursHint": "Israel time. A day with no hours is closed. Holidays and one-off days are set separately.",
@@ -1065,5 +1057,21 @@
     "SYSTEM": "System"
   },
   "weightInvalid": "Enter a weight between 0.1 and 200 kg, for example 12.5.",
-  "shareDocument": "Share / save"
+  "shareDocument": "Share / save",
+  "amendVisit": "Amend visit",
+  "amendVisitHint": "Records are never edited in place: the visit stays as recorded and a corrected version is added, with your reason. The owner sees both.",
+  "changeReason": "Reason for the change",
+  "correctedVersion": "Corrected version",
+  "amendedHint": "Replaced by a corrected version.",
+  "markInError": "Mark as entered in error",
+  "markInErrorHint": "For a visit saved by mistake or on the wrong patient. It stays in the file, marked as entered in error with your reason, and no longer counts.",
+  "markInErrorConfirm": "Mark this visit as entered in error? This cannot be undone.",
+  "retractReason": "Why it was entered in error",
+  "attachmentsCount": "Attachments ({n})",
+  "visitPhotos": "Photos and reports",
+  "visitPhotosHint": "Photos of findings, lab reports or X-rays, attached to the visit once it is saved. The owner can open them too.",
+  "visitPhotosCount": "{n} of {max} photos",
+  "visitSavedPhotosFailed": "Visit saved, but {n} photo(s) could not be attached. You can add them from the visit in the file.",
+  "vetReapply": "Apply again",
+  "vetReapplyHint": "Your licence was not approved. Check the number and send it again; a PetAuto admin will review it."
 }
