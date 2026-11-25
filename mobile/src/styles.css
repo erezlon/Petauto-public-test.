@@ -1144,6 +1144,22 @@ button.reminder:active {
   flex-wrap: wrap;
   gap: 6px;
 }
+/* A visit's files (one tappable line each) and what its clinic may still do with it. */
+.attachments {
+  display: grid;
+  gap: 2px;
+  justify-items: start;
+}
+.attachments .link {
+  padding: 4px 0;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+.visit-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
 
 /* ---- Clinics ---- */
 .clinic {
@@ -3511,18 +3527,22 @@ kbd {
   color: var(--text);
   font-variant-numeric: tabular-nums;
 }
-/* The rail's search button and keyboard hints exist only on the desktop rail. */
+/* The rail's search and notification buttons and keyboard hints exist only on the desktop rail. */
 .rail-search,
+.rail-bell,
 .rail-hints {
   display: none;
 }
 @media (min-width: 900px) {
-  .shell.wide .rail-brand .rail-search {
+  .shell.wide .rail-brand .rail-search,
+  .shell.wide .rail-brand .rail-bell {
     display: grid;
-    margin-inline-start: auto;
     width: 34px;
     height: 34px;
     color: var(--muted);
+  }
+  .shell.wide .rail-brand .rail-search {
+    margin-inline-start: auto;
   }
   .shell.wide .rail-hints {
     display: block;

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { api, ApiError, type Pet, type Vaccination, type Visit } from '../api';
 import { useApp } from '../ctx';
 import { pick } from '../i18n';
@@ -214,25 +214,55 @@ function VisitsPanel({ pet }: { pet: Pet }) {
   );
 }
 
-export function VisitCard({ visit: v }: { visit: Visit }) {
+/** "1.2 MB" / "340 KB" for an attachment. */
+const fileSize = (bytes: number, locale: string) =>
+  bytes >= 1_048_576
+    ? `${(bytes / 1_048_576).toLocaleString(locale, { maximumFractionDigits: 1 })} MB`
+    : `${Math.max(1, Math.round(bytes / 1024))} KB`;
+
+/**
+ * One visit in a timeline. A corrected version (FINAL, superseding another) says so and why; the version it
+ * replaced and a visit entered in error stay, faded, with their state and reason. Attachments open as files.
+ */
+export function VisitCard({
+  visit: v,
+  clinicId,
+  actions,
+}: {
+  visit: Visit;
+  /** Staff pass the clinic they act for; the server checks the file's access that way. */
+  clinicId?: string;
+  /** What the viewer may still do with the visit (the authoring clinic's corrections). */
+  actions?: ReactNode;
+}) {
   const { t, locale } = useApp();
+  const open = useAction();
+  const files = (v.attachments ?? []).filter((a) => a.status === 'READY');
   const rows: [string, string | null][] = [
     [t.reason, v.reason],
     [t.diagnosis, v.diagnosis],
     [t.treatment, v.treatment],
     [t.notes, v.notes],
     [t.weight, v.weightGrams ? `${(v.weightGrams / 1000).toLocaleString(locale)} ${t.kg}` : null],
+    [t.changeReason, v.supersedesId ? v.changeReason : null],
   ];
   return (
     <article className={v.status === 'FINAL' ? 'card visit' : 'card visit superseded'}>
       <header className="visit-head">
         <strong>{formatDate(v.visitedAt, locale)}</strong>
+        {v.status === 'FINAL' && v.supersedesId && <span className="pill brand-soft">{t.correctedVersion}</span>}
         {v.status === 'AMENDED' && <span className="pill">{t.amended}</span>}
         {v.status === 'ENTERED_IN_ERROR' && <span className="pill warn">{t.enteredInError}</span>}
       </header>
       <p className="muted small">
         <Icon name="hospital" size={14} /> {pick(v.clinic.name, locale)} · {t.vet}: {v.vet.firstName} {v.vet.lastName}
       </p>
+      {v.status === 'AMENDED' && <p className="muted small">{t.amendedHint}</p>}
+      {v.status === 'ENTERED_IN_ERROR' && v.statusReason && (
+        <p className="muted small" dir="auto">
+          {t.retractReason}: {v.statusReason}
+        </p>
+      )}
       {!v.contentAvailable ? (
         <p className="muted">{t.recordUnavailable}</p>
       ) : (
@@ -256,6 +286,28 @@ export function VisitCard({ visit: v }: { visit: Visit }) {
           ))}
         </div>
       )}
+      {files.length > 0 && (
+        <div className="attachments">
+          <span className="muted small">{fmt(t.attachmentsCount, { n: files.length })}</span>
+          {files.map((a) => (
+            <button
+              key={a.id}
+              type="button"
+              className="link"
+              disabled={open.busy}
+              onClick={() => void open.run(() => api.openAttachment(v.id, a.id, a.fileName, clinicId))}
+            >
+              <Icon name={a.contentType.startsWith('image/') ? 'image' : 'file'} size={16} />
+              <span dir="auto">{a.fileName}</span>
+              <span className="muted tiny" dir="ltr">
+                {fileSize(a.sizeBytes, locale)}
+              </span>
+            </button>
+          ))}
+          <ErrorBox error={open.error} />
+        </div>
+      )}
+      {actions}
     </article>
   );
 }

@@ -71,15 +71,34 @@ export interface Vaccination {
   /** Absent on older servers; the visit form's "repeat last visit" uses it. */
   vaccineCode?: VaccineCode;
   vaccineName: LocalizedText;
+  productName?: string | null;
+  batchNumber?: string | null;
   administeredAt: string;
   nextDueAt: string | null;
 }
+/** A file on a visit (a lab report, an X-ray, a photo); only READY ones can be opened. */
+export interface VisitAttachment {
+  id: string;
+  fileName: string;
+  contentType: string;
+  sizeBytes: number;
+  status: 'PENDING_UPLOAD' | 'READY' | 'REJECTED';
+  createdAt: string;
+}
 export interface Visit {
   id: string;
-  clinic: { name: LocalizedText };
+  clinic: { id: string; name: LocalizedText };
   vet: { firstName: string; lastName: string };
   visitedAt: string;
+  /** AMENDED and ENTERED_IN_ERROR versions stay in the history; a FINAL one with `supersedesId` is a correction. */
   status: 'FINAL' | 'AMENDED' | 'ENTERED_IN_ERROR';
+  statusAt: string | null;
+  /** Why it was entered in error. */
+  statusReason: string | null;
+  supersedesId: string | null;
+  supersededById: string | null;
+  /** Why this corrected version was written. */
+  changeReason: string | null;
   reason: string | null;
   diagnosis: string | null;
   treatment: string | null;
@@ -87,6 +106,8 @@ export interface Visit {
   weightGrams: number | null;
   contentAvailable: boolean;
   vaccinations: Vaccination[];
+  /** Absent on older servers. */
+  attachments?: VisitAttachment[];
 }
 export interface ChatGroup {
   id: string;
@@ -261,6 +282,8 @@ export interface NewVisit {
     batchNumber?: string;
   }[];
 }
+/** A corrected version of a visit: the full content again, plus why it changed. */
+export type AmendVisit = NewVisit & { changeReason: string };
 export type TriageUrgency = 'routine' | 'soon' | 'urgent' | 'emergency';
 export interface TriageResult {
   summary: string;
@@ -942,16 +965,19 @@ export async function fetchDocument(path: string): Promise<string> {
   return res.text();
 }
 
+/**
+ * The WebView's own fetch, not Capacitor's native HTTP bridge, for storage links: binary
+ * bodies go through unchanged, and the storage link allows any origin (like a bucket's CORS).
+ */
+const webFetch = () => (window as { CapacitorWebFetch?: typeof fetch }).CapacitorWebFetch ?? fetch;
+
 /** Uploads a resized JPEG through a signed link, then attaches it: `<base>/upload-url`, PUT to storage, PUT `<base>`. */
 async function uploadPhoto<T>(base: string, photo: Blob): Promise<T> {
   const slot = await request<{ key: string; upload: { url: string } }>('POST', `${base}/upload-url`, {
     contentType: 'image/jpeg',
     sizeBytes: photo.size,
   });
-  // The WebView's own fetch, not Capacitor's native HTTP bridge: binary bodies go
-  // through unchanged, and the storage link allows any origin (like a bucket's CORS).
-  const webFetch = (window as { CapacitorWebFetch?: typeof fetch }).CapacitorWebFetch ?? fetch;
-  const res = await webFetch(slot.upload.url, {
+  const res = await webFetch()(slot.upload.url, {
     method: 'PUT',
     headers: { 'Content-Type': 'image/jpeg' },
     body: photo,
@@ -1011,11 +1037,14 @@ export const api = {
   removePetPhoto: (petId: string) => request<void>('DELETE', `/v1/pets/${petId}/photo`),
   setMyPhoto: (photo: Blob) => uploadPhoto<Me>('/v1/me/photo', photo),
   removeMyPhoto: () => request<void>('DELETE', '/v1/me/photo'),
-  /** One page of a pet's visits, newest first; `nextCursor` fetches the older ones. */
+  /**
+   * One page of a pet's visits, newest first; `nextCursor` fetches the older ones. Amended and
+   * entered-in-error versions are included, so a correction and its reason are visible.
+   */
   visits: (petId: string, cursor?: string) =>
     request<{ items: Visit[]; nextCursor: string | null }>(
       'GET',
-      `/v1/pets/${petId}/visits${qs({ cursor, limit: 50 })}`,
+      `/v1/pets/${petId}/visits${qs({ cursor, limit: 50, includeHistory: 'true' })}`,
     ),
   vaccinations: (petId: string) => items(request<{ items: Vaccination[] }>('GET', `/v1/pets/${petId}/vaccinations`)),
   grants: (petId: string) => items(request<{ items: AccessGrant[] }>('GET', `/v1/pets/${petId}/access-grants`)),
@@ -1171,10 +1200,43 @@ export const api = {
   lookupMember: (member: string, clinicId: string) =>
     request<ChipLookup>('GET', `/v1/pets/lookup${qs({ member, clinicId })}`),
   clinicVisits: (petId: string, clinicId: string) =>
-    items(request<{ items: Visit[] }>('GET', `/v1/pets/${petId}/visits${qs({ clinicId, limit: 50 })}`)),
+    items(
+      request<{ items: Visit[] }>(
+        'GET',
+        `/v1/pets/${petId}/visits${qs({ clinicId, limit: 50, includeHistory: 'true' })}`,
+      ),
+    ),
   clinicVaccinations: (petId: string, clinicId: string) =>
     items(request<{ items: Vaccination[] }>('GET', `/v1/pets/${petId}/vaccinations${qs({ clinicId })}`)),
   recordVisit: (petId: string, v: NewVisit) => request<Visit>('POST', `/v1/pets/${petId}/visits`, v),
+  /** Records are never edited in place: a corrected version is added and the original becomes AMENDED. */
+  amendVisit: (petId: string, visitId: string, v: AmendVisit) =>
+    request<Visit>('POST', `/v1/pets/${petId}/visits/${visitId}/amend`, v),
+  /** Retracts a visit saved by mistake; it stays in the history as ENTERED_IN_ERROR with the reason. */
+  markVisitInError: (petId: string, visitId: string, clinicId: string, reason: string) =>
+    request<Visit>('POST', `/v1/pets/${petId}/visits/${visitId}/entered-in-error`, { clinicId, reason }),
+  /** Attaches a file to a visit the clinic wrote: a signed upload link, PUT to storage, then confirm. */
+  attachToVisit: async (visitId: string, clinicId: string, file: Blob, fileName: string, contentType: string) => {
+    const slot = await request<{
+      attachment: VisitAttachment;
+      upload: { url: string; headers: Record<string, string> };
+    }>('POST', `/v1/visits/${visitId}/attachments`, { clinicId, fileName, contentType, sizeBytes: file.size });
+    const res = await webFetch()(slot.upload.url, { method: 'PUT', headers: slot.upload.headers, body: file });
+    if (!res.ok) throw new ApiError(res.status, `Upload failed (${res.status})`);
+    return request<VisitAttachment>('POST', `/v1/visits/${visitId}/attachments/${slot.attachment.id}/complete`, {
+      clinicId,
+    });
+  },
+  /** Fetches a visit's file through its short-lived link and hands it to the user (download or share sheet). */
+  openAttachment: async (visitId: string, attachmentId: string, fileName: string, clinicId?: string) => {
+    const { url } = await request<{ url: string; expiresAt: string }>(
+      'GET',
+      `/v1/visits/${visitId}/attachments/${attachmentId}/download-url${qs({ clinicId })}`,
+    );
+    const res = await webFetch()(url);
+    if (!res.ok) throw new ApiError(res.status, `Download failed (${res.status})`);
+    await saveFile(await res.blob(), fileName);
+  },
   triage: (
     petId: string,
     body: { clinicId: string; description: string; images: { contentType: string; dataBase64: string }[] },

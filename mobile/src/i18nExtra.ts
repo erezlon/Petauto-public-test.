@@ -786,6 +786,28 @@ export const extraEn = {
   weightInvalid: 'Enter a weight between 0.1 and 200 kg, for example 12.5.',
   // A server document (certificate, invoice) shown in-app on the phone
   shareDocument: 'Share / save',
+  // Correcting a visit (a new version), retracting one, and its files
+  amendVisit: 'Amend visit',
+  amendVisitHint:
+    'Records are never edited in place: the visit stays as recorded and a corrected version is added, with your reason. The owner sees both.',
+  changeReason: 'Reason for the change',
+  correctedVersion: 'Corrected version',
+  amendedHint: 'Replaced by a corrected version.',
+  markInError: 'Mark as entered in error',
+  markInErrorHint:
+    'For a visit saved by mistake or on the wrong patient. It stays in the file, marked as entered in error with your reason, and no longer counts.',
+  markInErrorConfirm: 'Mark this visit as entered in error? This cannot be undone.',
+  retractReason: 'Why it was entered in error',
+  attachmentsCount: 'Attachments ({n})',
+  visitPhotos: 'Photos and reports',
+  visitPhotosHint:
+    'Photos of findings, lab reports or X-rays, attached to the visit once it is saved. The owner can open them too.',
+  visitPhotosCount: '{n} of {max} photos',
+  visitSavedPhotosFailed:
+    'Visit saved, but {n} photo(s) could not be attached. You can add them from the visit in the file.',
+  // A rejected licence application can be sent again
+  vetReapply: 'Apply again',
+  vetReapplyHint: 'Your licence was not approved. Check the number and send it again; a PetAuto admin will review it.',
 };
 
 export type ExtraStrings = typeof extraEn;
@@ -1539,6 +1561,25 @@ export const extraHe: ExtraStrings = {
   auditRoles: { OWNER: 'בעלים', VET: 'וטרינר/ית', PLATFORM_ADMIN: 'צוות PetAuto', SYSTEM: 'מערכת' },
   weightInvalid: 'יש להזין משקל בין 0.1 ל־200 ק״ג, למשל 12.5.',
   shareDocument: 'שיתוף / שמירה',
+  amendVisit: 'תיקון ביקור',
+  amendVisitHint:
+    'רשומות לעולם לא נערכות במקום: הביקור נשאר כפי שנרשם ונוספת גרסה מתוקנת, עם הסיבה שלך. הבעלים רואים את שתיהן.',
+  changeReason: 'סיבת התיקון',
+  correctedVersion: 'גרסה מתוקנת',
+  amendedHint: 'הוחלף בגרסה מתוקנת.',
+  markInError: 'סימון כהוזן בטעות',
+  markInErrorHint:
+    'לביקור שנשמר בטעות או בתיק של מטופל אחר. הוא נשאר בתיק, מסומן כהוזן בטעות עם הסיבה שלך, ואינו נחשב עוד.',
+  markInErrorConfirm: 'לסמן את הביקור הזה כהוזן בטעות? לא ניתן לבטל פעולה זו.',
+  retractReason: 'מדוע הוזן בטעות',
+  attachmentsCount: 'קבצים מצורפים ({n})',
+  visitPhotos: 'תמונות ודוחות',
+  visitPhotosHint:
+    'תמונות של ממצאים, תוצאות מעבדה או צילומי רנטגן, שיצורפו לביקור לאחר שמירתו. גם הבעלים יוכלו לפתוח אותם.',
+  visitPhotosCount: '{n} מתוך {max} תמונות',
+  visitSavedPhotosFailed: 'הביקור נשמר, אך {n} תמונות לא צורפו. אפשר להוסיף אותן מהביקור בתיק.',
+  vetReapply: 'הגשה מחדש',
+  vetReapplyHint: 'הרישיון שלך לא אושר. בדקו את המספר ושלחו שוב; מנהל PetAuto יבדוק אותו.',
 };
 
 export const extraAr: ExtraStrings = {
@@ -2302,6 +2343,24 @@ export const extraAr: ExtraStrings = {
   auditRoles: { OWNER: 'المالك', VET: 'طبيب/ة بيطري/ة', PLATFORM_ADMIN: 'فريق PetAuto', SYSTEM: 'النظام' },
   weightInvalid: 'أدخل وزنًا بين 0.1 و200 كغ، مثلًا 12.5.',
   shareDocument: 'مشاركة / حفظ',
+  amendVisit: 'تصحيح الزيارة',
+  amendVisitHint:
+    'لا تُعدَّل السجلات في مكانها أبدًا: تبقى الزيارة كما سُجِّلت وتُضاف نسخة مصحَّحة مع سببك. يرى المالك النسختين.',
+  changeReason: 'سبب التصحيح',
+  correctedVersion: 'نسخة مصحَّحة',
+  amendedHint: 'استُبدلت بنسخة مصحَّحة.',
+  markInError: 'وضع علامة «أُدخل بالخطأ»',
+  markInErrorHint:
+    'لزيارة حُفظت بالخطأ أو في ملف مريض آخر. تبقى في الملف مع علامة «أُدخل بالخطأ» وسببك، ولا تُحتسب بعد ذلك.',
+  markInErrorConfirm: 'وضع علامة «أُدخل بالخطأ» على هذه الزيارة؟ لا يمكن التراجع عن ذلك.',
+  retractReason: 'سبب الإدخال بالخطأ',
+  attachmentsCount: 'المرفقات ({n})',
+  visitPhotos: 'صور وتقارير',
+  visitPhotosHint: 'صور للنتائج أو تقارير مختبر أو صور أشعة، تُرفق بالزيارة بعد حفظها. يمكن للمالك فتحها أيضًا.',
+  visitPhotosCount: '{n} من {max} صور',
+  visitSavedPhotosFailed: 'حُفظت الزيارة، لكن تعذّر إرفاق {n} من الصور. يمكنك إضافتها من الزيارة في الملف.',
+  vetReapply: 'إعادة التقديم',
+  vetReapplyHint: 'لم تتم الموافقة على رخصتك. تحقق من الرقم وأرسله مجددًا؛ سيراجعه مسؤول PetAuto.',
 };
 
 /** Fills `{name}` placeholders. */

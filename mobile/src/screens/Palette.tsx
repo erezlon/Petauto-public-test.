@@ -10,6 +10,7 @@ import { Loading, memberNo, PetAvatar, useWide } from '../ui';
 import { InvoiceDetail, InvoiceForm } from './Billing';
 import { PatientFile } from './Clinic';
 import { startClinic, TasksPage } from './Dashboard';
+import { Notifications } from './More';
 
 const OPEN_EVENT = 'petauto:palette';
 const MAX_PATIENTS = 8;
@@ -166,6 +167,12 @@ export function CommandPalette({ clinics }: { clinics: MyClinic[] }) {
       run: () => push({ title: t.tasks, render: () => <TasksPage clinicId={clinicId} /> }),
     },
     ...(isClinicAdmin ? [{ id: 'team', icon: 'users' as const, label: t.tabStaff, run: () => setTab('team') }] : []),
+    {
+      id: 'notifications',
+      icon: 'bell',
+      label: t.notifications,
+      run: () => push({ title: t.notifications, render: () => <Notifications /> }),
+    },
   ];
   const needle = q.trim().toLocaleLowerCase();
   const shownActions = needle ? actions.filter((a) => a.label.toLocaleLowerCase().includes(needle)) : actions;
