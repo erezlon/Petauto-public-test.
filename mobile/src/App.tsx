@@ -8,6 +8,7 @@ import {
   settings,
   warmUp,
   type AppConfig,
+  type LogoutReason,
   type Me,
   type MyClinic,
   type Pet,
@@ -16,8 +17,8 @@ import { AppCtx, type AppState, type Page, type Tab, type Variant } from './ctx'
 import { dirOf, loadStrings, pick, stringsFor, toServerLocale, type Locale } from './i18n';
 import { onRemindersChanged, syncReminders } from './reminders';
 import { Icon, type IconName } from './icons';
-import { ErrorBoundary, setDisplayCurrency } from './ui';
-import { AuthScreen } from './screens/Auth';
+import { ErrorBoundary, errorText, Notice, setDisplayCurrency } from './ui';
+import { AuthScreen, clearEmailLink, parseEmailLink } from './screens/Auth';
 import { Community } from './screens/Community';
 import { Home } from './screens/Home';
 import { Medical } from './screens/Medical';
@@ -80,7 +81,24 @@ export function App() {
   const [resumed, setResumed] = useState(0);
   // Documents the user still has to accept (a newer terms or privacy version).
   const [policyNeed, setPolicyNeed] = useState<('TERMS_OF_SERVICE' | 'PRIVACY_POLICY')[]>([]);
+  // Why the login screen is back without the user logging out (the session expired).
+  const [authNotice, setAuthNotice] = useState<LogoutReason | null>(null);
+  // A verify-email or reset-password link the web app opened with, until someone has used it.
+  const [link, setLink] = useState(parseEmailLink);
+  const linkHandled = useRef(false);
+  const [linkResult, setLinkResult] = useState<{ ok: true } | { ok: false; error: unknown } | null>(null);
   const scrollRef = useRef<HTMLElement>(null);
+
+  // Everything a session holds, cleared on logout and when the server rejects the session.
+  const endSession = useCallback(() => {
+    setLoggedIn(false);
+    setMe(null);
+    setPets([]);
+    setClinics([]);
+    setStack([]);
+    setTabState('home');
+  }, []);
+  const logout = useCallback(() => void api.logout().then(endSession), [endSession]);
 
   // Loads the language's strings first (one small file for machine-translated ones).
   async function applyLocale(l: Locale) {
@@ -95,7 +113,12 @@ export function App() {
     void (async () => {
       setVariant(await detectVariant());
       await applyLocale(await settings.locale());
-      setLoggedIn(await loadSession(() => setLoggedIn(false)));
+      setLoggedIn(
+        await loadSession((reason) => {
+          endSession();
+          setAuthNotice(reason);
+        }),
+      );
       setPetId(await settings.selectedPet());
       setReady(true);
       void warmUp();
@@ -181,8 +204,40 @@ export function App() {
     return () => void h.then((x) => x.remove());
   }, []);
   useEffect(() => {
-    if (loggedIn && resumed) refreshUnread();
+    if (loggedIn && resumed) {
+      refreshUnread();
+      // The e-mail may have been verified in the browser meanwhile: the profile pill follows.
+      void api.me().then(setMe, () => {});
+    }
   }, [resumed]);
+
+  // An e-mail link opened while a session is stored (the web app): a verification link is used
+  // here, since the login screen never shows; a reset link needs the login screen, so log out first.
+  useEffect(() => {
+    if (!ready || !loggedIn || !link || linkHandled.current) return;
+    linkHandled.current = true;
+    if (link.kind === 'reset') {
+      logout();
+      return;
+    }
+    api
+      .verifyEmail(link.token)
+      .then(
+        () => {
+          setLinkResult({ ok: true });
+          void api.me().then(setMe, () => {});
+        },
+        (error: unknown) => setLinkResult({ ok: false, error }),
+      )
+      .finally(() => {
+        clearEmailLink();
+        setLink(null);
+      });
+  }, [ready, loggedIn, link, logout]);
+  // The login screen takes the link once (at mount); a later logout must not replay it.
+  useEffect(() => {
+    if (ready && !loggedIn && link) setLink(null);
+  }, [ready, loggedIn, link]);
   useEffect(() => {
     return onRemindersChanged(() => setResumed((n) => n + 1));
   }, []);
@@ -245,16 +300,7 @@ export function App() {
     config,
     clinics,
     variant,
-    logout() {
-      void api.logout().then(() => {
-        setLoggedIn(false);
-        setMe(null);
-        setPets([]);
-        setClinics([]);
-        setStack([]);
-        setTabState('home');
-      });
-    },
+    logout,
   };
 
   // Clinic staff get a Clinic tab in place of the shop (the shop stays on Home).
@@ -305,6 +351,22 @@ export function App() {
     community: t.tabCommunity,
     more: t.tabMore,
   };
+  // The outcome of a verification link used while logged in, until dismissed.
+  const linkNotice = linkResult && (
+    <div className="pad">
+      <Notice
+        tone={linkResult.ok ? 'info' : 'danger'}
+        icon={linkResult.ok ? 'check' : 'alert'}
+        action={
+          <button className="link" onClick={() => setLinkResult(null)}>
+            {t.close}
+          </button>
+        }
+      >
+        {linkResult.ok ? t.emailVerifiedNow : errorText(linkResult.error, t)}
+      </Notice>
+    </div>
+  );
 
   return (
     <AppCtx.Provider value={state}>
@@ -318,7 +380,14 @@ export function App() {
         </div>
       )}
       {!loggedIn ? (
-        <AuthScreen onLoggedIn={() => setLoggedIn(true)} />
+        <AuthScreen
+          onLoggedIn={() => {
+            setAuthNotice(null);
+            setLoggedIn(true);
+          }}
+          link={link}
+          notice={authNotice === 'expired' ? t.sessionExpired : null}
+        />
       ) : policyNeed.length ? (
         <PolicyGate need={policyNeed} onAccepted={() => setPolicyNeed([])} />
       ) : (
@@ -331,6 +400,7 @@ export function App() {
                 </button>
                 <h1>{page.title}</h1>
               </header>
+              {linkNotice}
               <ErrorBoundary resetKey={stack.length}>{page.render()}</ErrorBoundary>
             </main>
           ) : (
@@ -340,6 +410,7 @@ export function App() {
                   <h1>{tabLabel[tab]}</h1>
                 </header>
               )}
+              {linkNotice}
               <ErrorBoundary resetKey={tab}>
                 {tab === 'home' && <Home />}
                 {tab === 'medical' && <Medical />}

@@ -98,25 +98,48 @@ function DemoLoginCard({
   );
 }
 
-export function AuthScreen({ onLoggedIn }: { onLoggedIn: () => void }) {
+/** A link from an e-mail: …/verify-email?token= or …/reset-password?token= (the web app). */
+export interface EmailLink {
+  kind: 'verify' | 'reset';
+  token: string;
+}
+export function parseEmailLink(): EmailLink | null {
+  const u = new URL(window.location.href);
+  const token = u.searchParams.get('token');
+  const kind = /\/reset-password\/?$/.test(u.pathname)
+    ? 'reset'
+    : /\/verify-email\/?$/.test(u.pathname)
+      ? 'verify'
+      : null;
+  return token && kind ? { kind, token } : null;
+}
+/** The link's job is done (or failed): the address goes back to the app's own. */
+export function clearEmailLink() {
+  const u = new URL(window.location.href);
+  u.pathname = u.pathname.replace(/\/(reset-password|verify-email)\/?$/, '') || '/';
+  u.searchParams.delete('token');
+  window.history.replaceState(null, '', u.toString());
+}
+
+export function AuthScreen({
+  onLoggedIn,
+  link: initialLink = null,
+  notice: initialNotice = null,
+}: {
+  onLoggedIn: () => void;
+  /** An e-mail link the app opened with, handed over by App (which handles it itself while logged in). */
+  link?: EmailLink | null;
+  /** Why the user is back here, e.g. the session expired. */
+  notice?: string | null;
+}) {
   const { t, locale, setLocale } = useI18n();
   const { variant, config } = useApp();
   const demoAccounts = config?.demoLogin ? (config.demoAccounts ?? []) : [];
-  // A link from an e-mail: …/verify-email?token= or …/reset-password?token= (the web app).
-  const [link] = useState(() => {
-    const u = new URL(window.location.href);
-    const token = u.searchParams.get('token');
-    const kind = /\/reset-password\/?$/.test(u.pathname)
-      ? 'reset'
-      : /\/verify-email\/?$/.test(u.pathname)
-        ? 'verify'
-        : null;
-    return token && kind ? { kind, token } : null;
-  });
+  const [link] = useState(initialLink);
   const [mode, setMode] = useState<'login' | 'register' | 'forgot' | 'reset'>(
     link?.kind === 'reset' ? 'reset' : 'login',
   );
-  const [notice, setNotice] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(initialNotice);
   const [form, setForm] = useState({ email: '', password: '', firstName: '', lastName: '', phone: '' });
   const [accept, setAccept] = useState(false);
   const [server, setServer] = useState('');
@@ -129,19 +152,12 @@ export function AuthScreen({ onLoggedIn }: { onLoggedIn: () => void }) {
   useEffect(() => {
     void settings.server().then(setServer);
   }, []);
-  /** The link's job is done (or failed): the address goes back to the app's own. */
-  const clearLink = () => {
-    const u = new URL(window.location.href);
-    u.pathname = u.pathname.replace(/\/(reset-password|verify-email)\/?$/, '') || '/';
-    u.searchParams.delete('token');
-    window.history.replaceState(null, '', u.toString());
-  };
   useEffect(() => {
     if (link?.kind !== 'verify') return;
     api
       .verifyEmail(link.token)
       .then(() => setNotice(t.emailVerifiedNotice), setError)
-      .finally(clearLink);
+      .finally(clearEmailLink);
   }, [link]);
 
   const set = (k: keyof typeof form) => (e: { target: { value: string } }) =>
@@ -151,6 +167,7 @@ export function AuthScreen({ onLoggedIn }: { onLoggedIn: () => void }) {
     e.preventDefault();
     setBusy(true);
     setError(undefined);
+    setNotice(null);
     try {
       if (mode === 'forgot') {
         await api.forgotPassword(form.email.trim());
@@ -160,7 +177,7 @@ export function AuthScreen({ onLoggedIn }: { onLoggedIn: () => void }) {
       }
       if (mode === 'reset' && link) {
         await api.resetPassword(link.token, form.password);
-        clearLink();
+        clearEmailLink();
         setNotice(t.passwordResetDone);
         setForm((f) => ({ ...f, password: '' }));
         setMode('login');
@@ -176,7 +193,8 @@ export function AuthScreen({ onLoggedIn }: { onLoggedIn: () => void }) {
           lastName: form.lastName.trim(),
           ...(form.phone.trim() ? { phone: form.phone.trim() } : {}),
         });
-        alert(t.registeredNote);
+        // A live server mails the verification link; the test server only logs it.
+        alert((config?.demo ?? true) ? t.registeredNote : t.registeredNoteLive);
       }
       onLoggedIn();
     } catch (err) {
@@ -341,7 +359,7 @@ export function AuthScreen({ onLoggedIn }: { onLoggedIn: () => void }) {
             type="button"
             className="link"
             onClick={() => {
-              if (mode === 'reset') clearLink();
+              if (mode === 'reset') clearEmailLink();
               setMode(mode === 'login' ? 'register' : 'login');
               setError(undefined);
             }}
