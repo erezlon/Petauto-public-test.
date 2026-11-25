@@ -24,9 +24,10 @@ import {
   formatDate,
   formatDateTime,
   Loading,
-  memberNo,
+  memberQuery,
   money,
   Notice,
+  patientMatcher,
   PetAvatar,
   SectionTitle,
   Segmented,
@@ -68,16 +69,6 @@ const inOneYear = () => new Date(Date.now() + 365 * 86_400_000).toISOString().sl
 const today = () => new Date().toISOString().slice(0, 10);
 const ils = (agorot: number) => ({ amountAgorot: agorot, currency: 'ILS' as const });
 
-/** The 8-character member number from the owner's card ("AB12 CD34", or "PETAUTO:AB12CD34" from its QR code), or null. */
-const memberQuery = (s: string) => {
-  const m = s
-    .replace(/^\s*PETAUTO:/i, '')
-    .replace(/\s/g, '')
-    .toUpperCase();
-  return /^[0-9A-F]{8}$/.test(m) ? m : null;
-};
-const sameMember = (petId: string, member: string) => memberNo(petId).replace(/\s/g, '') === member;
-
 type Sort = 'name' | 'lastVisit' | 'due';
 let lastSelectedPatient: string | null = null;
 
@@ -102,18 +93,12 @@ export function ClinicHome({ clinics }: { clinics: MyClinic[] }) {
     if (wide) searchRef.current?.focus();
   }, [wide, clinicId]);
 
-  const needle = q.trim().toLocaleLowerCase();
-  const num = digits(q);
+  // Only verified vets may look a pet up by microchip or member number: the server refuses the desk.
+  const isVet = clinics.some((c) => c.clinicId === clinicId && c.roles.includes('VET'));
+  const needle = q.trim();
   const member = memberQuery(q);
   const shown = (patients.data ?? [])
-    .filter(
-      (p) =>
-        !needle ||
-        p.name.toLocaleLowerCase().includes(needle) ||
-        (member !== null && sameMember(p.petId, member)) ||
-        (num.length >= 3 && (p.microchipNumber?.includes(num) || digits(p.owner?.phone ?? '').includes(num))) ||
-        `${p.owner?.firstName ?? ''} ${p.owner?.lastName ?? ''}`.toLocaleLowerCase().includes(needle),
-    )
+    .filter(patientMatcher(q))
     .sort((a, b) =>
       sort === 'name'
         ? a.name.localeCompare(b.name, locale)
@@ -131,8 +116,8 @@ export function ClinicHome({ clinics }: { clinics: MyClinic[] }) {
   };
   const current = shown.find((p) => p.petId === selected) ?? patients.data?.find((p) => p.petId === selected);
   const now = today();
-  // A member number that no patient here matches: ask the server (the owner may not have shared the file yet).
-  const memberMiss = member !== null && !!patients.data && shown.length === 0;
+  // A member number that no patient here matches: a vet asks the server (the owner may not have shared the file yet).
+  const memberMiss = isVet && member !== null && !!patients.data && shown.length === 0;
   const lookup = useLoad(
     () => (memberMiss && member ? api.lookupMember(member, clinicId) : Promise.resolve(null)),
     [memberMiss, member, clinicId],
@@ -148,7 +133,7 @@ export function ClinicHome({ clinics }: { clinics: MyClinic[] }) {
           setSelected(null);
         }}
       />
-      <ChipSearch clinicId={clinicId} patients={patients.data ?? []} onOpen={open} />
+      {isVet && <ChipSearch clinicId={clinicId} patients={patients.data ?? []} onOpen={open} />}
       <SectionTitle
         action={
           <span className="title-actions">
@@ -193,6 +178,9 @@ export function ClinicHome({ clinics }: { clinics: MyClinic[] }) {
       {patients.loading && !patients.data && <Loading />}
       <ErrorBox error={patients.error} onRetry={patients.reload} />
       {patients.data?.length === 0 && <Empty icon="paw" text={t.noPatients} />}
+      {!!needle && !!patients.data?.length && shown.length === 0 && !memberMiss && (
+        <Empty icon="search" text={t.paletteNoResults} />
+      )}
       {!!shown.length && (
         <div className="card list-card">
           {shown.map((p) => {
@@ -498,7 +486,7 @@ export function PatientFile({
           { value: 'visits', label: t.visits },
           { value: 'notes', label: t.clinicNotes },
           { value: 'tasks', label: t.tasks },
-          ...(config.features.ai ? [{ value: 'triage' as const, label: t.triageTitle }] : []),
+          ...(config.features.ai && isVet ? [{ value: 'triage' as const, label: t.triageTitle }] : []),
           { value: 'billing', label: t.invoices },
         ]}
       />
