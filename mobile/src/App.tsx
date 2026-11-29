@@ -1,4 +1,5 @@
 import { App as CapApp } from '@capacitor/app';
+import { Capacitor } from '@capacitor/core';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   api,
@@ -8,6 +9,7 @@ import {
   settings,
   warmUp,
   type AppConfig,
+  type LogoutReason,
   type Me,
   type MyClinic,
   type Pet,
@@ -16,12 +18,12 @@ import { AppCtx, type AppState, type Page, type Tab, type Variant } from './ctx'
 import { dirOf, loadStrings, pick, stringsFor, toServerLocale, type Locale } from './i18n';
 import { onRemindersChanged, syncReminders } from './reminders';
 import { Icon, type IconName } from './icons';
-import { ErrorBoundary, setDisplayCurrency } from './ui';
-import { AuthScreen } from './screens/Auth';
+import { closeTopSheet, ErrorBoundary, errorText, Notice, setDisplayCurrency } from './ui';
+import { AuthScreen, clearEmailLink, parseEmailLink } from './screens/Auth';
 import { Community } from './screens/Community';
 import { Home } from './screens/Home';
 import { Medical } from './screens/Medical';
-import { More } from './screens/More';
+import { More, Notifications } from './screens/More';
 import { Store } from './screens/Store';
 import { ClinicHome } from './screens/Clinic';
 import { AdminTab, ClinicMore, StaffWelcome, TeamTab } from './screens/ClinicApp';
@@ -62,6 +64,17 @@ async function detectVariant(): Promise<Variant> {
 }
 const ALL_ON: AppConfig = { pilot: false, features: { store: true, plans: true, ai: true } };
 const UNREAD_POLL_MS = 30_000;
+// On the web and in the desktop app the pages follow the browser history (see App); the native
+// app has the hardware back button instead.
+const WEB_HISTORY = !Capacitor.isNativePlatform();
+/** A history call that must never break the app (a document that may not touch history). */
+const hist = (fn: () => void) => {
+  try {
+    fn();
+  } catch {
+    /* ignored */
+  }
+};
 
 export function App() {
   const [ready, setReady] = useState(false);
@@ -80,7 +93,24 @@ export function App() {
   const [resumed, setResumed] = useState(0);
   // Documents the user still has to accept (a newer terms or privacy version).
   const [policyNeed, setPolicyNeed] = useState<('TERMS_OF_SERVICE' | 'PRIVACY_POLICY')[]>([]);
+  // Why the login screen is back without the user logging out (the session expired).
+  const [authNotice, setAuthNotice] = useState<LogoutReason | null>(null);
+  // A verify-email or reset-password link the web app opened with, until someone has used it.
+  const [link, setLink] = useState(parseEmailLink);
+  const linkHandled = useRef(false);
+  const [linkResult, setLinkResult] = useState<{ ok: true } | { ok: false; error: unknown } | null>(null);
   const scrollRef = useRef<HTMLElement>(null);
+
+  // Everything a session holds, cleared on logout and when the server rejects the session.
+  const endSession = useCallback(() => {
+    setLoggedIn(false);
+    setMe(null);
+    setPets([]);
+    setClinics([]);
+    setStack([]);
+    setTabState('home');
+  }, []);
+  const logout = useCallback(() => void api.logout().then(endSession), [endSession]);
 
   // Loads the language's strings first (one small file for machine-translated ones).
   async function applyLocale(l: Locale) {
@@ -95,7 +125,12 @@ export function App() {
     void (async () => {
       setVariant(await detectVariant());
       await applyLocale(await settings.locale());
-      setLoggedIn(await loadSession(() => setLoggedIn(false)));
+      setLoggedIn(
+        await loadSession((reason) => {
+          endSession();
+          setAuthNotice(reason);
+        }),
+      );
       setPetId(await settings.selectedPet());
       setReady(true);
       void warmUp();
@@ -181,8 +216,40 @@ export function App() {
     return () => void h.then((x) => x.remove());
   }, []);
   useEffect(() => {
-    if (loggedIn && resumed) refreshUnread();
+    if (loggedIn && resumed) {
+      refreshUnread();
+      // The e-mail may have been verified in the browser meanwhile: the profile pill follows.
+      void api.me().then(setMe, () => {});
+    }
   }, [resumed]);
+
+  // An e-mail link opened while a session is stored (the web app): a verification link is used
+  // here, since the login screen never shows; a reset link needs the login screen, so log out first.
+  useEffect(() => {
+    if (!ready || !loggedIn || !link || linkHandled.current) return;
+    linkHandled.current = true;
+    if (link.kind === 'reset') {
+      logout();
+      return;
+    }
+    api
+      .verifyEmail(link.token)
+      .then(
+        () => {
+          setLinkResult({ ok: true });
+          void api.me().then(setMe, () => {});
+        },
+        (error: unknown) => setLinkResult({ ok: false, error }),
+      )
+      .finally(() => {
+        clearEmailLink();
+        setLink(null);
+      });
+  }, [ready, loggedIn, link, logout]);
+  // The login screen takes the link once (at mount); a later logout must not replay it.
+  useEffect(() => {
+    if (ready && !loggedIn && link) setLink(null);
+  }, [ready, loggedIn, link]);
   useEffect(() => {
     return onRemindersChanged(() => setResumed((n) => n + 1));
   }, []);
@@ -197,17 +264,42 @@ export function App() {
     })();
   }, [loggedIn, pets, locale, resumed, variant]);
 
-  // Android back button: close the top page, then go to Home, then leave.
+  // Android back button (what it does is set below, once the first tab is known).
   const backRef = useRef<() => void>(() => {});
-  backRef.current = () => {
-    if (stack.length) setStack((s) => s.slice(0, -1));
-    else if (tab !== 'home') setTabState('home');
-    else void CapApp.exitApp();
-  };
   useEffect(() => {
     const h = CapApp.addListener('backButton', () => backRef.current());
     return () => void h.then((x) => x.remove());
   }, []);
+
+  // On the web and in the desktop app every pushed page is a browser history entry, so the
+  // browser's back button (and the hardware back of an installed PWA, which is history back)
+  // closes the page instead of leaving the site. The stack stays the source of truth: history
+  // follows it (the second effect), and a popstate cuts the stack to that entry's depth.
+  const stackRef = useRef(stack);
+  stackRef.current = stack;
+  const historyPages = useRef(0); // how many pages the current history entry stands for
+  useEffect(() => {
+    if (!WEB_HISTORY) return;
+    hist(() => history.replaceState({ pages: 0 }, ''));
+    const onPop = (e: PopStateEvent) => {
+      const pages = Number((e.state as { pages?: unknown } | null)?.pages) || 0;
+      const len = stackRef.current.length;
+      // A forward entry, or one left from before a reload, has no page to show: back to the stack's depth.
+      if (len < pages) return hist(() => history.go(len - pages));
+      historyPages.current = pages;
+      if (len > pages) setStack((s) => s.slice(0, pages));
+    };
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, []);
+  useEffect(() => {
+    if (!WEB_HISTORY) return;
+    const len = stack.length;
+    const cur = historyPages.current;
+    if (len > cur) for (let n = cur + 1; n <= len; n++) hist(() => history.pushState({ pages: n }, ''));
+    else if (len < cur) hist(() => history.go(len - cur));
+    historyPages.current = len;
+  }, [stack.length]);
 
   // Block body on purpose: newer Android WebViews return a Promise from scrollTo,
   // and an effect must return nothing or a cleanup function.
@@ -245,16 +337,7 @@ export function App() {
     config,
     clinics,
     variant,
-    logout() {
-      void api.logout().then(() => {
-        setLoggedIn(false);
-        setMe(null);
-        setPets([]);
-        setClinics([]);
-        setStack([]);
-        setTabState('home');
-      });
-    },
+    logout,
   };
 
   // Clinic staff get a Clinic tab in place of the shop (the shop stays on Home).
@@ -279,8 +362,9 @@ export function App() {
   const tabShown = visibleTabs.some((x) => x.id === tab);
   // A tab the server switched off (or a role that went away) falls back to Home.
   const firstTab = visibleTabs[0]!.id;
-  // Back: close the top page, then go to the first tab, then leave the app.
+  // Back: close an open sheet, then the top page, then go to the first tab, then leave the app.
   backRef.current = () => {
+    if (closeTopSheet()) return;
     if (stack.length) setStack((st) => st.slice(0, -1));
     else if (tab !== firstTab) setTabState(firstTab);
     else void CapApp.exitApp();
@@ -305,6 +389,22 @@ export function App() {
     community: t.tabCommunity,
     more: t.tabMore,
   };
+  // The outcome of a verification link used while logged in, until dismissed.
+  const linkNotice = linkResult && (
+    <div className="pad">
+      <Notice
+        tone={linkResult.ok ? 'info' : 'danger'}
+        icon={linkResult.ok ? 'check' : 'alert'}
+        action={
+          <button className="link" onClick={() => setLinkResult(null)}>
+            {t.close}
+          </button>
+        }
+      >
+        {linkResult.ok ? t.emailVerifiedNow : errorText(linkResult.error, t)}
+      </Notice>
+    </div>
+  );
 
   return (
     <AppCtx.Provider value={state}>
@@ -318,7 +418,14 @@ export function App() {
         </div>
       )}
       {!loggedIn ? (
-        <AuthScreen onLoggedIn={() => setLoggedIn(true)} />
+        <AuthScreen
+          onLoggedIn={() => {
+            setAuthNotice(null);
+            setLoggedIn(true);
+          }}
+          link={link}
+          notice={authNotice === 'expired' ? t.sessionExpired : null}
+        />
       ) : policyNeed.length ? (
         <PolicyGate need={policyNeed} onAccepted={() => setPolicyNeed([])} />
       ) : (
@@ -331,6 +438,7 @@ export function App() {
                 </button>
                 <h1>{page.title}</h1>
               </header>
+              {linkNotice}
               <ErrorBoundary resetKey={stack.length}>{page.render()}</ErrorBoundary>
             </main>
           ) : (
@@ -340,6 +448,7 @@ export function App() {
                   <h1>{tabLabel[tab]}</h1>
                 </header>
               )}
+              {linkNotice}
               <ErrorBoundary resetKey={tab}>
                 {tab === 'home' && <Home />}
                 {tab === 'medical' && <Medical />}
@@ -367,6 +476,16 @@ export function App() {
                   title="Ctrl+K"
                 >
                   <Icon name="search" size={20} />
+                </button>
+                <button
+                  className="icon-btn rail-bell"
+                  onClick={() => state.push({ title: t.notifications, render: () => <Notifications /> })}
+                  aria-label={t.notifications}
+                >
+                  <Icon name="bell" size={20} />
+                  {unread.notifications > 0 && (
+                    <span className="tab-badge">{unread.notifications > 9 ? '9+' : unread.notifications}</span>
+                  )}
                 </button>
               </div>
             )}

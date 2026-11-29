@@ -31,6 +31,7 @@ import {
   Sheet,
   useAction,
   useLoad,
+  useOpenDocument,
 } from '../ui';
 
 const ils = (agorot: number) => ({ amountAgorot: agorot, currency: 'ILS' as const });
@@ -81,6 +82,26 @@ export function InvoiceList({ clinicId, petId }: { clinicId: string; petId?: str
     });
   return (
     <>
+      <button
+        className="btn primary block"
+        onClick={() =>
+          push({
+            title: t.newInvoice,
+            render: () => (
+              <InvoiceForm
+                clinicId={clinicId}
+                {...(petId ? { petId } : {})}
+                onSaved={(inv) => {
+                  list.reload();
+                  open(inv);
+                }}
+              />
+            ),
+          })
+        }
+      >
+        <Icon name="plus" size={18} /> {t.newInvoice}
+      </button>
       <div className="chips scroll-x">
         <button className={status === '' ? 'chip active' : 'chip'} onClick={() => setStatus('')}>
           {t.allInvoices}
@@ -97,26 +118,6 @@ export function InvoiceList({ clinicId, petId }: { clinicId: string; petId?: str
           }
         >
           <Icon name="download" size={16} /> {t.exportCsv}
-        </button>
-        <button
-          className="chip"
-          onClick={() =>
-            push({
-              title: t.newInvoice,
-              render: () => (
-                <InvoiceForm
-                  clinicId={clinicId}
-                  {...(petId ? { petId } : {})}
-                  onSaved={(inv) => {
-                    list.reload();
-                    open(inv);
-                  }}
-                />
-              ),
-            })
-          }
-        >
-          <Icon name="plus" size={16} /> {t.newInvoice}
         </button>
       </div>
       {list.loading && !list.data && <Loading />}
@@ -358,9 +359,12 @@ export function InvoiceForm({
 /** One invoice: lines, totals, and the actions its status allows. */
 export function InvoiceDetail({ clinicId, id, onChanged }: { clinicId: string; id: string; onChanged: () => void }) {
   const { t, locale, push, pop } = useApp();
+  const openDocument = useOpenDocument();
   const inv = useLoad(() => api.invoice(clinicId, id), [clinicId, id]);
   const action = useAction();
   const [paySheet, setPaySheet] = useState(false);
+  // The reason is asked for in the page (window.prompt does not exist in the desktop app).
+  const [voidReason, setVoidReason] = useState<string | null>(null);
   const refresh = (updated: Invoice | undefined) => {
     if (updated) {
       inv.setData(updated);
@@ -370,8 +374,6 @@ export function InvoiceDetail({ clinicId, id, onChanged }: { clinicId: string; i
   const x = inv.data;
   if (inv.loading && !x) return <Loading />;
   if (!x) return <ErrorBox error={inv.error} onRetry={inv.reload} />;
-  // The reason is asked for in the page (window.prompt does not exist in the desktop app).
-  const [voidReason, setVoidReason] = useState<string | null>(null);
   const voidIt = async () => {
     const reason = voidReason?.trim();
     if (!reason) return;
@@ -414,7 +416,9 @@ export function InvoiceDetail({ clinicId, id, onChanged }: { clinicId: string; i
           <button
             className="btn ghost"
             onClick={() =>
-              void api.openHtml(`/v1/clinics/${clinicId}/invoices/${id}/html`).catch((e) => alert(String(e)))
+              void openDocument(`/v1/clinics/${clinicId}/invoices/${id}/html`, t.invoice, 'invoice.html').catch((e) =>
+                alert(errorText(e, t)),
+              )
             }
           >
             <Icon name="printer" size={16} /> {t.printInvoice}
@@ -704,17 +708,20 @@ function BillingSettingsForm({ clinicId }: { clinicId: string }) {
   const [form, setForm] = useState<Partial<BillingSettings> | null>(null);
   const action = useAction();
   const [saved, setSaved] = useState(false);
+  // The VAT rate as typed ("17.5"), so a decimal point or an empty field survives; converted on save.
+  const [vatText, setVatText] = useState<string | null>(null);
   const f = form ?? current.data;
   if (!f) return current.error ? <ErrorBox error={current.error} onRetry={current.reload} /> : <Loading />;
   const set = <K extends keyof BillingSettings>(k: K, v: BillingSettings[K]) => setForm({ ...f, [k]: v });
   async function submit(e: FormEvent) {
     e.preventDefault();
+    const vat = vatText === null ? NaN : Number(vatText.trim().replace(',', '.') || NaN);
     const ok = await action.run(() =>
       api.updateBillingSettings(clinicId, {
         legalName: f!.legalName ?? null,
         taxId: f!.taxId ?? null,
         invoicePrefix: f!.invoicePrefix ?? 'INV',
-        vatRateBps: f!.vatRateBps ?? 1800,
+        vatRateBps: Number.isFinite(vat) ? Math.round(vat * 100) : (f!.vatRateBps ?? 1800),
         autoDraftOnVisit: f!.autoDraftOnVisit ?? true,
         onlinePayments: f!.onlinePayments ?? true,
         footerNote: f!.footerNote ?? null,
@@ -723,6 +730,7 @@ function BillingSettingsForm({ clinicId }: { clinicId: string }) {
     if (ok) {
       current.setData(ok);
       setForm(null);
+      setVatText(null);
       setSaved(true);
     }
   }
@@ -756,8 +764,8 @@ function BillingSettingsForm({ clinicId }: { clinicId: string }) {
         <input
           inputMode="decimal"
           dir="ltr"
-          value={((f.vatRateBps ?? 1800) / 100).toString()}
-          onChange={(e) => set('vatRateBps', Math.round(Number(e.target.value.replace(',', '.')) * 100) || 0)}
+          value={vatText ?? ((f.vatRateBps ?? 1800) / 100).toString()}
+          onChange={(e) => setVatText(e.target.value)}
         />
       </Field>
       <label className="check">
@@ -841,13 +849,19 @@ export function MyInvoices() {
 }
 
 function MyInvoice({ id, onChanged }: { id: string; onChanged: () => void }) {
-  const { t, locale } = useApp();
+  const { t, locale, config } = useApp();
+  const openDocument = useOpenDocument();
   const inv = useLoad(() => api.myInvoice(id), [id]);
   const action = useAction();
   const [paid, setPaid] = useState(false);
+  // The server has a real payment provider but the app has no card sheet yet.
+  const [unavailable, setUnavailable] = useState(false);
   const x = inv.data;
   if (inv.loading && !x) return <Loading />;
   if (!x) return <ErrorBox error={inv.error} onRetry={inv.reload} />;
+  const payable = x.status === 'ISSUED' && x.canPayOnline;
+  // Only the demo server's simulated payment can be completed in the app (absent = older demo server).
+  const canPayInApp = payable && (config.demo ?? true) && !unavailable;
   async function pay() {
     const p = await action.run(() => api.payInvoice(id));
     if (!p) return;
@@ -860,6 +874,8 @@ function MyInvoice({ id, onChanged }: { id: string; onChanged: () => void }) {
         inv.reload();
         onChanged();
       }
+    } else {
+      setUnavailable(true);
     }
   }
   return (
@@ -870,20 +886,29 @@ function MyInvoice({ id, onChanged }: { id: string; onChanged: () => void }) {
           {t.invoicePaidThanks}
         </Notice>
       )}
+      {payable && !canPayInApp && (
+        <Notice tone="warn" icon="info">
+          {t.payOnlineUnavailableInvoice}
+        </Notice>
+      )}
       <div className="file-actions no-print">
-        {x.status === 'ISSUED' && x.canPayOnline && (
+        {canPayInApp && (
           <button className="btn primary" disabled={action.busy} onClick={() => void pay()}>
             <Icon name="card" size={16} /> {fmt(t.payNow, { amount: money(ils(x.totalAgorot), locale) })}
           </button>
         )}
         <button
           className="btn ghost"
-          onClick={() => void api.openHtml(`/v1/me/invoices/${id}/html`).catch((e) => alert(String(e)))}
+          onClick={() =>
+            void openDocument(`/v1/me/invoices/${id}/html`, t.invoice, 'invoice.html').catch((e) =>
+              alert(errorText(e, t)),
+            )
+          }
         >
           <Icon name="printer" size={16} /> {t.printInvoice}
         </button>
       </div>
-      {x.status === 'ISSUED' && x.canPayOnline && <p className="muted tiny">{t.payInvoiceHint}</p>}
+      {canPayInApp && <p className="muted tiny">{t.payInvoiceHint}</p>}
       <ErrorBox error={action.error} />
     </div>
   );

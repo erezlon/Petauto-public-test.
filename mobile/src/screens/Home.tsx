@@ -5,6 +5,7 @@ import { pick } from '../i18n';
 import { Icon, type IconName } from '../icons';
 import { LogoMark } from '../Logo';
 import {
+  dayString,
   ErrorBox,
   formatDate,
   memberNo,
@@ -42,14 +43,15 @@ export function Home() {
 
   const memberships = useLoad(() => (on.plans ? api.myMemberships() : Promise.resolve([])), [pets.length, on.plans]);
   const reminders = useLoad(async () => {
+    // One pet's failed list (a cold server, a pet deleted elsewhere) must not blank the card.
     const lists = await Promise.all(
-      pets.map(async (p) => ({ pet: p, due: dueVaccines(await api.vaccinations(p.id)) })),
+      pets.map(async (p) => ({ pet: p, due: dueVaccines(await api.vaccinations(p.id).catch(() => [])) })),
     );
     return lists.flatMap(({ pet: p, due }) => due.map((d) => ({ ...d, pet: p })));
   }, [pets.map((p) => p.id).join()]);
   // Care tasks due within a week (or overdue), across all pets.
   const care = useLoad(async () => {
-    const soon = new Date(Date.now() + 7 * 86_400_000).toISOString().slice(0, 10);
+    const soon = dayString(new Date(Date.now() + 7 * 86_400_000));
     const lists = await Promise.all(pets.map(async (p) => ({ pet: p, items: await api.care(p.id).catch(() => []) })));
     return lists.flatMap(({ pet: p, items }) =>
       items.filter((c) => c.nextDueAt <= soon).map((c) => ({ ...c, pet: p })),
@@ -229,7 +231,11 @@ export function Home() {
             <div className="member-main">
               <span className="avatar-edit">
                 <PetAvatar species={pet.species} photoUrl={pet.photoUrl} size="lg" />
-                <PhotoButton onPicked={uploadPhoto} className="avatar-cam">
+                <PhotoButton
+                  onPicked={uploadPhoto}
+                  onError={() => photo.setError?.(new Error(t.photoFailed))}
+                  className="avatar-cam"
+                >
                   <Icon name="camera" size={14} />
                   <span className="sr-only">{pet.photoUrl ? t.changePhoto : t.addPhoto}</span>
                 </PhotoButton>
@@ -278,6 +284,9 @@ export function Home() {
             )}
           </div>
         )}
+        {/* The card's camera badge: its upload state (the add-a-photo card below has its own). */}
+        {!!pet?.photoUrl && photo.busy && <p className="muted small center">{t.uploading}</p>}
+        {!!pet?.photoUrl && <ErrorBox error={photo.error} />}
         {pet && showQr && <MemberQrSheet pet={pet} onClose={() => setShowQr(false)} />}
         {attention.length > 0 && (
           <div className="card attention">
@@ -352,10 +361,10 @@ export function Home() {
         <div className="card list-card">
           <NextAppointmentCard compact appointment={nextAppt.data} />
           {reminders.data?.map((r) => (
-            <div key={`${r.pet.id}-${r.name}`} className="reminder">
+            <div key={`${r.pet.id}-${r.name.he}`} className="reminder">
               <span className={`reminder-dot ${r.state}`} />
               <span className="reminder-text">
-                <strong>{r.name}</strong> · <span dir="auto">{r.pet.name}</span>
+                <strong>{pick(r.name, locale)}</strong> · <span dir="auto">{r.pet.name}</span>
                 <span className="muted small">
                   {' '}
                   {t.vaccineDue}: {formatDate(r.nextDueAt, locale)}

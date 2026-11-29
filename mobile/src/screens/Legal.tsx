@@ -1,9 +1,9 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { api, settings } from '../api';
 import { useApp, useI18n } from '../ctx';
 import { Icon } from '../icons';
 import { legalFor, type LegalDoc, type LegalTexts } from '../legal';
-import { Notice, Row } from '../ui';
+import { ErrorBox, Notice, Row, useDismiss } from '../ui';
 
 export type LegalDocKey = Exclude<keyof LegalTexts, 'draftNotice' | 'dataSummary'>;
 
@@ -58,15 +58,10 @@ export function LegalView({ doc }: { doc: LegalDocKey }) {
 export function LegalSheet({ doc, onClose }: { doc: LegalDocKey; onClose: () => void }) {
   const titles = useLegalTitles();
   const { t } = useI18n();
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
+  const box = useRef<HTMLDivElement>(null);
+  useDismiss(onClose, { focus: box });
   return (
-    <div className="legal-sheet" role="dialog" aria-modal="true" aria-label={titles[doc]}>
+    <div className="legal-sheet" role="dialog" aria-modal="true" aria-label={titles[doc]} ref={box}>
       <header className="appbar">
         <button className="icon-btn" onClick={onClose} aria-label={t.close}>
           <Icon name="x" />
@@ -213,6 +208,7 @@ export function PolicyGate({
   onAccepted: () => void;
 }) {
   const { t } = useI18n();
+  const { logout } = useApp();
   const [open, setOpen] = useState<LegalDocKey | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>();
@@ -239,13 +235,13 @@ export function PolicyGate({
         <Row icon="file" title={t.termsOfUse} onClick={() => setOpen('terms')} />
         <Row icon="lock" title={t.privacyPolicy} onClick={() => setOpen('privacy')} />
       </div>
-      {!!error && (
-        <Notice tone="danger" icon="alert">
-          {String(error)}
-        </Notice>
-      )}
+      <ErrorBox error={error} />
       <button className="primary" disabled={busy} onClick={() => void accept()}>
         {t.acceptAndContinue}
+      </button>
+      {/* Not accepting, or the wrong account: the way out is to log out. */}
+      <button className="link" disabled={busy} onClick={logout}>
+        {t.logout}
       </button>
       {open && <LegalSheet doc={open} onClose={() => setOpen(null)} />}
     </div>

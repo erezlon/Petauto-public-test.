@@ -17,7 +17,7 @@ import { fmt } from '../i18nExtra';
 import { CitySearch, countryName, myLocation, type Place } from './Clinics';
 import { CountryCurrency } from './Country';
 import { Help } from './Help';
-import { Profile } from './More';
+import { Notifications, Profile } from './More';
 import { startClinic } from './Dashboard';
 import { LanguagePicker, TranslationNote } from './Language';
 import { VetApply } from './More';
@@ -52,17 +52,27 @@ export function StaffWelcome() {
         </div>
       </div>
       {vet ? (
-        <div className="card toggle-card">
-          <div>
-            <strong>{t.licenceNumber}</strong>
-            <p className="muted small" dir="ltr">
-              {vet.licenseNumber}
-            </p>
+        <>
+          <div className="card toggle-card">
+            <div>
+              <strong>{t.licenceNumber}</strong>
+              <p className="muted small" dir="ltr">
+                {vet.licenseNumber}
+              </p>
+            </div>
+            <span className={`pill ${vet.status === 'VERIFIED' ? 'ok' : vet.status === 'PENDING' ? 'warn' : 'danger'}`}>
+              {t.vetStatus[vet.status]}
+            </span>
           </div>
-          <span className={`pill ${vet.status === 'VERIFIED' ? 'ok' : vet.status === 'PENDING' ? 'warn' : 'danger'}`}>
-            {t.vetStatus[vet.status]}
-          </span>
-        </div>
+          {/* The server takes a new application once one was rejected (a mistyped number, usually). */}
+          {vet.status === 'REJECTED' && (
+            <>
+              <SectionTitle>{t.vetReapply}</SectionTitle>
+              <p className="muted small">{t.vetReapplyHint}</p>
+              <VetApply embedded />
+            </>
+          )}
+        </>
       ) : (
         <>
           <SectionTitle>{t.imAVet}</SectionTitle>
@@ -452,7 +462,7 @@ function Reports() {
 
 /** More, for the clinic app: who you are, language, log out. */
 export function ClinicMore() {
-  const { t, me, logout, locale, push, clinics, setTab } = useApp();
+  const { t, me, logout, locale, push, clinics, setTab, unread } = useApp();
   const manages = me?.platformRole === 'PLATFORM_ADMIN' || clinics.some((c) => c.roles.includes('CLINIC_ADMIN'));
   const clinicId = startClinic(clinics);
   const [server, setServer] = useState('');
@@ -498,6 +508,30 @@ export function ClinicMore() {
       )}
       <SectionTitle>{t.sectionAccount}</SectionTitle>
       <div className="card list-card menu">
+        <Row
+          icon="bell"
+          title={t.notifications}
+          onClick={() => push({ title: t.notifications, render: () => <Notifications /> })}
+          end={unread.notifications > 0 ? <span className="count-badge">{unread.notifications}</span> : undefined}
+        />
+        {me?.vetProfile?.status === 'REJECTED' && (
+          <Row
+            icon="edit"
+            title={t.vetReapply}
+            subtitle={t.vetStatus.REJECTED}
+            onClick={() =>
+              push({
+                title: t.vetReapply,
+                render: () => (
+                  <div className="pad">
+                    <p className="muted small">{t.vetReapplyHint}</p>
+                    <VetApply embedded />
+                  </div>
+                ),
+              })
+            }
+          />
+        )}
         <Row
           icon="globe"
           title={t.language}

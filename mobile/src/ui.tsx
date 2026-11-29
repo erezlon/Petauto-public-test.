@@ -1,6 +1,7 @@
-import { Component, useEffect, useState, type ReactNode } from 'react';
-import { ApiError, type Money, type Species } from './api';
-import { useI18n } from './ctx';
+import { Capacitor } from '@capacitor/core';
+import { Component, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { api, ApiError, fetchDocument, saveFile, type Money, type Patient, type Species } from './api';
+import { useApp, useI18n } from './ctx';
 import { Icon, type IconName } from './icons';
 import { intlLocale, type Locale, type Strings } from './i18n';
 import { PetArt } from './petArt';
@@ -95,8 +96,18 @@ export function useAction() {
   return { busy, error, run, setError };
 }
 
+/** A day-only date ('2026-11-25') is a calendar day, not UTC midnight: parsed as local time so it never shows a day off. */
+export const parseDate = (iso: string) =>
+  /^\d{4}-\d{2}-\d{2}$/.test(iso)
+    ? new Date(Number(iso.slice(0, 4)), Number(iso.slice(5, 7)) - 1, Number(iso.slice(8, 10)))
+    : new Date(iso);
+
+/** A date as 'YYYY-MM-DD' in local time (today by default), for date inputs and day comparisons. */
+export const dayString = (d = new Date()) =>
+  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
 export const formatDate = (iso: string, locale: Locale) =>
-  new Date(iso).toLocaleDateString(intlLocale(locale), { year: 'numeric', month: 'short', day: 'numeric' });
+  parseDate(iso).toLocaleDateString(intlLocale(locale), { year: 'numeric', month: 'short', day: 'numeric' });
 
 export const formatDateTime = (iso: string, locale: Locale) =>
   new Date(iso).toLocaleString(intlLocale(locale), {
@@ -402,6 +413,57 @@ export function Row({
   );
 }
 
+// Open sheets, dialogs and sub-screens, the topmost last: Escape and the Android back button
+// close the top one (App's back handler calls closeTopSheet before popping a page).
+const openSheets: { close: () => void }[] = [];
+
+/** Closes the topmost open sheet or dialog; false when none is open. */
+export function closeTopSheet(): boolean {
+  const top = openSheets.at(-1);
+  if (!top) return false;
+  top.close();
+  return true;
+}
+
+const FOCUSABLE =
+  'input:not([type="hidden"]), button:not([disabled]), select, textarea, a[href], [tabindex]:not([tabindex="-1"])';
+
+/**
+ * Registers a sheet, dialog or sub-screen while it is open (`active`): the Android back button and,
+ * unless `escape` is false, the Escape key close the topmost one. With `focus` the keyboard focus
+ * moves to the first control inside that element (so do not use autoFocus there) and goes back to
+ * the element that opened it when it closes.
+ */
+export function useDismiss(
+  onClose: () => void,
+  {
+    active = true,
+    escape = true,
+    focus,
+  }: { active?: boolean; escape?: boolean; focus?: RefObject<HTMLElement | null> } = {},
+) {
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
+  useEffect(() => {
+    if (!active) return;
+    const entry = { close: () => closeRef.current() };
+    openSheets.push(entry);
+    const opener = focus ? document.activeElement : null;
+    const box = focus?.current;
+    if (box) (box.querySelector<HTMLElement>(FOCUSABLE) ?? box).focus({ preventScroll: true });
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && openSheets.at(-1) === entry) entry.close();
+    };
+    if (escape) window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      const i = openSheets.indexOf(entry);
+      if (i >= 0) openSheets.splice(i, 1);
+      if (opener instanceof HTMLElement && opener !== document.body && opener.isConnected) opener.focus();
+    };
+  }, [active, escape]);
+}
+
 /** Simple bottom sheet with a list of choices. */
 export function Sheet({
   title,
@@ -415,9 +477,18 @@ export function Sheet({
   onClose: () => void;
 }) {
   const { t } = useI18n();
+  const box = useRef<HTMLDivElement>(null);
+  useDismiss(onClose, { focus: box });
   return (
     <div className="sheet-backdrop" onClick={onClose}>
-      <div className="sheet" onClick={(e) => e.stopPropagation()}>
+      <div
+        className="sheet"
+        role="dialog"
+        aria-modal="true"
+        aria-label={title}
+        ref={box}
+        onClick={(e) => e.stopPropagation()}
+      >
         <h3>{title}</h3>
         {options.map((o) => (
           <button key={o.value} className={`sheet-option${o.tone ? ` ${o.tone}` : ''}`} onClick={() => onPick(o.value)}>
@@ -435,7 +506,7 @@ export function Sheet({
 /** Pet age as "4 yrs" / "7 mo", marked approximate when the DOB is an estimate. */
 export function ageText(pet: { dateOfBirth: string | null; dobIsEstimate: boolean }, t: Strings): string | null {
   if (!pet.dateOfBirth) return null;
-  const dob = new Date(pet.dateOfBirth);
+  const dob = parseDate(pet.dateOfBirth);
   const now = new Date();
   const months = (now.getFullYear() - dob.getFullYear()) * 12 + now.getMonth() - dob.getMonth();
   const text = months >= 12 ? `${Math.floor(months / 12)} ${t.years}` : `${Math.max(months, 0)} ${t.months}`;
@@ -449,6 +520,32 @@ export const memberNo = (petId: string) =>
     .slice(-8)
     .toUpperCase()
     .replace(/(.{4})/, '$1 ');
+
+/** The 8-character member number from the owner's card ("AB12 CD34", or "PETAUTO:AB12CD34" from its QR code), or null. */
+export const memberQuery = (s: string) => {
+  const m = s
+    .replace(/^\s*PETAUTO:/i, '')
+    .replace(/\s/g, '')
+    .toUpperCase();
+  return /^[0-9A-F]{8}$/.test(m) ? m : null;
+};
+
+/**
+ * What the desk typed, matched against a patient: pet name, owner name, the digits of a phone or
+ * microchip number, or a member number. Shared by the Patients tab and desk booking.
+ */
+export const patientMatcher = (q: string) => {
+  const digits = (s: string) => s.replace(/\D/g, '');
+  const needle = q.trim().toLocaleLowerCase();
+  const num = digits(q);
+  const member = memberQuery(q);
+  return (p: Patient) =>
+    !needle ||
+    p.name.toLocaleLowerCase().includes(needle) ||
+    (member !== null && memberNo(p.petId).replace(/\s/g, '') === member) ||
+    (num.length >= 3 && (p.microchipNumber?.includes(num) || digits(p.owner?.phone ?? '').includes(num))) ||
+    `${p.owner?.firstName ?? ''} ${p.owner?.lastName ?? ''}`.toLocaleLowerCase().includes(needle);
+};
 
 /** Keeps one broken screen from blanking the whole app. */
 export class ErrorBoundary extends Component<{ children: ReactNode; resetKey: unknown }, { error: unknown }> {
@@ -488,4 +585,62 @@ export function useObjectUrl(blob: Blob | null) {
     return () => URL.revokeObjectURL(u);
   }, [blob]);
   return url;
+}
+
+/** The clinic desktop app: Electron around the hosted web app (desktop/main.js; its preload exposes `petautoDesktop`). */
+export const isDesktopApp = () => 'petautoDesktop' in window || navigator.userAgent.includes('Electron');
+
+/**
+ * Opens a printable server page (a certificate, an invoice): a new tab on the web; on the
+ * phone and in the desktop app an in-app page, since the WebView (and the desktop app's
+ * single window) would load the document over the app with no way back.
+ */
+export function useOpenDocument() {
+  const { push } = useApp();
+  return async (path: string, title: string, fileName: string) => {
+    if (!Capacitor.isNativePlatform() && !isDesktopApp()) return api.openHtml(path);
+    const html = await fetchDocument(path);
+    push({ title, render: () => <HtmlPage html={html} fileName={fileName} /> });
+  };
+}
+
+/**
+ * The document in a frame, with a share button (a browser, print, a file) through the system
+ * sheet on the phone, and a print button where the platform can print (the desktop app).
+ */
+function HtmlPage({ html, fileName }: { html: string; fileName: string }) {
+  const { t } = useI18n();
+  const share = useAction();
+  const frame = useRef<HTMLIFrameElement>(null);
+  return (
+    <div className="html-page">
+      <div className="doc-actions">
+        {!Capacitor.isNativePlatform() && (
+          <button className="btn ghost" onClick={() => frame.current?.contentWindow?.print()}>
+            <Icon name="printer" size={18} /> {t.print}
+          </button>
+        )}
+        <button
+          className="btn ghost"
+          disabled={share.busy}
+          onClick={() => void share.run(() => saveFile(new Blob([html], { type: 'text/html' }), fileName))}
+        >
+          <Icon name="share" size={18} /> {t.shareDocument}
+        </button>
+      </div>
+      <ErrorBox error={share.error} />
+      <iframe
+        className="html-frame"
+        title={fileName}
+        srcDoc={html}
+        ref={frame}
+        sandbox="allow-same-origin allow-modals"
+        onLoad={(e) => {
+          // Same origin (srcdoc): size the frame to the document so the page scrolls as one.
+          const doc = e.currentTarget.contentDocument;
+          if (doc) e.currentTarget.style.height = `${doc.documentElement.scrollHeight + 8}px`;
+        }}
+      />
+    </div>
+  );
 }

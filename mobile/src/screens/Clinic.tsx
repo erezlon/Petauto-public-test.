@@ -1,3 +1,4 @@
+import { Capacitor } from '@capacitor/core';
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import {
   api,
@@ -24,14 +25,17 @@ import {
   formatDate,
   formatDateTime,
   Loading,
-  memberNo,
+  memberQuery,
   money,
   Notice,
+  patientMatcher,
   PetAvatar,
+  PhotoButton,
   SectionTitle,
   Segmented,
   useAction,
   useLoad,
+  useOpenDocument,
   useWide,
 } from '../ui';
 import { VisitCard } from './Medical';
@@ -59,24 +63,29 @@ const QUICK_VACCINES: Partial<Record<Patient['species'], VaccineCode[]>> = {
 };
 
 const digits = (s: string) => s.replace(/\D/g, '');
-const localNow = () => {
-  const d = new Date();
+/** A moment as the value of <input type="datetime-local"> (local time). */
+const toLocalInput = (at: Date) => {
+  const d = new Date(at);
   d.setMinutes(d.getMinutes() - d.getTimezoneOffset());
-  return d.toISOString().slice(0, 16); // value for <input type="datetime-local">
+  return d.toISOString().slice(0, 16);
 };
-const inOneYear = () => new Date(Date.now() + 365 * 86_400_000).toISOString().slice(0, 10);
+const localNow = () => toLocalInput(new Date());
+/**
+ * A year after a datetime-local value, as a date: the default next dose follows the visit date, which may be
+ * back-dated. String arithmetic, so the day never shifts with the time zone (29 February becomes the 28th).
+ */
+const inOneYear = (from: string) => {
+  const at = from || localNow();
+  const md = at.slice(5, 10);
+  return `${Number(at.slice(0, 4)) + 1}-${md === '02-29' ? '02-28' : md}`;
+};
 const today = () => new Date().toISOString().slice(0, 10);
+/** Photos attached to a visit go up at 1600 px: enough for a report or an X-ray on a phone screen. */
+const VISIT_PHOTO_SIDE = 1600;
+const MAX_VISIT_PHOTOS = 8;
+/** "photo-20261125103000123-1.jpg": the moment to the millisecond keeps names apart within one visit. */
+const photoName = (i: number) => `photo-${new Date().toISOString().slice(0, 23).replace(/\D/g, '')}-${i}.jpg`;
 const ils = (agorot: number) => ({ amountAgorot: agorot, currency: 'ILS' as const });
-
-/** The 8-character member number from the owner's card ("AB12 CD34", or "PETAUTO:AB12CD34" from its QR code), or null. */
-const memberQuery = (s: string) => {
-  const m = s
-    .replace(/^\s*PETAUTO:/i, '')
-    .replace(/\s/g, '')
-    .toUpperCase();
-  return /^[0-9A-F]{8}$/.test(m) ? m : null;
-};
-const sameMember = (petId: string, member: string) => memberNo(petId).replace(/\s/g, '') === member;
 
 type Sort = 'name' | 'lastVisit' | 'due';
 let lastSelectedPatient: string | null = null;
@@ -102,18 +111,12 @@ export function ClinicHome({ clinics }: { clinics: MyClinic[] }) {
     if (wide) searchRef.current?.focus();
   }, [wide, clinicId]);
 
-  const needle = q.trim().toLocaleLowerCase();
-  const num = digits(q);
+  // Only verified vets may look a pet up by microchip or member number: the server refuses the desk.
+  const isVet = clinics.some((c) => c.clinicId === clinicId && c.roles.includes('VET'));
+  const needle = q.trim();
   const member = memberQuery(q);
   const shown = (patients.data ?? [])
-    .filter(
-      (p) =>
-        !needle ||
-        p.name.toLocaleLowerCase().includes(needle) ||
-        (member !== null && sameMember(p.petId, member)) ||
-        (num.length >= 3 && (p.microchipNumber?.includes(num) || digits(p.owner?.phone ?? '').includes(num))) ||
-        `${p.owner?.firstName ?? ''} ${p.owner?.lastName ?? ''}`.toLocaleLowerCase().includes(needle),
-    )
+    .filter(patientMatcher(q))
     .sort((a, b) =>
       sort === 'name'
         ? a.name.localeCompare(b.name, locale)
@@ -131,8 +134,8 @@ export function ClinicHome({ clinics }: { clinics: MyClinic[] }) {
   };
   const current = shown.find((p) => p.petId === selected) ?? patients.data?.find((p) => p.petId === selected);
   const now = today();
-  // A member number that no patient here matches: ask the server (the owner may not have shared the file yet).
-  const memberMiss = member !== null && !!patients.data && shown.length === 0;
+  // A member number that no patient here matches: a vet asks the server (the owner may not have shared the file yet).
+  const memberMiss = isVet && member !== null && !!patients.data && shown.length === 0;
   const lookup = useLoad(
     () => (memberMiss && member ? api.lookupMember(member, clinicId) : Promise.resolve(null)),
     [memberMiss, member, clinicId],
@@ -148,7 +151,7 @@ export function ClinicHome({ clinics }: { clinics: MyClinic[] }) {
           setSelected(null);
         }}
       />
-      <ChipSearch clinicId={clinicId} patients={patients.data ?? []} onOpen={open} />
+      {isVet && <ChipSearch clinicId={clinicId} patients={patients.data ?? []} onOpen={open} />}
       <SectionTitle
         action={
           <span className="title-actions">
@@ -193,6 +196,9 @@ export function ClinicHome({ clinics }: { clinics: MyClinic[] }) {
       {patients.loading && !patients.data && <Loading />}
       <ErrorBox error={patients.error} onRetry={patients.reload} />
       {patients.data?.length === 0 && <Empty icon="paw" text={t.noPatients} />}
+      {!!needle && !!patients.data?.length && shown.length === 0 && !memberMiss && (
+        <Empty icon="search" text={t.paletteNoResults} />
+      )}
       {!!shown.length && (
         <div className="card list-card">
           {shown.map((p) => {
@@ -377,6 +383,7 @@ export function PatientFile({
     [p.petId, clinicId, isVet],
   );
   const docs = useAction();
+  const openDocument = useOpenDocument();
   const contact = p.owner
     ? { name: `${p.owner.firstName} ${p.owner.lastName}`, phone: p.owner.phone, email: p.owner.email }
     : p.organization
@@ -470,14 +477,21 @@ export function PatientFile({
             <Icon name="sparkle" size={18} /> {t.triageTitle}
           </button>
         )}
-        <button className="btn ghost" onClick={() => window.print()}>
-          <Icon name="printer" size={18} /> {t.print}
-        </button>
+        {/* The Android WebView has no window.print(); the phone shares the certificate instead. */}
+        {!Capacitor.isNativePlatform() && (
+          <button className="btn ghost" onClick={() => window.print()}>
+            <Icon name="printer" size={18} /> {t.print}
+          </button>
+        )}
         {isVet && (
           <button
             className="btn ghost"
             disabled={docs.busy}
-            onClick={() => void docs.run(() => api.openHtml(api.certificateUrl(p.petId, clinicId)))}
+            onClick={() =>
+              void docs.run(() =>
+                openDocument(api.certificateUrl(p.petId, clinicId), t.certificate, 'certificate.html'),
+              )
+            }
           >
             <Icon name="file" size={18} /> {t.certificate}
           </button>
@@ -498,7 +512,7 @@ export function PatientFile({
           { value: 'visits', label: t.visits },
           { value: 'notes', label: t.clinicNotes },
           { value: 'tasks', label: t.tasks },
-          ...(config.features.ai ? [{ value: 'triage' as const, label: t.triageTitle }] : []),
+          ...(config.features.ai && isVet ? [{ value: 'triage' as const, label: t.triageTitle }] : []),
           { value: 'billing', label: t.invoices },
         ]}
       />
@@ -511,7 +525,23 @@ export function PatientFile({
           <ol className="timeline">
             {visits.data?.map((v) => (
               <li key={v.id}>
-                <VisitCard visit={v} />
+                <VisitCard
+                  visit={v}
+                  clinicId={clinicId}
+                  actions={
+                    canRecord && v.status === 'FINAL' && v.clinic.id === clinicId ? (
+                      <VisitActions
+                        clinicId={clinicId}
+                        patient={p}
+                        visit={v}
+                        onChanged={() => {
+                          visits.reload();
+                          onChanged();
+                        }}
+                      />
+                    ) : undefined
+                  }
+                />
               </li>
             ))}
           </ol>
@@ -606,11 +636,94 @@ function PatientTasks({ clinicId, petId }: { clinicId: string; petId: string }) 
   );
 }
 
+/** What the vet who wrote a visit may still do with it: correct it, attach photos, or retract it. */
+function VisitActions({
+  clinicId,
+  patient: p,
+  visit: v,
+  onChanged,
+}: {
+  clinicId: string;
+  patient: Patient;
+  visit: Visit;
+  onChanged: () => void;
+}) {
+  const { t, push } = useApp();
+  const action = useAction();
+  const [retracting, setRetracting] = useState(false);
+  const [reason, setReason] = useState('');
+  const amend = () =>
+    push({
+      title: `${t.amendVisit} · ${p.name}`,
+      render: () => <RecordVisit clinicId={clinicId} patient={p} amend={v} onSaved={onChanged} />,
+    });
+  const attach = async (photo: Blob) => {
+    if (await action.run(() => api.attachToVisit(v.id, clinicId, photo, photoName(1), 'image/jpeg'))) onChanged();
+  };
+  async function retract(e: FormEvent) {
+    e.preventDefault();
+    if (!reason.trim() || !confirm(t.markInErrorConfirm)) return;
+    if (await action.run(() => api.markVisitInError(p.petId, v.id, clinicId, reason.trim()))) {
+      setRetracting(false);
+      onChanged();
+    }
+  }
+  return (
+    <>
+      <div className="visit-actions">
+        <button type="button" className="btn small ghost" disabled={action.busy} onClick={amend}>
+          <Icon name="edit" size={16} /> {t.amendVisit}
+        </button>
+        <PhotoButton onPicked={(b) => void attach(b)} className="btn small ghost" maxSide={VISIT_PHOTO_SIDE} multiple>
+          <Icon name="camera" size={16} /> {t.addPhotos}
+        </PhotoButton>
+        {!retracting && (
+          <button
+            type="button"
+            className="btn small ghost danger-text"
+            disabled={action.busy}
+            onClick={() => setRetracting(true)}
+          >
+            <Icon name="ban" size={16} /> {t.markInError}
+          </button>
+        )}
+      </div>
+      {retracting && (
+        <form className="form" onSubmit={retract}>
+          <p className="muted small">{t.markInErrorHint}</p>
+          <Field label={t.retractReason}>
+            <textarea
+              dir="auto"
+              rows={2}
+              required
+              maxLength={500}
+              autoFocus
+              value={reason}
+              onChange={(e) => setReason(e.target.value)}
+            />
+          </Field>
+          <div className="visit-actions">
+            <button className="btn small primary" disabled={action.busy || !reason.trim()}>
+              {t.markInError}
+            </button>
+            <button type="button" className="btn small ghost" onClick={() => setRetracting(false)}>
+              {t.cancel}
+            </button>
+          </div>
+        </form>
+      )}
+      <ErrorBox error={action.error} />
+    </>
+  );
+}
+
 interface VaccineRow {
   code: VaccineCode;
   nextDue: string;
   product: string;
   batch: string;
+  /** The vet set the next due date; it no longer follows the visit date. */
+  nextDueEdited: boolean;
 }
 
 function RecordVisit({
@@ -618,29 +731,71 @@ function RecordVisit({
   patient: p,
   onSaved,
   appointmentId,
+  amend,
 }: {
   clinicId: string;
   patient: Patient;
   onSaved: () => void;
   /** When the visit is for a booked appointment: the saved visit completes it. */
   appointmentId?: string;
+  /** Correcting this visit: the form starts from its content and saves a new version with a reason. */
+  amend?: Visit;
 }) {
   const { t, locale, pop } = useApp();
-  const [when, setWhen] = useState(localNow());
-  const [form, setForm] = useState({ reason: '', diagnosis: '', treatment: '', notes: '', kg: '' });
-  const [vaccines, setVaccines] = useState<VaccineRow[]>([]);
+  const [when, setWhenState] = useState(() => (amend ? toLocalInput(new Date(amend.visitedAt)) : localNow()));
+  const [form, setForm] = useState({
+    reason: amend?.reason ?? '',
+    diagnosis: amend?.diagnosis ?? '',
+    treatment: amend?.treatment ?? '',
+    notes: amend?.notes ?? '',
+    kg: amend?.weightGrams ? String(amend.weightGrams / 1000) : '',
+  });
+  const [changeReason, setChangeReason] = useState('');
+  const [vaccines, setVaccines] = useState<VaccineRow[]>(() =>
+    (amend?.vaccinations ?? []).map((x) => ({
+      code: x.vaccineCode ?? 'OTHER',
+      nextDue: x.nextDueAt?.slice(0, 10) ?? '',
+      product: x.productName ?? '',
+      batch: x.batchNumber ?? '',
+      nextDueEdited: true, // what was recorded stands; only new rows follow the visit date
+    })),
+  );
+  // Photos go up once the visit is saved (they need its id); previews are freed when the form closes.
+  const [photos, setPhotos] = useState<{ blob: Blob; url: string }[]>([]);
+  const photosRef = useRef(photos);
+  photosRef.current = photos;
+  useEffect(() => {
+    return () => photosRef.current.forEach((ph) => URL.revokeObjectURL(ph.url));
+  }, []);
+  const addPhoto = (blob: Blob) =>
+    setPhotos((cur) => (cur.length >= MAX_VISIT_PHOTOS ? cur : [...cur, { blob, url: URL.createObjectURL(blob) }]));
+  const removePhoto = (i: number) => {
+    URL.revokeObjectURL(photos[i]?.url ?? '');
+    setPhotos(photos.filter((_, j) => j !== i));
+  };
   const action = useAction();
   const set = (k: keyof typeof form) => (e: { target: { value: string } }) => setForm({ ...form, [k]: e.target.value });
   const setVaccine = (i: number, patch: Partial<VaccineRow>) =>
     setVaccines(vaccines.map((v, j) => (j === i ? { ...v, ...patch } : v)));
+  // A back-dated visit moves the default next doses with it (a year after the visit), unless the vet set them.
+  const setWhen = (value: string) => {
+    setWhenState(value);
+    setVaccines((cur) => cur.map((v) => (v.nextDueEdited ? v : { ...v, nextDue: inOneYear(value) })));
+  };
   const defaultCode: VaccineCode = p.species === 'CAT' ? 'FVRCP' : p.species === 'RABBIT' ? 'RHDV' : 'RABIES';
-  const addVaccine = (code: VaccineCode = defaultCode) =>
-    setVaccines((cur) => [...cur, { code, nextDue: inOneYear(), product: '', batch: '' }]);
+  const newRow = (code: VaccineCode): VaccineRow => ({
+    code,
+    nextDue: inOneYear(when),
+    product: '',
+    batch: '',
+    nextDueEdited: false,
+  });
+  const addVaccine = (code: VaccineCode = defaultCode) => setVaccines((cur) => [...cur, newRow(code)]);
   // Templates and "repeat last visit" fill empty fields and add the vaccine rows still missing (next dose
-  // in a year); text the vet already typed is replaced only after a confirm().
+  // a year after the visit); text the vet already typed is replaced only after a confirm().
   const visits = useLoad(() => api.clinicVisits(p.petId, clinicId), [p.petId, clinicId]);
   const lastVisit = (visits.data ?? [])
-    .filter((v) => v.contentAvailable && v.status !== 'ENTERED_IN_ERROR')
+    .filter((v) => v.contentAvailable && v.status === 'FINAL')
     .sort((a, b) => b.visitedAt.localeCompare(a.visitedAt))[0];
   const applyTemplate = (text: TemplateText, codes: VaccineCode[]) => {
     const { clashes } = mergeTemplateText(form, text, false);
@@ -651,8 +806,7 @@ function RecordVisit({
       vaccines.map((v) => v.code),
       codes,
     );
-    if (add.length)
-      setVaccines([...vaccines, ...add.map((code) => ({ code, nextDue: inOneYear(), product: '', batch: '' }))]);
+    if (add.length) setVaccines([...vaccines, ...add.map(newRow)]);
   };
 
   async function submit(e?: FormEvent) {
@@ -678,12 +832,27 @@ function RecordVisit({
       ...(opt(form.notes) ? { notes: opt(form.notes) } : {}),
       ...(kg > 0 && kg <= 200 ? { weightGrams: Math.round(kg * 1000) } : {}),
     };
-    const visit = await action.run(() => api.recordVisit(p.petId, body));
-    if (visit) {
+    const saved = await action.run(async () => {
+      const visit = amend
+        ? await api.amendVisit(p.petId, amend.id, { ...body, changeReason: changeReason.trim() })
+        : await api.recordVisit(p.petId, body);
+      // The visit stands even if a photo fails to upload: the vet can add it from the visit in the file.
+      let failed = 0;
+      for (const [i, ph] of photos.entries()) {
+        try {
+          await api.attachToVisit(visit.id, clinicId, ph.blob, photoName(i + 1), 'image/jpeg');
+        } catch {
+          failed++;
+        }
+      }
+      return { visit, failed };
+    });
+    if (saved) {
       // The appointment is a convenience; the visit stands even if linking it fails.
-      if (appointmentId) await api.completeAppointment(clinicId, appointmentId, visit.id).catch(() => {});
+      if (appointmentId && !amend)
+        await api.completeAppointment(clinicId, appointmentId, saved.visit.id).catch(() => {});
       onSaved();
-      alert(t.visitSaved);
+      alert(saved.failed ? fmt(t.visitSavedPhotosFailed, { n: saved.failed }) : t.visitSaved);
       pop();
     }
   }
@@ -726,8 +895,25 @@ function RecordVisit({
           ))}
         </div>
       </div>
+      {amend && (
+        <Notice tone="info" icon="edit">
+          {t.amendVisitHint}
+        </Notice>
+      )}
       <div className="wide-grid">
         <div className="form">
+          {amend && (
+            <Field label={t.changeReason}>
+              <input
+                dir="auto"
+                required
+                maxLength={500}
+                autoFocus
+                value={changeReason}
+                onChange={(e) => setChangeReason(e.target.value)}
+              />
+            </Field>
+          )}
           <Field label={t.visitDate}>
             <input
               type="datetime-local"
@@ -738,7 +924,7 @@ function RecordVisit({
             />
           </Field>
           <Field label={t.reason}>
-            <input dir="auto" maxLength={500} autoFocus value={form.reason} onChange={set('reason')} />
+            <input dir="auto" maxLength={500} autoFocus={!amend} value={form.reason} onChange={set('reason')} />
           </Field>
           <Field label={t.diagnosis}>
             <textarea dir="auto" rows={2} maxLength={5000} value={form.diagnosis} onChange={set('diagnosis')} />
@@ -787,7 +973,11 @@ function RecordVisit({
                 </button>
               </div>
               <Field label={t.nextDue}>
-                <input type="date" value={v.nextDue} onChange={(e) => setVaccine(i, { nextDue: e.target.value })} />
+                <input
+                  type="date"
+                  value={v.nextDue}
+                  onChange={(e) => setVaccine(i, { nextDue: e.target.value, nextDueEdited: true })}
+                />
               </Field>
               <div className="row2">
                 <Field label={t.productName}>
@@ -812,12 +1002,33 @@ function RecordVisit({
           <button type="button" className="btn ghost block" onClick={() => addVaccine()}>
             <Icon name="syringe" size={18} /> {t.addVaccine}
           </button>
+          <SectionTitle>{t.visitPhotos}</SectionTitle>
+          <p className="muted small">{t.visitPhotosHint}</p>
+          <div className="field">
+            <span className="field-label">{fmt(t.visitPhotosCount, { n: photos.length, max: MAX_VISIT_PHOTOS })}</span>
+            <div className="photo-strip">
+              {photos.map((ph, i) => (
+                <span key={ph.url} className="photo-thumb">
+                  <img src={ph.url} alt="" />
+                  <button type="button" className="photo-remove" aria-label={t.delete} onClick={() => removePhoto(i)}>
+                    <Icon name="x" size={14} />
+                  </button>
+                </span>
+              ))}
+              {photos.length < MAX_VISIT_PHOTOS && (
+                <PhotoButton onPicked={addPhoto} className="photo-add" maxSide={VISIT_PHOTO_SIDE} multiple>
+                  <Icon name="camera" size={22} />
+                  <span className="tiny">{t.addPhotos}</span>
+                </PhotoButton>
+              )}
+            </div>
+          </div>
         </div>
       </div>
 
       {forbidden && <p className="notice small">{t.vetNotVerified}</p>}
       <ErrorBox error={action.error} />
-      <button className="btn primary block" disabled={action.busy}>
+      <button className="btn primary block" disabled={action.busy || (!!amend && !changeReason.trim())}>
         {action.busy ? t.loading : t.save}
       </button>
       <p className="muted tiny center">{t.ctrlEnterHint}</p>

@@ -41,10 +41,13 @@ export function CountryCurrency() {
     ? countries.filter((c) => c.name.toLocaleLowerCase(locale).includes(needle) || c.code.toLowerCase() === needle)
     : countries;
 
+  // The tick and the title follow the server: a failed save leaves the old choice in place.
   async function save(nextCountry: string, nextCurrency: string) {
-    setCountry(nextCountry);
-    setCurrency(nextCurrency);
-    if (await action.run(() => api.updateMe({ country: nextCountry, currency: nextCurrency }))) reloadMe();
+    if (await action.run(() => api.updateMe({ country: nextCountry, currency: nextCurrency }))) {
+      setCountry(nextCountry);
+      setCurrency(nextCurrency);
+      reloadMe();
+    }
   }
 
   return (
@@ -92,6 +95,8 @@ export function CountryCurrency() {
           </button>
         ))}
       </div>
+      {/* Again under the list: the one above it is off-screen once the user has scrolled to their country. */}
+      <ErrorBox error={action.error} />
     </div>
   );
 }

@@ -71,15 +71,34 @@ export interface Vaccination {
   /** Absent on older servers; the visit form's "repeat last visit" uses it. */
   vaccineCode?: VaccineCode;
   vaccineName: LocalizedText;
+  productName?: string | null;
+  batchNumber?: string | null;
   administeredAt: string;
   nextDueAt: string | null;
 }
+/** A file on a visit (a lab report, an X-ray, a photo); only READY ones can be opened. */
+export interface VisitAttachment {
+  id: string;
+  fileName: string;
+  contentType: string;
+  sizeBytes: number;
+  status: 'PENDING_UPLOAD' | 'READY' | 'REJECTED';
+  createdAt: string;
+}
 export interface Visit {
   id: string;
-  clinic: { name: LocalizedText };
+  clinic: { id: string; name: LocalizedText };
   vet: { firstName: string; lastName: string };
   visitedAt: string;
+  /** AMENDED and ENTERED_IN_ERROR versions stay in the history; a FINAL one with `supersedesId` is a correction. */
   status: 'FINAL' | 'AMENDED' | 'ENTERED_IN_ERROR';
+  statusAt: string | null;
+  /** Why it was entered in error. */
+  statusReason: string | null;
+  supersedesId: string | null;
+  supersededById: string | null;
+  /** Why this corrected version was written. */
+  changeReason: string | null;
   reason: string | null;
   diagnosis: string | null;
   treatment: string | null;
@@ -87,6 +106,8 @@ export interface Visit {
   weightGrams: number | null;
   contentAvailable: boolean;
   vaccinations: Vaccination[];
+  /** Absent on older servers. */
+  attachments?: VisitAttachment[];
 }
 export interface ChatGroup {
   id: string;
@@ -261,6 +282,8 @@ export interface NewVisit {
     batchNumber?: string;
   }[];
 }
+/** A corrected version of a visit: the full content again, plus why it changed. */
+export type AmendVisit = NewVisit & { changeReason: string };
 export type TriageUrgency = 'routine' | 'soon' | 'urgent' | 'emergency';
 export interface TriageResult {
   summary: string;
@@ -635,6 +658,18 @@ export interface Sponsorship {
   membership: Membership;
   startedAt: string;
 }
+/** A privacy request: a copy of my data, or the deletion of my account. */
+export interface DataRequest {
+  id: string;
+  type: 'EXPORT' | 'ERASURE';
+  status: 'PENDING' | 'PROCESSING' | 'COMPLETED' | 'CANCELLED' | 'FAILED';
+  /** For erasure: the end of the grace period; it can be cancelled until then. */
+  executeAfter: string;
+  createdAt: string;
+  completedAt: string | null;
+  /** Completed exports only; a signed link valid for 15 minutes. */
+  downloadUrl: string | null;
+}
 export interface LostReport {
   id: string;
   status: 'OPEN' | 'FOUND' | 'CLOSED' | 'EXPIRED';
@@ -700,6 +735,8 @@ export class ApiError extends Error {
     readonly status: number,
     message: string,
     readonly fieldErrors: { path: string; message: string }[] = [],
+    /** The server's problem code (`consent_required`…), when it sent one. */
+    readonly code?: string,
   ) {
     super(message);
   }
@@ -728,9 +765,11 @@ export const settings = {
 };
 
 let tokens: TokenPair | null = null;
-let onLoggedOut: () => void = () => {};
+/** Why the app lost its session without the user logging out: the refresh token was rejected. */
+export type LogoutReason = 'expired';
+let onLoggedOut: (reason: LogoutReason) => void = () => {};
 
-export async function loadSession(onLogout: () => void): Promise<boolean> {
+export async function loadSession(onLogout: (reason: LogoutReason) => void): Promise<boolean> {
   onLoggedOut = onLogout;
   const raw = await get(KEYS.tokens);
   tokens = raw ? (JSON.parse(raw) as TokenPair) : null;
@@ -816,15 +855,16 @@ async function request<T>(
     res = null;
   }
   // Reads and log-ins are safe to repeat; other writes are not retried blindly.
+  // A device that knows it is offline is not a sleeping server: fail at once, with the retry.
   const repeatable = method === 'GET' || path.startsWith('/v1/auth/');
-  if (!woke && repeatable && SLEEPY.has(res?.status ?? 0)) {
+  if (!woke && repeatable && navigator.onLine !== false && SLEEPY.has(res?.status ?? 0)) {
     if (await warmUp()) return request<T>(method, path, body, auth, retried, true);
   }
   if (!res) throw new ApiError(0, 'network');
   if (res.status === 401 && auth && tokens && !retried) {
     if (await refresh()) return request<T>(method, path, body, auth, true, woke);
     await saveTokens(null);
-    onLoggedOut();
+    onLoggedOut('expired');
   }
   if (res.status === 204) return undefined as T;
   const text = await res.text();
@@ -836,8 +876,13 @@ async function request<T>(
     throw new ApiError(res.status === 200 ? 502 : res.status, `HTTP ${res.status}`);
   }
   if (!res.ok) {
-    const p = (data ?? {}) as { title?: string; detail?: string; errors?: { path: string; message: string }[] };
-    throw new ApiError(res.status, p.detail ?? p.title ?? `HTTP ${res.status}`, p.errors ?? []);
+    const p = (data ?? {}) as {
+      title?: string;
+      detail?: string;
+      code?: string;
+      errors?: { path: string; message: string }[];
+    };
+    throw new ApiError(res.status, p.detail ?? p.title ?? `HTTP ${res.status}`, p.errors ?? [], p.code);
   }
   return data as T;
 }
@@ -884,7 +929,12 @@ export async function saveFile(blob: Blob, fileName: string) {
       reader.readAsDataURL(blob);
     });
     const { uri } = await Filesystem.writeFile({ path: fileName, data, directory: Directory.Cache });
-    await Share.share({ title: fileName, url: uri });
+    try {
+      await Share.share({ title: fileName, url: uri });
+    } catch (e) {
+      // Dismissing the share sheet is not an error (the plugin rejects with "Share canceled").
+      if (!/cancel/i.test(String((e as { message?: unknown } | null)?.message ?? e))) throw e;
+    }
     return;
   }
   const url = URL.createObjectURL(blob);
@@ -897,16 +947,47 @@ export async function saveFile(blob: Blob, fileName: string) {
   setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }
 
+/** A fetch outside request(): a failed connection is reported the same way (ApiError 0, "server unreachable"). */
+async function connect(fetchOnce: () => Promise<Response>): Promise<Response> {
+  try {
+    return await fetchOnce();
+  } catch {
+    throw new ApiError(0, 'network');
+  }
+}
+
 export async function downloadFile(path: string, fileName: string) {
-  const res = await fetch(`${await settings.server()}${path}`, {
-    headers: {
-      ...(tokens ? { Authorization: `Bearer ${tokens.accessToken}` } : {}),
-      'Accept-Language': currentLocale,
-    },
-  });
+  const res = await connect(async () =>
+    fetch(`${await settings.server()}${path}`, {
+      headers: {
+        ...(tokens ? { Authorization: `Bearer ${tokens.accessToken}` } : {}),
+        'Accept-Language': currentLocale,
+      },
+    }),
+  );
   if (!res.ok) throw new ApiError(res.status, res.statusText);
   await saveFile(await res.blob(), fileName);
 }
+
+/** A printable server page (an invoice, a certificate) fetched with the session, as HTML. */
+export async function fetchDocument(path: string): Promise<string> {
+  const res = await connect(async () =>
+    fetch(`${await settings.server()}${path}`, {
+      headers: {
+        ...(tokens ? { Authorization: `Bearer ${tokens.accessToken}` } : {}),
+        'Accept-Language': currentLocale,
+      },
+    }),
+  );
+  if (!res.ok) throw new ApiError(res.status, res.statusText);
+  return res.text();
+}
+
+/**
+ * The WebView's own fetch, not Capacitor's native HTTP bridge, for storage links: binary
+ * bodies go through unchanged, and the storage link allows any origin (like a bucket's CORS).
+ */
+const webFetch = () => (window as { CapacitorWebFetch?: typeof fetch }).CapacitorWebFetch ?? fetch;
 
 /** Uploads a resized JPEG through a signed link, then attaches it: `<base>/upload-url`, PUT to storage, PUT `<base>`. */
 async function uploadPhoto<T>(base: string, photo: Blob): Promise<T> {
@@ -914,14 +995,13 @@ async function uploadPhoto<T>(base: string, photo: Blob): Promise<T> {
     contentType: 'image/jpeg',
     sizeBytes: photo.size,
   });
-  // The WebView's own fetch, not Capacitor's native HTTP bridge: binary bodies go
-  // through unchanged, and the storage link allows any origin (like a bucket's CORS).
-  const webFetch = (window as { CapacitorWebFetch?: typeof fetch }).CapacitorWebFetch ?? fetch;
-  const res = await webFetch(slot.upload.url, {
-    method: 'PUT',
-    headers: { 'Content-Type': 'image/jpeg' },
-    body: photo,
-  });
+  const res = await connect(() =>
+    webFetch()(slot.upload.url, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'image/jpeg' },
+      body: photo,
+    }),
+  );
   if (!res.ok) throw new ApiError(res.status, `Upload failed (${res.status})`);
   return request<T>('PUT', base, { key: slot.key });
 }
@@ -959,14 +1039,12 @@ export const api = {
   resetPassword: (token: string, newPassword: string) =>
     request<void>('POST', '/v1/auth/password/reset', { token, newPassword }, false),
   resendVerification: () => request<unknown>('POST', '/v1/auth/resend-verification'),
-  requestExport: () => request<{ status: string }>('POST', '/v1/me/data-export'),
-  dataRequests: () =>
-    items(
-      request<{ items: { id: string; type: string; status: string; createdAt: string; downloadUrl: string | null }[] }>(
-        'GET',
-        '/v1/me/data-requests',
-      ),
-    ),
+  requestExport: () => request<DataRequest>('POST', '/v1/me/data-export'),
+  dataRequests: () => items(request<{ items: DataRequest[] }>('GET', '/v1/me/data-requests')),
+  /** Schedules the account's erasure after the server's grace period; needs the current password. */
+  requestErasure: (password: string) => request<DataRequest>('POST', '/v1/me/erasure', { password }),
+  /** Calls off a scheduled erasure while it is still PENDING (409 once it runs). */
+  cancelErasure: () => request<DataRequest>('POST', '/v1/me/erasure/cancel'),
 
   // Pets and medical records
   pets: () => items(request<{ items: Pet[] }>('GET', '/v1/pets')),
@@ -979,7 +1057,15 @@ export const api = {
   removePetPhoto: (petId: string) => request<void>('DELETE', `/v1/pets/${petId}/photo`),
   setMyPhoto: (photo: Blob) => uploadPhoto<Me>('/v1/me/photo', photo),
   removeMyPhoto: () => request<void>('DELETE', '/v1/me/photo'),
-  visits: (petId: string) => items(request<{ items: Visit[] }>('GET', `/v1/pets/${petId}/visits`)),
+  /**
+   * One page of a pet's visits, newest first; `nextCursor` fetches the older ones. Amended and
+   * entered-in-error versions are included, so a correction and its reason are visible.
+   */
+  visits: (petId: string, cursor?: string) =>
+    request<{ items: Visit[]; nextCursor: string | null }>(
+      'GET',
+      `/v1/pets/${petId}/visits${qs({ cursor, limit: 50, includeHistory: 'true' })}`,
+    ),
   vaccinations: (petId: string) => items(request<{ items: Vaccination[] }>('GET', `/v1/pets/${petId}/vaccinations`)),
   grants: (petId: string) => items(request<{ items: AccessGrant[] }>('GET', `/v1/pets/${petId}/access-grants`)),
   grant: (petId: string, clinicId: string) =>
@@ -1134,10 +1220,43 @@ export const api = {
   lookupMember: (member: string, clinicId: string) =>
     request<ChipLookup>('GET', `/v1/pets/lookup${qs({ member, clinicId })}`),
   clinicVisits: (petId: string, clinicId: string) =>
-    items(request<{ items: Visit[] }>('GET', `/v1/pets/${petId}/visits${qs({ clinicId, limit: 50 })}`)),
+    items(
+      request<{ items: Visit[] }>(
+        'GET',
+        `/v1/pets/${petId}/visits${qs({ clinicId, limit: 50, includeHistory: 'true' })}`,
+      ),
+    ),
   clinicVaccinations: (petId: string, clinicId: string) =>
     items(request<{ items: Vaccination[] }>('GET', `/v1/pets/${petId}/vaccinations${qs({ clinicId })}`)),
   recordVisit: (petId: string, v: NewVisit) => request<Visit>('POST', `/v1/pets/${petId}/visits`, v),
+  /** Records are never edited in place: a corrected version is added and the original becomes AMENDED. */
+  amendVisit: (petId: string, visitId: string, v: AmendVisit) =>
+    request<Visit>('POST', `/v1/pets/${petId}/visits/${visitId}/amend`, v),
+  /** Retracts a visit saved by mistake; it stays in the history as ENTERED_IN_ERROR with the reason. */
+  markVisitInError: (petId: string, visitId: string, clinicId: string, reason: string) =>
+    request<Visit>('POST', `/v1/pets/${petId}/visits/${visitId}/entered-in-error`, { clinicId, reason }),
+  /** Attaches a file to a visit the clinic wrote: a signed upload link, PUT to storage, then confirm. */
+  attachToVisit: async (visitId: string, clinicId: string, file: Blob, fileName: string, contentType: string) => {
+    const slot = await request<{
+      attachment: VisitAttachment;
+      upload: { url: string; headers: Record<string, string> };
+    }>('POST', `/v1/visits/${visitId}/attachments`, { clinicId, fileName, contentType, sizeBytes: file.size });
+    const res = await webFetch()(slot.upload.url, { method: 'PUT', headers: slot.upload.headers, body: file });
+    if (!res.ok) throw new ApiError(res.status, `Upload failed (${res.status})`);
+    return request<VisitAttachment>('POST', `/v1/visits/${visitId}/attachments/${slot.attachment.id}/complete`, {
+      clinicId,
+    });
+  },
+  /** Fetches a visit's file through its short-lived link and hands it to the user (download or share sheet). */
+  openAttachment: async (visitId: string, attachmentId: string, fileName: string, clinicId?: string) => {
+    const { url } = await request<{ url: string; expiresAt: string }>(
+      'GET',
+      `/v1/visits/${visitId}/attachments/${attachmentId}/download-url${qs({ clinicId })}`,
+    );
+    const res = await webFetch()(url);
+    if (!res.ok) throw new ApiError(res.status, `Download failed (${res.status})`);
+    await saveFile(await res.blob(), fileName);
+  },
   triage: (
     petId: string,
     body: { clinicId: string; description: string; images: { contentType: string; dataBase64: string }[] },
@@ -1212,16 +1331,15 @@ export const api = {
     }),
   voidInvoice: (clinicId: string, id: string, reason: string) =>
     request<Invoice>('POST', `/v1/clinics/${clinicId}/invoices/${id}/void`, { reason }),
-  /** A printable server page (an invoice): fetched with the session, opened in a new tab for printing. */
+  /**
+   * A printable server page (an invoice, a certificate) opened in a new browser tab.
+   * Web browsers only: a phone's WebView and the desktop app's single window load the "new
+   * window" over the app with no way back, so screens go through useOpenDocument (ui.tsx),
+   * which shows it in-app there.
+   */
   openHtml: async (path: string) => {
-    const res = await fetch(`${await settings.server()}${path}`, {
-      headers: {
-        ...(tokens ? { Authorization: `Bearer ${tokens.accessToken}` } : {}),
-        'Accept-Language': currentLocale,
-      },
-    });
-    if (!res.ok) throw new ApiError(res.status, res.statusText);
-    const url = URL.createObjectURL(await res.blob());
+    const html = await fetchDocument(path);
+    const url = URL.createObjectURL(new Blob([html], { type: 'text/html' }));
     const w = window.open(url, '_blank');
     if (!w) window.location.assign(url);
     setTimeout(() => URL.revokeObjectURL(url), 60_000);

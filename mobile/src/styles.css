@@ -874,6 +874,11 @@ button.reminder:active {
 .pet-chip.add {
   padding: 7px 11px;
 }
+.pet-chip-owner {
+  font-size: 0.78rem;
+  font-weight: 400;
+  opacity: 0.8;
+}
 .home-body {
   padding: 0 16px 16px;
   margin-top: -40px;
@@ -1138,6 +1143,22 @@ button.reminder:active {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
+}
+/* A visit's files (one tappable line each) and what its clinic may still do with it. */
+.attachments {
+  display: grid;
+  gap: 2px;
+  justify-items: start;
+}
+.attachments .link {
+  padding: 4px 0;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+.visit-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 
 /* ---- Clinics ---- */
@@ -2006,6 +2027,11 @@ label.primary {
   color: var(--brand-ink);
   font-weight: 600;
   box-shadow: 0 6px 18px rgba(11, 94, 115, 0.3);
+}
+/* On a tab the scrollport runs under the fixed tab bar, so the sticky bar must clear it;
+   a pushed page (the clinic app's store) has no tab bar below it. */
+.content:not(.page) .cart-bar {
+  bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom) + 10px);
 }
 .cart-bar strong {
   margin-inline-start: auto;
@@ -3501,18 +3527,22 @@ kbd {
   color: var(--text);
   font-variant-numeric: tabular-nums;
 }
-/* The rail's search button and keyboard hints exist only on the desktop rail. */
+/* The rail's search and notification buttons and keyboard hints exist only on the desktop rail. */
 .rail-search,
+.rail-bell,
 .rail-hints {
   display: none;
 }
 @media (min-width: 900px) {
-  .shell.wide .rail-brand .rail-search {
+  .shell.wide .rail-brand .rail-search,
+  .shell.wide .rail-brand .rail-bell {
     display: grid;
-    margin-inline-start: auto;
     width: 34px;
     height: 34px;
     color: var(--muted);
+  }
+  .shell.wide .rail-brand .rail-search {
+    margin-inline-start: auto;
   }
   .shell.wide .rail-hints {
     display: block;
@@ -3725,4 +3755,32 @@ kbd {
   align-items: center;
   gap: 6px;
   cursor: pointer;
+}
+
+/* A server document (certificate, invoice) shown in-app on the phone, with a share button above it */
+.html-page {
+  display: grid;
+  gap: 8px;
+  padding: 12px 16px;
+  max-width: 680px;
+  margin-inline: auto;
+}
+.html-frame {
+  width: 100%;
+  min-height: 70vh;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #fff;
+}
+
+/* The pet chips were drawn for the dark Home hero; on the booking page they sit on the light surface. */
+.booking .pet-chip {
+  border-color: var(--line);
+  background: var(--surface);
+  color: var(--text);
+}
+.booking .pet-chip.active {
+  border-color: var(--brand);
+  background: var(--brand);
+  color: #fff;
 }
